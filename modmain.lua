@@ -523,9 +523,9 @@ STRINGS.RECIPE_DESC.SCIMITAR = LocalizedText("Forbidden Twins", "禁忌的雙生
 STRINGS.CHARACTERS.GENERIC.DESCRIBE.SCIMITAR = STRINGS.CHARACTERS.WILI.DESCRIBE.SCIMITAR
 STRINGS.NAMES.SCIMITAR_UPGRADED = LocalizedText("Awakened Silver Moon Scimitar", "银月弯刀·觉醒", "銀月彎刀·覺醒")
 STRINGS.RECIPE_DESC.SCIMITAR_UPGRADED = LocalizedText(
-    "Max Shadow Maul; +30 planar, +10 HP/hit\n1.1x DMG vs Shadow & Lunar",
-    "需满级暗影槌；+30位面，回10血\n暗影与月亮阵营伤害1.1倍",
-    "需滿級暗影槌；+30位面，回10血\n暗影與月亮陣營傷害1.1倍"
+    "+30 planar DMG, 10 lifesteal\n1.1x DMG vs Shadow & Lunar",
+    "+30位面伤害,10吸血\n1.1倍暗影与月亮阵营伤害",
+    "+30位面傷害,10吸血\n1.1倍暗影與月亮陣營傷害"
 )
 STRINGS.CHARACTERS.GENERIC.DESCRIBE.SCIMITAR_UPGRADED = STRINGS.CHARACTERS.WILI.DESCRIBE.SCIMITAR_UPGRADED
 STRINGS.CHARACTERS.GENERIC.ACTIONFAIL = STRINGS.CHARACTERS.GENERIC.ACTIONFAIL or {}
