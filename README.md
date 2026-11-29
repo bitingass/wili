@@ -1,6 +1,6 @@
 # 饥荒联机版角色 Mod：月影刺客 · 葳丽（Wili）
 
-> 当前版本：**1.2.8** ｜ 兼容《饥荒联机版》（Don't Starve Together）
+> 当前版本：**1.2.9** ｜ 兼容《饥荒联机版》（Don't Starve Together）
 
 ---
 
@@ -43,6 +43,7 @@
 - **永不磨损**：无耐久消耗，开局自带，仅葳丽可装备
 - **凝练宝石**：攻击时有几率随机掉落一颗宝石（含彩虹宝石），默认 4%，可在 Mod 设置中调整或关闭
 - **月相联动**：刀身、随刀月晶/暗影碎屑与目标受击刀刃气流均跟随当天八阶段月相变化
+- **专武觉醒升级**：可在葳丽专属制作栏消耗「银月弯刀 + 亮茄剑 + 满级（4 级）暗影槌 + 纯粹辉煌 ×10 + 纯粹恐惧 ×10 + 彩虹宝石 ×10」升级为「银月弯刀·觉醒」，额外获得 `+30` 位面伤害、命中生物回复 `10` 点生命值（不扣理智），以及对暗影阵营和月亮阵营所有生物 `1.1` 倍伤害
 
 > 选人界面若出现崩溃，请关闭游戏设置中的「小贴图 / 纹理细节（Small Textures）」并重启游戏。
 
@@ -71,6 +72,7 @@ Wili came from an all-female assassin alliance and was sent to the Constant afte
   - Damage `44`, indestructible, Wili-only.
   - Configurable chance to spawn a random gem (including Iridescent Gem) on attack (default `4%`).
   - Blade visuals, orbiting shards, and target blade-current hit FX dynamically reflect all 8 natural lunar phases.
+  - **Awakening Upgrade**: Craft the **Awakened Silver Moon Scimitar** in Wili's tab using Silver Moon Scimitar + Brightshade Sword + Max-Level (Lv. 4) Shadow Maul + 10 Pure Brilliance + 10 Pure Horror + 10 Iridescent Gems for `+30` planar damage, `+10` HP lifesteal on hitting living targets (no sanity loss), and `1.1x` damage against both Shadow-aligned and Lunar-aligned creatures.
 
 > If the game crashes on the character select screen, disable **Small Textures** in settings and restart the game.
 
@@ -100,6 +102,13 @@ Wili came from an all-female assassin alliance and was sent to the Constant afte
 ---
 
 ## 更新日志（Changelog）
+
+### 1.2.9 正式版（2026-11-29）
+
+- **专武觉醒升级玩法（「银月弯刀·觉醒」）**：
+  - 在葳丽专属制作栏新增专武升级配方，消耗「银月弯刀 + 亮茄剑（`sword_lunarplant`）+ 满级（4 级）暗影槌（`shadow_battleaxe`）+ 纯粹辉煌 ×10 + 纯粹恐惧 ×10 + 彩虹宝石 ×10」即可升级为「银月弯刀·觉醒」（`scimitar_upgraded`，禁止拆解魔杖拆解）。
+  - 合成时严格校验未破损的满级暗影槌，未满级时保留全部材料并由角色说出提示；背包同时存在低级与满级暗影槌时精确消耗满级槌。
+  - 保留八月相动态刀身、活体相位之眼、永不磨损、反手挥刀、瞬移突袭、恩赐解脱秒杀与掉宝石特性，额外增加 `+30` 点位面伤害、每次攻击命中生物回复 `10` 点生命值（排除墙体/无生命结构，不扣理智），以及对暗影阵营与月亮阵营所有生物 `1.1` 倍伤害，并附带强化版月影刀身光效、斩击受击特效与合成觉醒声光演出。
 
 ### 1.2.8 正式版（2026-11-27）
 

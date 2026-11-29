@@ -1,6 +1,6 @@
 {
-  "revision": "1.2.8",
-  "game_test_confirmed_by_user": "2026-11-27",
+  "revision": "1.2.9",
+  "game_test_confirmed_by_user": "2026-11-29",
   "animation_builds": [
     {
       "archive": "anim/wili.zip",
@@ -209,7 +209,7 @@
     "frontal_head_local_x_offset": -3.5,
     "hat_local_y_offset": 22.0
   },
-  "release_date": "2026-11-27",
+  "release_date": "2026-11-29",
   "eye_anim": {
     "archive": "anim/wili_eye_anim.zip",
     "builder": "art/tools/build_wili_eye_anim.py",
