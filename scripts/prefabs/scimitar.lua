@@ -1,8 +1,13 @@
 local BlinkOnHit = require "wili_blink"
+local ScimitarUpgrade = require "wili_scimitar_upgrade"
 
 local BANK = "wili_eclipse_shiv"
 local EDGE_FX = "wili_eclipse_shiv_edge_fx"
 local HIT_FX = "wili_eclipse_hit_fx"
+local UPGRADED_HIT_FLAG = 16
+local UPGRADED_GROUND_TINT = { 0.05, 0.03, 0.11, 0 }
+local UPGRADED_EDGE_TINT = { 0.08, 0.05, 0.16, 0 }
+local UPGRADED_HIT_TINT = { 0.14, 0.08, 0.24, 0 }
 -- Mod asset registration resolves file paths in place. Give each prefab its own Asset.
 local edge_assets = {Asset("ANIM", "anim/wili_eclipse_shiv.zip")}
 local hit_assets = {Asset("ANIM", "anim/wili_eclipse_hit_fx.zip")}
@@ -39,6 +44,16 @@ local hit_light = {
     full = 0.90, waning_threequarter = 0.65, waning_half = 0.50, waning_quarter = 0.35,
 }
 
+local function blade_light_for(phase, upgraded)
+    local base = moonlight[phase] or 0.03
+    return upgraded and math.min(0.50, base + 0.14) or base
+end
+
+local function glint_light_for(phase, upgraded)
+    local base = glint_light[phase] or moonlight[phase] or 0.03
+    return upgraded and math.min(0.95, base + 0.22) or base
+end
+
 -- Independent network proxy keeps playing even if the victim dies on the same frame.
 local function spawn_hit_fx(inst, owner, data)
     if data == nil or data.weapon ~= inst or not (data.target and data.target:IsValid()) then return end
@@ -60,14 +75,14 @@ local function spawn_hit_fx(inst, owner, data)
             facing = owner.Transform:GetRotation()
         end
     end
-    fx:Setup(tx, ty + y_offset, tz, facing, inst._moon, scale)
+    fx:Setup(tx, ty + y_offset, tz, facing, inst._moon, scale, inst._upgraded)
 end
 
 local EYE_GAZE_POSES = { "up", "down", "left", "right", "center" }
 
-local function eye_light_for(phase, pose)
-    local base = moonlight[phase] or 0.03
-    local glow = glint_light[phase] or base
+local function eye_light_for(phase, pose, upgraded)
+    local base = blade_light_for(phase, upgraded)
+    local glow = glint_light_for(phase, upgraded)
     if pose == "closed" then
         return base
     elseif pose == "half_blink" then
@@ -76,10 +91,10 @@ local function eye_light_for(phase, pose)
     return glow
 end
 
-local function apply_eye_to_fx(fx, phase, pose)
+local function apply_eye_to_fx(fx, phase, pose, upgraded)
     if fx == nil or not fx:IsValid() then return end
     fx.AnimState:OverrideSymbol("shiv_eye", BANK, "shiv_eye_" .. phase .. "_" .. pose)
-    fx.AnimState:SetSymbolLightOverride("shiv_eye", eye_light_for(phase, pose))
+    fx.AnimState:SetSymbolLightOverride("shiv_eye", eye_light_for(phase, pose, upgraded))
 end
 
 local function apply_eye_pose(inst, pose)
@@ -87,10 +102,10 @@ local function apply_eye_pose(inst, pose)
     pose = pose or inst._eye_gaze or "center"
     inst._eye_pose = pose
     inst.AnimState:OverrideSymbol("shiv_ground_eye", BANK, "shiv_ground_eye_" .. phase .. "_" .. pose)
-    inst.AnimState:SetSymbolLightOverride("shiv_ground_eye", eye_light_for(phase, pose))
+    inst.AnimState:SetSymbolLightOverride("shiv_ground_eye", eye_light_for(phase, pose, inst._upgraded))
     if inst._edges ~= nil then
         for _, fx in ipairs(inst._edges) do
-            apply_eye_to_fx(fx, phase, pose)
+            apply_eye_to_fx(fx, phase, pose, inst._upgraded)
         end
     end
 end
@@ -193,17 +208,17 @@ local function start_eye_ai(inst)
     schedule_eye_blink(inst)
 end
 
-local function play_edge(fx, slot, phase, eye_pose)
-    fx.AnimState:SetSymbolLightOverride("shiv_glint_" .. phase, glint_light[phase] or moonlight[phase])
+local function play_edge(fx, slot, phase, eye_pose, upgraded)
+    fx.AnimState:SetSymbolLightOverride("shiv_glint_" .. phase, glint_light_for(phase, upgraded))
     fx.AnimState:PlayAnimation(slot.clip .. phase, true)
-    apply_eye_to_fx(fx, phase, eye_pose or "center")
+    apply_eye_to_fx(fx, phase, eye_pose or "center", upgraded)
 end
 
-local function show_weapon(owner, phase)
+local function show_weapon(owner, phase, upgraded)
     -- The ring, wrapped grip, guard, eye and point are one owner-drawn sprite.
     -- The two native follower slots carry changing light, loose crystals and the living Phase Eye.
     owner.AnimState:OverrideSymbol("swap_object", BANK, "shiv_weapon_" .. phase)
-    owner.AnimState:SetSymbolLightOverride("swap_object", moonlight[phase])
+    owner.AnimState:SetSymbolLightOverride("swap_object", blade_light_for(phase, upgraded))
 end
 
 local function update_moon(inst)
@@ -215,15 +230,15 @@ local function update_moon(inst)
     if not moonlight[phase] then phase = "new" end
     if inst._moon == phase then return end
     inst._moon = phase
-    inst.AnimState:SetSymbolLightOverride("shiv_planted_" .. phase, moonlight[phase])
-    inst.AnimState:SetSymbolLightOverride("shiv_ground_glint_" .. phase, glint_light[phase] or moonlight[phase])
+    inst.AnimState:SetSymbolLightOverride("shiv_planted_" .. phase, blade_light_for(phase, inst._upgraded))
+    inst.AnimState:SetSymbolLightOverride("shiv_ground_glint_" .. phase, glint_light_for(phase, inst._upgraded))
     inst.AnimState:PlayAnimation("ground_" .. phase, true)
     if inst._edge_owner ~= nil then
-        show_weapon(inst._edge_owner, phase)
+        show_weapon(inst._edge_owner, phase, inst._upgraded)
     end
     if inst._edges ~= nil then
         for i, fx in ipairs(inst._edges) do
-            play_edge(fx, held_frames[i], phase, inst._eye_pose)
+            play_edge(fx, held_frames[i], phase, inst._eye_pose, inst._upgraded)
         end
     end
     apply_eye_pose(inst, inst._eye_pose or inst._eye_gaze or "center")
@@ -268,7 +283,7 @@ local function attach_edges(inst, owner)
     -- This combat event follows the native hit-range test and precedes damage,
     -- destruction of the victim and Wili's existing weapon blink callback.
     inst:ListenForEvent("onattackother", inst._on_owner_hit, owner)
-    show_weapon(owner, inst._moon)
+    show_weapon(owner, inst._moon, inst._upgraded)
     for i, slot in ipairs(held_frames) do
         local fx = SpawnPrefab(EDGE_FX)
         if fx == nil then
@@ -282,7 +297,11 @@ local function attach_edges(inst, owner)
         if owner.components.colouradder ~= nil then
             owner.components.colouradder:AttachChild(fx)
         end
-        play_edge(fx, slot, inst._moon, inst._eye_pose)
+        if inst._upgraded and fx.components.colouradder ~= nil then
+            fx.components.colouradder:PushColour("wili_scimitar_upgraded",
+                UPGRADED_EDGE_TINT[1], UPGRADED_EDGE_TINT[2], UPGRADED_EDGE_TINT[3], UPGRADED_EDGE_TINT[4])
+        end
+        play_edge(fx, slot, inst._moon, inst._eye_pose, inst._upgraded)
     end
 end
 
@@ -353,7 +372,23 @@ local function onattack(inst, owner, target)
     end
 end
 
-local function fn()
+local function on_upgraded_prebuilt(inst, builder)
+    if builder == nil or not builder:IsValid() then return end
+    if builder.SoundEmitter ~= nil then
+        builder.SoundEmitter:PlaySound("rifts4/nightmare_axe/levelup")
+    end
+    if builder.Transform ~= nil and SpawnPrefab ~= nil then
+        local x, y, z = builder.Transform:GetWorldPosition()
+        for _, fxname in ipairs({ "shadow_puff_large_front", "moonpulse_fx" }) do
+            local fx = SpawnPrefab(fxname)
+            if fx ~= nil and fx.Transform ~= nil then
+                fx.Transform:SetPosition(x, y, z)
+            end
+        end
+    end
+end
+
+local function make_scimitar(upgraded)
     local inst = CreateEntity()
     inst.entity:AddTransform()
     inst.entity:AddAnimState()
@@ -366,16 +401,26 @@ local function fn()
     inst.AnimState:PlayAnimation("ground_new", true)
 
     inst:AddTag("sharp")
+    inst:AddTag("wili_scimitar")
+    if upgraded then
+        inst:AddTag("wili_scimitar_upgraded")
+        inst.AnimState:SetAddColour(UPGRADED_GROUND_TINT[1], UPGRADED_GROUND_TINT[2], UPGRADED_GROUND_TINT[3], UPGRADED_GROUND_TINT[4])
+    end
     inst.entity:SetPristine()
 
     if not TheWorld.ismastersim then
         return inst
     end
 
+    inst._upgraded = upgraded == true
+
     inst:AddComponent("inspectable")
 
     inst:AddComponent("inventoryitem")
     inst.components.inventoryitem.atlasname = "images/inventoryimages/scimitar.xml"
+    if upgraded then
+        inst.components.inventoryitem.imagename = "scimitar"
+    end
 
     inst:AddComponent("equippable")
     inst.components.equippable:SetOnEquip(onequip)
@@ -385,6 +430,19 @@ local function fn()
     inst.components.weapon:SetDamage(44)
     inst.components.weapon:SetRange(TUNING.BOOMERANG_DISTANCE, TUNING.BOOMERANG_DISTANCE + 1)
     inst.components.weapon.onattack = onattack
+
+    if upgraded then
+        inst:AddComponent("planardamage")
+        inst.components.planardamage:SetBaseDamage(ScimitarUpgrade.UPGRADED_PLANAR_DAMAGE)
+
+        local damagetypebonus = inst:AddComponent("damagetypebonus")
+        damagetypebonus:AddBonus("shadow_aligned", inst, ScimitarUpgrade.UPGRADED_ALIGNMENT_BONUS)
+        damagetypebonus:AddBonus("lunar_aligned", inst, ScimitarUpgrade.UPGRADED_ALIGNMENT_BONUS)
+
+        inst.scrapbook_damage = 44
+        inst.scrapbook_planardamage = ScimitarUpgrade.UPGRADED_PLANAR_DAMAGE
+        inst.onPreBuilt = on_upgraded_prebuilt
+    end
 
     local cave = TheWorld:HasTag("cave")
     inst._moon_key = cave and "cavemoonphase" or "moonphase"
@@ -397,7 +455,13 @@ local function fn()
             stop_eye_ai(inst)
         end
     end
-    inst._on_owner_hit = function(owner, data) spawn_hit_fx(inst, owner, data) end
+    inst._on_owner_hit = function(owner, data)
+        if data == nil or data.weapon ~= inst then return end
+        spawn_hit_fx(inst, owner, data)
+        if inst._upgraded then
+            ScimitarUpgrade.ApplyLifeSteal(inst, owner, data.target)
+        end
+    end
     update_moon(inst)
     start_eye_ai(inst)
     inst:ListenForEvent("onputininventory", function()
@@ -426,6 +490,14 @@ local function fn()
     return inst
 end
 
+local function fn()
+    return make_scimitar(false)
+end
+
+local function upgraded_fn()
+    return make_scimitar(true)
+end
+
 local function edge_fn()
     local inst = CreateEntity()
     inst.entity:AddTransform()
@@ -446,7 +518,7 @@ local function edge_fn()
 end
 
 -- Client-side one-shot slash FX; only the impact position, direction, scale and phase are networked.
-local function SpawnLocalHitFX(x, y, z, facing, phase, scale)
+local function SpawnLocalHitFX(x, y, z, facing, phase, scale, upgraded)
     local fx = CreateEntity()
     fx.entity:AddTransform()
     fx.entity:AddAnimState()
@@ -458,7 +530,13 @@ local function SpawnLocalHitFX(x, y, z, facing, phase, scale)
     fx.AnimState:SetBank(HIT_FX)
     fx.AnimState:SetBuild(HIT_FX)
     fx.AnimState:SetFinalOffset(1)
-    fx.AnimState:SetLightOverride(hit_light[phase] or 0.5)
+    local light = hit_light[phase] or 0.5
+    if upgraded then
+        scale = scale * 1.15
+        light = math.min(1.0, light + 0.20)
+        fx.AnimState:SetAddColour(UPGRADED_HIT_TINT[1], UPGRADED_HIT_TINT[2], UPGRADED_HIT_TINT[3], UPGRADED_HIT_TINT[4])
+    end
+    fx.AnimState:SetLightOverride(light)
 
     -- Mirror horizontally when Wili strikes left-to-right on this client's screen
     -- so the crescent blade-current sweeps along the attack direction.
@@ -473,10 +551,12 @@ end
 
 local function PlayHitFX(inst)
     inst._play_pending = nil
-    local phase_id = inst._phase:value()
-    if phase_id == 0 or inst._played then
+    local raw_phase = inst._phase:value()
+    if raw_phase == 0 or inst._played then
         return
     end
+    local upgraded = raw_phase > UPGRADED_HIT_FLAG
+    local phase_id = upgraded and (raw_phase - UPGRADED_HIT_FLAG) or raw_phase
     local phase = MOON_PHASES[phase_id]
     if phase == nil then
         return
@@ -486,7 +566,7 @@ local function PlayHitFX(inst)
     local facing = inst.Transform:GetRotation()
     local raw_scale = inst._scale:value()
     local scale = raw_scale > 0 and (raw_scale / 50) or 1
-    SpawnLocalHitFX(x, y, z, facing, phase, scale)
+    SpawnLocalHitFX(x, y, z, facing, phase, scale, upgraded)
 end
 
 local function QueueHitFX(inst)
@@ -495,11 +575,12 @@ local function QueueHitFX(inst)
     end
 end
 
-local function SetupHitFX(inst, x, y, z, facing, phase, scale)
+local function SetupHitFX(inst, x, y, z, facing, phase, scale, upgraded)
     inst.Transform:SetPosition(x, y, z)
     inst.Transform:SetRotation(facing)
     inst._scale:set(math.clamp(math.floor((scale or 1) * 50 + 0.5), 1, 255))
-    inst._phase:set(MOON_PHASE_ID[phase] or 1)
+    local phase_id = MOON_PHASE_ID[phase] or 1
+    inst._phase:set(phase_id + (upgraded and UPGRADED_HIT_FLAG or 0))
     if not TheNet:IsDedicated() then
         QueueHitFX(inst)
     end
@@ -529,5 +610,6 @@ local function hit_fn()
 end
 
 return Prefab("common/inventory/scimitar", fn, assets, { EDGE_FX, HIT_FX }),
+       Prefab("common/inventory/scimitar_upgraded", upgraded_fn, assets, { EDGE_FX, HIT_FX, "shadow_puff_large_front", "moonpulse_fx" }),
        Prefab(EDGE_FX, edge_fn, edge_assets),
        Prefab(HIT_FX, hit_fn, hit_assets)

@@ -30,7 +30,12 @@ local function BlinkOnHit(weapon, owner, target)
 
     local trail = SpawnPrefab("wili_blink_trail")
     if trail then
-        trail:SetRoute(x, y, z, dx, ey - y, dz, facing, weapon.prefab == "scimitar")
+        local is_scimitar = weapon ~= nil and (
+            (weapon.HasTag ~= nil and weapon:HasTag("wili_scimitar"))
+            or weapon.prefab == "scimitar"
+            or weapon.prefab == "scimitar_upgraded"
+        )
+        trail:SetRoute(x, y, z, dx, ey - y, dz, facing, is_scimitar)
     end
 
     local now = GetTime()
