@@ -27,6 +27,10 @@ TUNING.CHARACTER_PREFAB_MODCONFIGDATA["oneshotRate"] = GetModConfigData("oneshot
 TUNING.CHARACTER_PREFAB_MODCONFIGDATA["gemGenRate"] = GetModConfigData("gem_gen_rate")
 
 AddMinimapAtlas("images/map_icons/wili.xml")
+local register_inv_atlas = RegisterInventoryItemAtlas or GLOBAL.RegisterInventoryItemAtlas
+if register_inv_atlas ~= nil then
+    register_inv_atlas(GLOBAL.resolvefilepath("images/inventoryimages/scimitar.xml"), "scimitar.tex")
+end
 
 -- Change Wili's attack speed on both the server and the predicting client.
 local extra_speed_mult = 1.5
@@ -116,7 +120,12 @@ local function UseScimitarAttack(sg)
         local inventory = inst.components.inventory or inst.replica.inventory
         local hand = inventory ~= nil and inventory:GetEquippedItem(GLOBAL.EQUIPSLOTS.HANDS)
         local rider = inst.components.rider or inst.replica.rider
-        if hand and hand.prefab == "scimitar" and not (rider and rider:IsRiding()) then
+        local is_scimitar = hand ~= nil and (
+            hand.prefab == "scimitar"
+            or hand.prefab == "scimitar_upgraded"
+            or (hand.HasTag ~= nil and hand:HasTag("wili_scimitar"))
+        )
+        if is_scimitar and not (rider and rider:IsRiding()) then
             inst.AnimState:PlayAnimation("wili_scimitar_atk_pre")
             inst.AnimState:PushAnimation("wili_scimitar_atk", false)
         end
@@ -472,6 +481,35 @@ AddPrefabPostInit("wili", onDamageImmunity)
 
 local require = GLOBAL.require
 local STRINGS = GLOBAL.STRINGS
+local ScimitarUpgrade = require "wili_scimitar_upgrade"
+
+-- Track intact max-level Shadow Mauls and ensure the scimitar upgrade recipe
+-- always consumes a max-level maul even if lower-level mauls sit earlier in inventory.
+AddPrefabPostInit("shadow_battleaxe", function(inst)
+    if not GLOBAL.TheWorld.ismastersim then
+        return
+    end
+    local old_setlevel = inst.SetLevel
+    if old_setlevel ~= nil then
+        inst.SetLevel = function(axe, level, loading, ...)
+            local ret = old_setlevel(axe, level, loading, ...)
+            ScimitarUpgrade.SyncShadowBattleaxeTag(axe)
+            return ret
+        end
+    end
+    ScimitarUpgrade.SyncShadowBattleaxeTag(inst)
+end)
+
+AddComponentPostInit("builder", function(self)
+    local old_get_ingredients = self.GetIngredients
+    if old_get_ingredients ~= nil then
+        self.GetIngredients = function(builder, recname, ...)
+            local ingredients, discounted = old_get_ingredients(builder, recname, ...)
+            ingredients = ScimitarUpgrade.PatchIngredients(builder, recname, ingredients)
+            return ingredients, discounted
+        end
+    end
+end)
 
 local language = GLOBAL.LOC.GetLocaleCode()
 local function LocalizedText(english, simplified, traditional)
@@ -483,6 +521,17 @@ STRINGS.CHARACTERS.WILI = require "speech_wili"
 STRINGS.NAMES.SCIMITAR = LocalizedText("Silver Moon Scimitar", "银月弯刀", "銀月彎刀")
 STRINGS.RECIPE_DESC.SCIMITAR = LocalizedText("Forbidden Twins", "禁忌的雙生", "禁忌的雙生")
 STRINGS.CHARACTERS.GENERIC.DESCRIBE.SCIMITAR = STRINGS.CHARACTERS.WILI.DESCRIBE.SCIMITAR
+STRINGS.NAMES.SCIMITAR_UPGRADED = LocalizedText("Awakened Silver Moon Scimitar", "银月弯刀·觉醒", "銀月彎刀·覺醒")
+STRINGS.RECIPE_DESC.SCIMITAR_UPGRADED = LocalizedText(
+    "Needs max-level Shadow Maul: +30 planar DMG, heal 10 HP/hit, 1.1x vs Shadow & Lunar",
+    "需满级暗影槌：+30位面伤害、命中生物回10血、对暗影与月亮阵营1.1倍伤害",
+    "需滿級暗影槌：+30位面傷害、命中生物回10血、對暗影與月亮陣營1.1倍傷害"
+)
+STRINGS.CHARACTERS.GENERIC.DESCRIBE.SCIMITAR_UPGRADED = STRINGS.CHARACTERS.WILI.DESCRIBE.SCIMITAR_UPGRADED
+STRINGS.CHARACTERS.GENERIC.ACTIONFAIL = STRINGS.CHARACTERS.GENERIC.ACTIONFAIL or {}
+STRINGS.CHARACTERS.GENERIC.ACTIONFAIL.BUILD = STRINGS.CHARACTERS.GENERIC.ACTIONFAIL.BUILD or {}
+STRINGS.CHARACTERS.GENERIC.ACTIONFAIL.BUILD.WILI_NEED_MAX_SHADOW_BATTLEAXE =
+    STRINGS.CHARACTERS.WILI.ACTIONFAIL.BUILD.WILI_NEED_MAX_SHADOW_BATTLEAXE
 
 TUNING.GAMEMODE_STARTING_ITEMS.DEFAULT.WILI = {"scimitar", "lunar_forge_kit", "shadow_forge_kit"}
 TUNING.STARTING_ITEM_IMAGE_OVERRIDE["scimitar"] = {
@@ -495,6 +544,18 @@ local wilitab = AddRecipeTab("wili's Tab", 996, "images/modicon.xml", "modicon.t
 local scimitar_recipe = AddRecipe("scimitar", {Ingredient("nightmarefuel", 2), Ingredient("goldnugget", 2),
                                                Ingredient("walrus_tusk", 1)}, wilitab, GLOBAL.TECH.NONE, nil, nil, nil,
     nil, "wili_builder", "images/inventoryimages/scimitar.xml", "scimitar.tex")
+
+local scimitar_upgraded_recipe = AddRecipe("scimitar_upgraded", {
+    Ingredient("scimitar", 1, "images/inventoryimages/scimitar.xml"),
+    Ingredient("sword_lunarplant", 1),
+    Ingredient("shadow_battleaxe", 1, nil, nil, "shadow_battleaxe_l4.tex"),
+    Ingredient("purebrilliance", 10),
+    Ingredient("horrorfuel", 10),
+    Ingredient("opalpreciousgem", 10),
+}, wilitab, GLOBAL.TECH.NONE, {
+    canbuild = ScimitarUpgrade.CanBuild,
+    no_deconstruction = true,
+}, nil, nil, nil, "wili_builder", "images/inventoryimages/scimitar.xml", "scimitar.tex")
 
 local livinglog_recipe = AddRecipe("livinglog", {Ingredient("nightmarefuel", 1), Ingredient("log", 1)}, wilitab,
     GLOBAL.TECH.NONE, nil, nil, nil, 1, "wili_builder")

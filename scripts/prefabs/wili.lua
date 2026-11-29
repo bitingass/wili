@@ -16,7 +16,8 @@ local oneshot_weapons = {
     ruins_bat = true,
     shadow_battleaxe = true,
     sword_lunarplant = true,
-    scimitar = true
+    scimitar = true,
+    scimitar_upgraded = true
 }
 
 local assets = {Asset("SCRIPT", "scripts/prefabs/player_common.lua"), Asset("SOUNDPACKAGE", "sound/wili.fev"),
