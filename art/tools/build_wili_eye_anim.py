@@ -221,30 +221,88 @@ def build_face_variants():
         tiles[f"f_{tag}"] = _render_gaze_frame(front_empty, front_regs, [iris_L, iris_R], shift_px=f_dx, x_scale=1.0)
         tiles[f"s_{tag}"] = _render_gaze_frame(side_empty, side_regs, [iris_L], shift_px=s_dx, x_scale=0.72)
 
-    # 3 hand-drawn eyelid blink stages (45% -> 78% -> 100% closed)
+    # 3 hand-drawn eyelid blink stages (45% -> 78% -> 100% closed) + centered enlightened face-12
     for k in (1, 2, 3):
         tiles[f"f_blink_{k}"] = Image.open(EYE_SRC / f"front_blink_{k}.png").convert("RGBA")
         tiles[f"s_blink_{k}"] = Image.open(EYE_SRC / f"side_blink_{k}.png").convert("RGBA")
+    tiles["f_lunacy"] = Image.open(EYE_SRC / "front_lunacy.png").convert("RGBA")
 
     # Geometry matching face-10 (front, aligned to face-0 baseline) and face-4 (side)
     f10 = base_frames[10]
     g_front = {"x": f10["x"] - 0.6, "y": f10["y"] + 0.3, "w": f10["w"], "h": f10["h"]}
     f4 = base_frames[4]
     g_side = {"x": f4["x"], "y": f4["y"], "w": f4["w"], "h": f4["h"]}
+    g_closed = {k: base_frames[2][k] for k in ("x", "y", "w", "h")}
+    g_sleep = {k: base_frames[11][k] for k in ("x", "y", "w", "h")}
 
-    def make_symbol_frames(f_tile: str, s_tile: str, override_side5: bool = False):
+    # Extended DST character face frames (15..41) referenced by vanilla clips such as
+    # idle_groggy (face-20) and emotes, which base anim/wili.zip omits (rendering eyeless).
+    extended_face_map = {
+        15: ("f_tile", g_front),
+        16: ("f_lunacy", g_front),
+        17: ("orig_11", g_sleep),
+        18: ("orig_11", g_sleep),
+        19: ("f_tile", g_front),
+        20: ("f_blink_1", g_front),
+        21: ("f_tile", g_front),
+        22: ("f_blink_2", g_front),
+        23: ("orig_11", g_sleep),
+        24: ("f_lunacy", g_front),
+        25: ("orig_2", g_closed),
+        26: ("orig_2", g_closed),
+        27: ("orig_2", g_closed),
+        28: ("f_blink_1", g_front),
+        29: ("f_blink_1", g_front),
+        30: ("f_blink_2", g_front),
+        31: ("orig_11", g_sleep),
+        32: ("f_lunacy", g_front),
+        33: ("f_blink_1", g_front),
+        40: ("f_blink_1", g_front),
+        41: ("orig_11", g_sleep),
+    }
+
+    def make_symbol_frames(f_tile: str, s_tile: str, is_blink: bool = False):
         frames = []
         for idx in sorted(base_frames):
             fr = dict(base_frames[idx])
-            if idx in (0, 1, 3):
+            if idx == 0:
                 fr.update(g_front)
                 fr["png"] = f_tile
-            elif idx == 4 or (override_side5 and idx == 5):
+            elif idx in (1, 3):
+                # Official DST face-1 / face-3 are half-closed blink transition frames
+                # (used in idle_lunacy_pre fr3 and idle_loop blink transitions).
+                fr.update(g_front)
+                fr["png"] = f_tile if is_blink else "f_blink_1"
+            elif idx == 4 or (is_blink and idx == 5):
                 fr.update(g_side)
                 fr["png"] = s_tile
+            elif idx == 6:
+                # Official DST face-6 is a cleanly closed/wincing side eyelid
+                # (used in idle_lunacy_loop, idle_inaction_lunacy, idle_sanity_loop side views).
+                fr.update(g_side)
+                fr["png"] = "s_blink_3"
+            elif idx == 12:
+                # Official DST face-12 is the centered wide-eyed enlightened/awestruck expression
+                # (replaces orig_12 which was sideways-looking and shifted +4.75 units right).
+                fr.update(g_front)
+                fr["png"] = "f_lunacy"
             else:
                 fr["png"] = f"orig_{idx}"
             frames.append(fr)
+
+        for idx in sorted(extended_face_map):
+            if idx in base_frames:
+                continue
+            tile_key, geom = extended_face_map[idx]
+            frames.append({
+                "frame": idx,
+                "duration": 1,
+                "x": geom["x"],
+                "y": geom["y"],
+                "w": geom["w"],
+                "h": geom["h"],
+                "png": f_tile if tile_key == "f_tile" else tile_key,
+            })
         return frames
 
     specs = [
