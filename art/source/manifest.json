@@ -200,27 +200,33 @@
     "archive": "anim/wili_body_fit.zip",
     "builder": "art/tools/build_wili_body_fit.py",
     "recipe": "anim/wili_body_fit/recipe.json",
-    "runtime_sha256": "cf0f4633da2af9ab5c14ecb2af855bdbf9f70fd24f4e323f9895f556d3015aea",
+    "runtime_sha256": "9a837fd6ca08bcffbc4ea1c07203dce32f4b85a8a9ec09a4a865b95c031463f4",
     "body_scale": 1.1,
     "head_scale": 1.0,
     "weapon_scale": 1.0,
     "carry_elbow_degrees": 5,
     "carry_forearm_scale": 0.94,
     "frontal_head_local_x_offset": -3.5,
-    "hat_local_y_offset": 22.0
+    "hat_local_y_offset": 22.0,
+    "lunacy_face_anchor": [
+      5.45,
+      -63.2
+    ],
+    "clip_manifest": "scripts/wili_body_fit_clips.lua"
   },
   "release_date": "2026-11-29",
   "eye_anim": {
     "archive": "anim/wili_eye_anim.zip",
     "builder": "art/tools/build_wili_eye_anim.py",
     "source": "anim/wili/eye_anim",
-    "runtime_sha256": "58910d8520ca3e1367274aaaa2d90b393b353c67bf58544143e941c55778690d",
+    "runtime_sha256": "f608ca4a908566276596a65f2ef6c8abaa54afdd273a6190658ea2cdd2befe7e",
     "symbols": 8,
     "gaze_steps": 5,
     "blink_stages": 3,
     "single_atlas": [
       2048,
       1024
-    ]
+    ],
+    "lunacy_face_12": "front_lunacy.png"
   }
 }

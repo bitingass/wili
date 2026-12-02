@@ -168,16 +168,26 @@ local function pick_next_gaze(inst)
     end
 end
 
+local function reset_to_neutral(inst)
+    cancel_anim_tasks(inst)
+    inst._wili_idle_time = 0
+    inst._wili_eye_idx = 0
+    inst._wili_eye_target = 0
+    inst._wili_next_gaze_t = nil
+    inst._wili_next_blink_t = nil
+    if inst:HasTag("playerghost") then
+        apply_face(inst, nil)
+    else
+        apply_face(inst, "face_center")
+    end
+end
+
 local function on_tick(inst)
     if not inst:IsValid() then
         return
     end
     if inst:HasTag("playerghost") then
-        cancel_anim_tasks(inst)
-        inst._wili_idle_time = 0
-        inst._wili_eye_idx = 0
-        inst._wili_eye_target = 0
-        apply_face(inst, nil)
+        reset_to_neutral(inst)
         return
     end
 
@@ -185,13 +195,7 @@ local function on_tick(inst)
     local now = GetTime()
 
     if not is_idle then
-        cancel_anim_tasks(inst)
-        inst._wili_idle_time = 0
-        inst._wili_eye_idx = 0
-        inst._wili_eye_target = 0
-        inst._wili_next_gaze_t = nil
-        inst._wili_next_blink_t = nil
-        apply_face(inst, "face_center")
+        reset_to_neutral(inst)
         return
     end
 
@@ -251,13 +255,17 @@ local function install(inst)
         apply_face(inst, "face_center")
     end
     inst._wili_eye_tick = inst:DoPeriodicTask(TICK_INTERVAL, on_tick)
+    inst:ListenForEvent("newstate", function(player, data)
+        if not player:IsValid() then return end
+        if data ~= nil and data.statename ~= "idle" then
+            reset_to_neutral(player)
+        elseif not player.AnimState:IsCurrentAnimation("idle_loop") then
+            reset_to_neutral(player)
+        end
+    end)
     inst:ListenForEvent("ms_respawnedfromghost", function()
         inst._wili_eye_sym = nil
-        inst._wili_eye_idx = 0
-        inst._wili_eye_target = 0
-        if inst:IsValid() and not inst:HasTag("playerghost") then
-            apply_face(inst, "face_center")
-        end
+        reset_to_neutral(inst)
     end)
     inst:ListenForEvent("onremove", function()
         cancel_anim_tasks(inst)
