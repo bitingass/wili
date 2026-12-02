@@ -1,6 +1,6 @@
 # 饥荒联机版角色 Mod：月影刺客 · 葳丽（Wili）
 
-> 当前版本：**1.2.9** ｜ 兼容《饥荒联机版》（Don't Starve Together）
+> 当前版本：**1.2.10** ｜ 兼容《饥荒联机版》（Don't Starve Together）
 
 ---
 
@@ -102,6 +102,14 @@ Wili came from an all-female assassin alliance and was sent to the Constant afte
 ---
 
 ## 更新日志（Changelog）
+
+### 1.2.10 正式版（2026-12-02）
+
+- **高启蒙值待机表情与眼睛对齐修复**：
+  - 按官方角色启蒙待机动作（`idle_lunacy_pre`、`idle_lunacy_loop`、`idle_inaction_lunacy`）进行修复：新增居中手绘惊愕/启蒙表情 `front_lunacy.png` 替换原本右偏斜视的 `face-12`，修正 `face-1` / `face-3` 为半闭眼过渡帧、侧面 `face-6` 为干净闭合眼睑，并补全官方扩展面部帧映射（含月灵催眠/眩晕 `idle_groggy` 的 `face-20`）。
+  - 在 `anim/wili_body_fit.zip` 中稳定正面启蒙待机 `face` 骨骼锚点，杜绝眼睛漂移至刘海、手指或面罩上；在 `scripts/wili_eye_anim.lua` 中增加状态切换即时复位。
+- **第三方 Mod 自定义 `wilson` 动画库通用兼容修复**：
+  - 在 `scripts/wili_body_fit.lua` 与自动生成的剪辑清单 `scripts/wili_body_fit_clips.lua` 中增加轻量弱表 `AnimState` 回退机制：当任意第三方 Mod（如投掷重物/疙瘩果 Mod `3675508496` 的 `throw_heavy`）或后续官方更新播放 `wili_body_fit` 未包含的动画时，自动临时回退到原生 `wilson` 动画库播放，动作结束后切回常规动画时无缝恢复 `wili_body_fit`，彻底解决人物模型消失问题且不受 Mod 加载顺序影响。
 
 ### 1.2.9 正式版（2026-11-29）
 
