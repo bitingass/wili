@@ -84,4 +84,18 @@ configuration_options = {{
     hover = "受到攻击时获得13秒无敌的概率，0%为关闭",
     options = invincibility_rate_options,
     default = 0.13
+}, {
+    name = "unlock_tech_tree",
+    label = "科技树全解锁",
+    hover = "是否默认自带全科技加成（科学3 / 魔法3 / 远古4）",
+    options = {{
+        description = "开启（默认）",
+        hover = "默认自带科学3 / 魔法3 / 远古4科技加成",
+        data = true
+    }, {
+        description = "关闭",
+        hover = "不自带科技加成，按原版流程解锁科技",
+        data = false
+    }},
+    default = true
 }}

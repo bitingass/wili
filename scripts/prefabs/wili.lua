@@ -512,9 +512,11 @@ local master_postinit = function(inst)
     inst.components.hunger:SetMax(TUNING.WILI_HUNGER)
     inst.components.sanity:SetMax(TUNING.WILI_SANITY)
 
-    inst.components.builder.science_bonus = 3
-    inst.components.builder.magic_bonus = 3
-    inst.components.builder.ancient_bonus = 4
+    if TUNING.CHARACTER_PREFAB_MODCONFIGDATA["unlockTechTree"] ~= false then
+        inst.components.builder.science_bonus = 3
+        inst.components.builder.magic_bonus = 3
+        inst.components.builder.ancient_bonus = 4
+    end
 
     -- move
     inst.components.locomotor:SetExternalSpeedMultiplier(inst, "wili_speed_mod", WILI_SPEED_MULTIPLIER)

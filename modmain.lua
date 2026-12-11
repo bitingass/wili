@@ -25,6 +25,11 @@ Assets = {Asset("ANIM", "anim/wili_scimitar_attack.zip"), Asset("ANIM", "anim/wi
 TUNING.CHARACTER_PREFAB_MODCONFIGDATA = {}
 TUNING.CHARACTER_PREFAB_MODCONFIGDATA["oneshotRate"] = GetModConfigData("oneshot_rate")
 TUNING.CHARACTER_PREFAB_MODCONFIGDATA["gemGenRate"] = GetModConfigData("gem_gen_rate")
+local unlock_tech_tree = GetModConfigData("unlock_tech_tree")
+if unlock_tech_tree == nil then
+    unlock_tech_tree = true
+end
+TUNING.CHARACTER_PREFAB_MODCONFIGDATA["unlockTechTree"] = unlock_tech_tree
 
 AddMinimapAtlas("images/map_icons/wili.xml")
 local register_inv_atlas = RegisterInventoryItemAtlas or GLOBAL.RegisterInventoryItemAtlas
