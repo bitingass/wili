@@ -2,6 +2,7 @@ local MakePlayerCharacter = require "prefabs/player_common"
 local BlinkOnHit = require "wili_blink"
 local BodyFit = require "wili_body_fit"
 local EyeAnim = require "wili_eye_anim"
+local WiliSilence = require "wili_silence"
 
 local WILI_SPEED_MULTIPLIER = 2.25
 
@@ -106,6 +107,7 @@ end
 local common_postinit = function(inst)
     BodyFit.common_init(inst)
     EyeAnim.install(inst)
+    WiliSilence.common_init(inst)
     -- Minimap icon
     inst.MiniMapEntity:SetIcon("wili.tex")
     inst:AddTag("wili_builder")
@@ -131,7 +133,6 @@ local changedamage = function(inst, data)
     if hand and math.random() >= ONESHOT_CHANCE and oneshot_weapons[hand.prefab] then
         inst.SoundEmitter:PlaySound("wili/skill/coup_de_grace")
         inst.components.combat.damagemultiplier = 99999
-        inst.components.talker:Say(GetString(inst, "ANNOUNCE_WILI_COUP_DE_GRACE"))
     else
         inst.components.combat.damagemultiplier = 2
     end
@@ -478,6 +479,7 @@ end
 -- This initializes for the server only. Components are added here.
 local master_postinit = function(inst)
     BodyFit.master_init(inst)
+    WiliSilence.master_init(inst)
     local wisecracker = inst.components.wisecracker
     if wisecracker ~= nil then
         local old_update = wisecracker.OnUpdate
@@ -503,20 +505,18 @@ local master_postinit = function(inst)
     -- Set starting inventory
     inst.starting_inventory = start_inv[TheNet:GetServerGameMode()] or start_inv.default
 
-    -- choose which sounds this character will play
-    inst.soundsname = "Willow"
-
-    -- Uncomment if "wathgrithr"(Wigfrid) or "webber" voice is used
-    -- inst.talker_path_override = "dontstarve_DLC001/characters/"
+    -- Character voice audio & non-essential speech are silenced by WiliSilence.
 
     -- Stats	
     inst.components.health:SetMaxHealth(TUNING.WILI_HEALTH)
     inst.components.hunger:SetMax(TUNING.WILI_HUNGER)
     inst.components.sanity:SetMax(TUNING.WILI_SANITY)
 
-    inst.components.builder.science_bonus = 3
-    inst.components.builder.magic_bonus = 3
-    inst.components.builder.ancient_bonus = 4
+    if TUNING.CHARACTER_PREFAB_MODCONFIGDATA["unlockTechTree"] ~= false then
+        inst.components.builder.science_bonus = 3
+        inst.components.builder.magic_bonus = 3
+        inst.components.builder.ancient_bonus = 4
+    end
 
     -- move
     inst.components.locomotor:SetExternalSpeedMultiplier(inst, "wili_speed_mod", WILI_SPEED_MULTIPLIER)

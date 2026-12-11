@@ -25,6 +25,11 @@ Assets = {Asset("ANIM", "anim/wili_scimitar_attack.zip"), Asset("ANIM", "anim/wi
 TUNING.CHARACTER_PREFAB_MODCONFIGDATA = {}
 TUNING.CHARACTER_PREFAB_MODCONFIGDATA["oneshotRate"] = GetModConfigData("oneshot_rate")
 TUNING.CHARACTER_PREFAB_MODCONFIGDATA["gemGenRate"] = GetModConfigData("gem_gen_rate")
+local unlock_tech_tree = GetModConfigData("unlock_tech_tree")
+if unlock_tech_tree == nil then
+    unlock_tech_tree = true
+end
+TUNING.CHARACTER_PREFAB_MODCONFIGDATA["unlockTechTree"] = unlock_tech_tree
 
 AddMinimapAtlas("images/map_icons/wili.xml")
 local register_inv_atlas = RegisterInventoryItemAtlas or GLOBAL.RegisterInventoryItemAtlas
@@ -104,8 +109,11 @@ end)
 -- Keep the reverse-held blade and its wrist visible across the wind-up.
 -- Only replace the ordinary on-foot melee pair after the SG selected it.
 local BodyFit = require "wili_body_fit"
+local WiliSilence = require "wili_silence"
 AddStategraphPostInit("wilson", BodyFit.install)
 AddStategraphPostInit("wilson_client", BodyFit.install)
+AddStategraphPostInit("wilson", WiliSilence.install_stategraph)
+AddStategraphPostInit("wilsonghost", WiliSilence.install_stategraph)
 local function UseScimitarAttack(sg)
     local state = sg.states.attack
     local old_onenter = state.onenter
@@ -163,14 +171,9 @@ local function IsLivingWili(inst)
 end
 
 local function PlayWiliHurtSound(inst, data)
+    -- Keep only the physical hit impact; Wili remains silent with no vocal hurt cry.
     if not data.noimpactsound then
         inst.SoundEmitter:PlaySound("dontstarve/wilson/hit")
-    end
-    if inst.hurtsoundoverride ~= nil then
-        inst.SoundEmitter:PlaySound(inst.hurtsoundoverride, nil, inst.hurtsoundvolume)
-    elseif not inst:HasTag("mime") then
-        inst.SoundEmitter:PlaySound((inst.talker_path_override or "dontstarve/characters/") ..
-                                       (inst.soundsname or inst.prefab) .. "/hurt", nil, inst.hurtsoundvolume)
     end
 end
 
@@ -394,7 +397,7 @@ local function PreventEyebonePickup(inst)
         inst:ListenForEvent("itemget", function(inst, data)
             if data.item and (data.item.prefab == "chester_eyebone" or data.item.prefab == "hutch_fishbowl") then
                 inst.components.inventory:DropItem(data.item)
-                inst.components.talker:Say(GLOBAL.GetString(inst, "ANNOUNCE_WILI_NO_FOLLOWERS"))
+                WiliSilence.SayGameplayHint(inst, GLOBAL.GetString(inst, "ANNOUNCE_WILI_NO_FOLLOWERS"))
             end
         end)
     end
@@ -438,9 +441,6 @@ local function onAttacked(inst, data)
         return
     end
     if math.random() < invincibility_rate then
-        if inst.components.talker ~= nil then
-            inst.components.talker:Say(GLOBAL.GetString(inst, "ANNOUNCE_WILI_REVENGE"))
-        end
         inst.components.health:SetInvincible(true)
         inst._wili_revenge_task = inst:DoTaskInTime(13, function()
             inst._wili_revenge_task = nil

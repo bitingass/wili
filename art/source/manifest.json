@@ -1,6 +1,6 @@
 {
-  "revision": "1.2.10",
-  "game_test_confirmed_by_user": "2026-12-02",
+  "revision": "1.2.11",
+  "game_test_confirmed_by_user": "2026-12-11",
   "animation_builds": [
     {
       "archive": "anim/wili.zip",
@@ -214,7 +214,7 @@
     ],
     "clip_manifest": "scripts/wili_body_fit_clips.lua"
   },
-  "release_date": "2026-12-02",
+  "release_date": "2026-12-11",
   "eye_anim": {
     "archive": "anim/wili_eye_anim.zip",
     "builder": "art/tools/build_wili_eye_anim.py",
