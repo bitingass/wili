@@ -568,6 +568,18 @@ AddComponentPostInit("iceskater", function(self, inst)
     end
 end)
 
+-- Optimize Wili's pathfinding on both server and predicting clients (including
+-- ghost joins where ConfigureGhostLocomotor skips ExtraConfigurePlayerLocomotor).
+AddComponentPostInit("locomotor", function(self, inst)
+    local target = inst or self.inst
+    if target == nil or target.prefab ~= "wili" then
+        return
+    end
+    if target.ExtraConfigurePlayerLocomotor ~= nil then
+        target:ExtraConfigurePlayerLocomotor()
+    end
+end)
+
 local language = GLOBAL.LOC.GetLocaleCode()
 local function LocalizedText(english, simplified, traditional)
     return language == "zht" and traditional or

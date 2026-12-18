@@ -121,16 +121,97 @@ local function GuardWiliDrownable(inst)
     end
 end
 
+local function EnsureWiliPathCaps(locomotor)
+    if locomotor == nil then
+        return
+    end
+    local pathcaps = locomotor.pathcaps
+    if pathcaps == nil then
+        pathcaps = { player = true, ignorecreep = true }
+        locomotor.pathcaps = pathcaps
+    end
+    pathcaps.allowocean = true
+    pathcaps.ignorewalls = true
+    pathcaps.ignorecreep = true
+end
+
+local function ConfigureWiliLocomotor(inst)
+    local locomotor = inst.components ~= nil and inst.components.locomotor or nil
+    if locomotor == nil then
+        return
+    end
+
+    EnsureWiliPathCaps(locomotor)
+    if locomotor.SetAllowPlatformHopping ~= nil then
+        locomotor:SetAllowPlatformHopping(false)
+    else
+        locomotor.allow_platform_hopping = false
+    end
+
+    if locomotor._wili_path_optimized then
+        return
+    end
+    locomotor._wili_path_optimized = true
+
+    -- Prevent IceSkater (iceskater_fx) or other effects from clearing
+    -- Wili's innate allowocean / ignorewalls pathcaps.
+    local old_adjust_pathcaps = locomotor.AdjustPathCaps
+    if old_adjust_pathcaps ~= nil then
+        locomotor.AdjustPathCaps = function(self, enabled, capname, ...)
+            if not enabled and (capname == "allowocean" or capname == "ignorewalls") then
+                EnsureWiliPathCaps(self)
+                return
+            end
+            local ret = old_adjust_pathcaps(self, enabled, capname, ...)
+            EnsureWiliPathCaps(self)
+            return ret
+        end
+    end
+
+    -- Keep platform auto-hopping disabled so Wili glides smoothly across
+    -- water and onto/off boats without forced hop jumps or hop delays.
+    local old_set_allow_hop = locomotor.SetAllowPlatformHopping
+    if old_set_allow_hop ~= nil then
+        locomotor.SetAllowPlatformHopping = function(self, _enabled, ...)
+            return old_set_allow_hop(self, false, ...)
+        end
+    end
+
+    -- Wili has COLLISION.GROUND-only physics and cannot drown or fall into
+    -- cave void, so walls, fences, obstacles, ocean inlets, and cave chasms
+    -- do not block her direct line of travel. Skip A* detours and walk
+    -- straight to the destination on both server and predicting clients.
+    local old_find_path = locomotor.FindPath
+    if old_find_path ~= nil then
+        locomotor.FindPath = function(self, ...)
+            EnsureWiliPathCaps(self)
+            if self.dest == nil or (self.dest.IsValid ~= nil and not self.dest:IsValid()) then
+                return
+            end
+            if self.inst ~= nil and not self.inst:HasTag("sitting_on_chair") then
+                if self.ResetPath ~= nil then
+                    self:ResetPath()
+                end
+                self.lastdesttile = nil
+                return
+            end
+            return old_find_path(self, ...)
+        end
+    end
+end
+
 -- When the character is revived from human
 local function onbecamehuman(inst)
     -- Set speed and clear collides
     inst.components.locomotor:SetExternalSpeedMultiplier(inst, "wili_speed_mod", WILI_SPEED_MULTIPLIER)
     RestoreWiliCollision(inst)
+    ConfigureWiliLocomotor(inst)
 end
 
 local function onbecameghost(inst)
     -- Remove speed modifier when becoming a ghost
     inst.components.locomotor:RemoveExternalSpeedMultiplier(inst, "wili_speed_mod")
+    ConfigureWiliLocomotor(inst)
 end
 
 -- When loading or spawning the character
@@ -150,6 +231,8 @@ local common_postinit = function(inst)
     BodyFit.common_init(inst)
     EyeAnim.install(inst)
     WiliSilence.common_init(inst)
+    inst.ExtraConfigurePlayerLocomotor = ConfigureWiliLocomotor
+    ConfigureWiliLocomotor(inst)
     -- Minimap icon
     inst.MiniMapEntity:SetIcon("wili.tex")
     inst:AddTag("wili_builder")
@@ -548,6 +631,7 @@ local master_postinit = function(inst)
     inst:ListenForEvent("stopiceskating", RestoreWiliCollision)
 
     RestoreWiliCollision(inst)
+    ConfigureWiliLocomotor(inst)
     -- inst.Physics:ClearCollisionMask()
     inst.components.drownable.enabled = false
     -- Set starting inventory
