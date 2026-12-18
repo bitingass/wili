@@ -511,6 +511,63 @@ AddComponentPostInit("builder", function(self)
     end
 end)
 
+-- Preserve Wili's innate water-walking when Frosted Fin Cap (iceskaterhat) or
+-- Elf Cap (iceskater_wfhat) stops skating, depletes, or is unequipped:
+-- IceSkater:SetEnabled(false) re-adds COLLISION.LIMITS and IceSkater:Stop()
+-- resets drownable.enabled = true and triggers CheckDrownable().
+AddComponentPostInit("iceskater", function(self, inst)
+    local target = inst or self.inst
+    if target == nil or target.prefab ~= "wili" then
+        return
+    end
+
+    local function keep_waterwalk(comp)
+        local owner = comp.inst
+        if owner == nil or not owner:IsValid() then
+            return
+        end
+        if owner.RestoreWiliCollision ~= nil then
+            owner:RestoreWiliCollision()
+        else
+            if owner.components ~= nil and owner.components.drownable ~= nil then
+                owner.components.drownable.enabled = false
+            end
+            if not owner:HasTag("sitting_on_chair") and owner.Physics ~= nil
+                and owner.Physics:GetCollisionMask() ~= GLOBAL.COLLISION.GROUND then
+                owner.Physics:SetCollisionMask(GLOBAL.COLLISION.GROUND)
+            end
+            local bit_lib = GLOBAL.bit
+            if owner.sg ~= nil and owner.sg.statemem ~= nil and owner.sg.statemem.collisionmask ~= nil
+                and bit_lib ~= nil and GLOBAL.COLLISION ~= nil and GLOBAL.COLLISION.LIMITS ~= nil then
+                owner.sg.statemem.collisionmask = bit_lib.band(
+                    owner.sg.statemem.collisionmask,
+                    bit_lib.bnot(GLOBAL.COLLISION.LIMITS)
+                )
+            end
+        end
+    end
+
+    local old_set_enabled = self.SetEnabled
+    if old_set_enabled ~= nil then
+        self.SetEnabled = function(comp, enable, ...)
+            local ret = old_set_enabled(comp, enable, ...)
+            if not enable then
+                keep_waterwalk(comp)
+            end
+            return ret
+        end
+    end
+
+    local old_stop = self.Stop
+    if old_stop ~= nil then
+        self.Stop = function(comp, ...)
+            local ret = old_stop(comp, ...)
+            keep_waterwalk(comp)
+            return ret
+        end
+    end
+end)
+
 local language = GLOBAL.LOC.GetLocaleCode()
 local function LocalizedText(english, simplified, traditional)
     return language == "zht" and traditional or

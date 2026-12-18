@@ -74,8 +74,50 @@ local function RefreshWiliNightVision(inst)
 end
 
 local function RestoreWiliCollision(inst)
-    if inst.Physics:GetCollisionMask() ~= COLLISION.GROUND then
+    if inst.components ~= nil and inst.components.drownable ~= nil then
+        inst.components.drownable.enabled = false
+    end
+    if inst:HasTag("sitting_on_chair") then
+        return
+    end
+    if inst.Physics ~= nil and inst.Physics:GetCollisionMask() ~= COLLISION.GROUND then
         inst.Physics:SetCollisionMask(COLLISION.GROUND)
+    end
+    local bit_lib = rawget(_G, "bit")
+    if inst.sg ~= nil and inst.sg.statemem ~= nil and inst.sg.statemem.collisionmask ~= nil
+        and bit_lib ~= nil and COLLISION ~= nil and COLLISION.LIMITS ~= nil then
+        inst.sg.statemem.collisionmask = bit_lib.band(inst.sg.statemem.collisionmask, bit_lib.bnot(COLLISION.LIMITS))
+    end
+end
+
+local function GuardWiliDrownable(inst)
+    local drownable = inst.components ~= nil and inst.components.drownable or nil
+    if drownable == nil or drownable._wili_guarded then
+        return
+    end
+    drownable._wili_guarded = true
+    drownable.enabled = false
+
+    -- Wili walks on water innately. Components like IceSkater (Frosted Fin Cap /
+    -- Elf Cap) unconditionally re-enable drownable and call CheckDrownable() inside
+    -- Stop(), so prevent drownable from ever re-enabling or sinking Wili.
+    if drownable.ShouldX_InternalCheck ~= nil then
+        drownable.ShouldX_InternalCheck = function(self)
+            self.enabled = false
+            return false
+        end
+    end
+    if drownable.ShouldDrown ~= nil then
+        drownable.ShouldDrown = function(self)
+            self.enabled = false
+            return false
+        end
+    end
+    if drownable.CheckDrownable ~= nil then
+        drownable.CheckDrownable = function(self)
+            self.enabled = false
+            return false
+        end
     end
 end
 
@@ -491,13 +533,19 @@ local master_postinit = function(inst)
         end
     end
 
-        -- clear collides after get up on chair 
+    inst.RestoreWiliCollision = RestoreWiliCollision
+    GuardWiliDrownable(inst)
+
+    -- clear collides after get up on chair or unequipping water/skate gear
     inst:ListenForEvent("newstate", function(inst)
         if not inst:HasTag("sitting_on_chair") then
             -- 坐下时重新清除碰撞
             RestoreWiliCollision(inst)
         end
     end)
+    inst:ListenForEvent("unequip", RestoreWiliCollision)
+    inst:ListenForEvent("dismounted", RestoreWiliCollision)
+    inst:ListenForEvent("stopiceskating", RestoreWiliCollision)
 
     RestoreWiliCollision(inst)
     -- inst.Physics:ClearCollisionMask()
