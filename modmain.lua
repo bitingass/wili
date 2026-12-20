@@ -580,6 +580,33 @@ AddComponentPostInit("locomotor", function(self, inst)
     end
 end)
 
+-- player_common assigns inst.OnSleepIn / inst.OnWakeUp after master_postinit,
+-- so wrap them here to suspend Wili's moonvision while sleeping (tent, bedroll,
+-- knockout) and restore it on wake — allowing Winter's Feast trees to drop gifts.
+AddPrefabPostInit("wili", function(inst)
+    if not GLOBAL.TheWorld.ismastersim then
+        return
+    end
+    local old_onsleepin = inst.OnSleepIn
+    if old_onsleepin ~= nil then
+        inst.OnSleepIn = function(player, ...)
+            if player.SetWiliSleeping ~= nil then
+                player:SetWiliSleeping(true)
+            end
+            return old_onsleepin(player, ...)
+        end
+    end
+    local old_onwakeup = inst.OnWakeUp
+    if old_onwakeup ~= nil then
+        inst.OnWakeUp = function(player, ...)
+            if player.SetWiliSleeping ~= nil then
+                player:SetWiliSleeping(false)
+            end
+            return old_onwakeup(player, ...)
+        end
+    end
+end)
+
 local language = GLOBAL.LOC.GetLocaleCode()
 local function LocalizedText(english, simplified, traditional)
     return language == "zht" and traditional or

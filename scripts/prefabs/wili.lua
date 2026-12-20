@@ -55,11 +55,27 @@ local MOONVISION_AMBIENT_COLOURS = {
     CAVE_COLOUR = {colour = Vector3(.16, .29, .60), time = 2}
 }
 
+local function IsWiliSleeping(inst)
+    if inst._wili_is_sleeping ~= nil then
+        return inst._wili_is_sleeping
+    end
+    if inst._wili_sleeping ~= nil then
+        return inst._wili_sleeping:value()
+    end
+    return inst:HasTag("sleeping")
+end
+
 local function RefreshWiliNightVision(inst)
     local vision = inst.components.playervision
+    if vision == nil then
+        return
+    end
     -- Ghost vision is synchronized on both peers. During resurrection the
     -- playerghost tag is removed later, so it must not gate this update.
+    -- Suspend moonvision while sleeping so Winter's Feast trees (which check
+    -- CanEntitySeePoint -> playervision:HasNightVision()) can deliver gifts.
     local enabled = not vision:HasGhostVision() and
+                        not IsWiliSleeping(inst) and
                         (TheWorld:HasTag("cave") or TheWorld.state.isnight == true)
     if inst._wili_moonvision_active == enabled then
         return
@@ -71,6 +87,23 @@ local function RefreshWiliNightVision(inst)
     else
         vision:PopForcedNightVision(MOONVISION_SOURCE)
     end
+end
+
+local function SetWiliSleeping(inst, sleeping)
+    local flag = sleeping == true
+    inst._wili_is_sleeping = flag
+    if TheWorld ~= nil and TheWorld.ismastersim
+        and inst._wili_sleeping ~= nil and inst._wili_sleeping:value() ~= flag then
+        inst._wili_sleeping:set(flag)
+    end
+    RefreshWiliNightVision(inst)
+end
+
+local function IsWiliInSleepState(inst)
+    if inst.sg ~= nil and inst.sg.HasAnyStateTag ~= nil then
+        return inst.sg:HasAnyStateTag("sleeping", "tent", "bedroll", "knockout")
+    end
+    return inst:HasTag("sleeping")
 end
 
 local function RestoreWiliCollision(inst)
@@ -206,12 +239,14 @@ local function onbecamehuman(inst)
     inst.components.locomotor:SetExternalSpeedMultiplier(inst, "wili_speed_mod", WILI_SPEED_MULTIPLIER)
     RestoreWiliCollision(inst)
     ConfigureWiliLocomotor(inst)
+    SetWiliSleeping(inst, false)
 end
 
 local function onbecameghost(inst)
     -- Remove speed modifier when becoming a ghost
     inst.components.locomotor:RemoveExternalSpeedMultiplier(inst, "wili_speed_mod")
     ConfigureWiliLocomotor(inst)
+    SetWiliSleeping(inst, false)
 end
 
 -- When loading or spawning the character
@@ -236,6 +271,11 @@ local common_postinit = function(inst)
     -- Minimap icon
     inst.MiniMapEntity:SetIcon("wili.tex")
     inst:AddTag("wili_builder")
+    local net_bool_fn = rawget(_G, "net_bool")
+    if net_bool_fn ~= nil and inst.GUID ~= nil then
+        inst._wili_sleeping = net_bool_fn(inst.GUID, "wili._wili_sleeping", "wilisleepingdirty")
+        inst:ListenForEvent("wilisleepingdirty", RefreshWiliNightVision)
+    end
     inst:ListenForEvent("ghostvision", RefreshWiliNightVision)
     inst:WatchWorldState("isnight", RefreshWiliNightVision)
     RefreshWiliNightVision(inst)
@@ -617,10 +657,30 @@ local master_postinit = function(inst)
     end
 
     inst.RestoreWiliCollision = RestoreWiliCollision
+    inst.SetWiliSleeping = SetWiliSleeping
     GuardWiliDrownable(inst)
+
+    local sleepingbaguser = inst.components.sleepingbaguser
+    if sleepingbaguser ~= nil then
+        local old_dosleep = sleepingbaguser.DoSleep
+        if old_dosleep ~= nil then
+            sleepingbaguser.DoSleep = function(self, bed, ...)
+                SetWiliSleeping(self.inst, true)
+                return old_dosleep(self, bed, ...)
+            end
+        end
+        local old_dowakeup = sleepingbaguser.DoWakeUp
+        if old_dowakeup ~= nil then
+            sleepingbaguser.DoWakeUp = function(self, nostatechange, ...)
+                SetWiliSleeping(self.inst, false)
+                return old_dowakeup(self, nostatechange, ...)
+            end
+        end
+    end
 
     -- clear collides after get up on chair or unequipping water/skate gear
     inst:ListenForEvent("newstate", function(inst)
+        SetWiliSleeping(inst, IsWiliInSleepState(inst))
         if not inst:HasTag("sitting_on_chair") then
             -- 坐下时重新清除碰撞
             RestoreWiliCollision(inst)
