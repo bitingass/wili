@@ -171,7 +171,16 @@ def light_overlay(surface, lit):
     return Image.fromarray(np.rint(rgba*255).astype(np.uint8))
 
 
-def build_assets():
+def bank_for_variant(variant="base"):
+    if variant == "base":
+        return BANK
+    if variant == "awakened":
+        return BANK + "_awakened"
+    raise ValueError(f"Unknown Eclipse Shiv variant: {variant}")
+
+
+def build_assets(variant="base"):
+    bank = bank_for_variant(variant)
     norm_size = np.array(PLACEMENT["held"][0]["canvas_size"])
     hand_origins = []
     for i, slot in enumerate(SWAP["symbols"][0]["frames"]):
@@ -185,7 +194,7 @@ def build_assets():
                                           np.array(ground_record["canvas_size"]),ground_grip)
     ground_unit *= ground_scale
     symbols = []; clips = []; tiles = {}; alias = {}
-    names = {codec.hash_name(BANK):BANK}
+    names = {codec.hash_name(bank):bank}
 
     def symbol(name,frames):
         key=codec.hash_name(name)
@@ -209,7 +218,7 @@ def build_assets():
         bbox=[(left+right)/2,(top+bottom)/2,right-left,bottom-top]
         frames = [normalize_draw_order(dict(bbox=bbox, events=[], elements=els))
                   for els in timeline]
-        clips.append(dict(name=name,root=codec.hash_name(BANK),facing=255,fps=25,frames=frames))
+        clips.append(dict(name=name,root=codec.hash_name(bank),facing=255,fps=25,frames=frames))
 
     grass=PROP["symbols"][1]
     grass_frame=grass["frames"][0].copy();grass_frame["png"]="grass"
@@ -245,7 +254,7 @@ def build_assets():
     eye_default_held = None
     eye_default_ground = None
     for phase in eclipse_looks.PHASES:
-        surface = project_cel(eclipse_looks.surface(phase))
+        surface = project_cel(eclipse_looks.surface(phase, variant=variant))
         weapon_name = "shiv_weapon_" + phase
         outlined = apply_shiv_ink(surface, OUTLINE_RADIUS*density)
         weapon_rect = tile(weapon_name, outlined)
@@ -259,7 +268,7 @@ def build_assets():
         eye_center_ground_fr = None
         for pose in eclipse_looks.EYE_POSES:
             ep_tile_name = f"eye_{phase}_{pose}"
-            ep_cel = project_cel(eclipse_looks.eye_patch(phase, pose))
+            ep_cel = project_cel(eclipse_looks.eye_patch(phase, pose, variant=variant))
             ep_rect = tile(ep_tile_name, ep_cel)
             held_eye_fr = record(0, 1, ep_rect/density, np.zeros(2), held_unit, ep_tile_name)
             ground_eye_fr = record(0, 1, ep_rect/density, ground_origin, ground_unit, ep_tile_name)
@@ -276,7 +285,7 @@ def build_assets():
         held_frames=[];ground_frames=[]
         for i in range(count):
             key=f"{phase}_{i}"
-            lit=project_cel(eclipse_looks.weapon(phase,time=i*eclipse_looks.PERIOD/count))
+            lit=project_cel(eclipse_looks.weapon(phase,time=i*eclipse_looks.PERIOD/count,variant=variant))
             rect=tile(key, light_overlay(surface,lit))
             held_frames.append(record(i,1,rect/density,np.zeros(2),held_unit,key))
             ground_frames.append(planted(key,i,rect))
@@ -304,7 +313,7 @@ def build_assets():
         ex[0]=max(ex[0],x+im.width+padding);ex[1]=max(ex[1],y+im.height+padding)
         x+=4*math.ceil((im.width+2*padding)/4);row=max(row,4*math.ceil(im.height/4))
     if len(pages)!=1:
-        raise ValueError("Eclipse Shiv must fit one atlas; additional pages can flicker in the game renderer")
+        raise ValueError(f"Eclipse Shiv ({variant}) must fit one atlas; additional pages can flicker in the game renderer")
     atlas_names=[];assets={}
     for idx,(items,extent) in enumerate(zip(pages,extents)):
         w,h=(1<<(s-1).bit_length() for s in extent)
@@ -316,23 +325,25 @@ def build_assets():
     for name,(original,height) in alias.items():
         placements[name]=dict(placements[original],h=height)
     symbols.sort(key=lambda s:s["hash"])
-    assets["build.bin"]=codec.serialize_build(dict(name=BANK,symbols=symbols),atlas_names,placements)
+    assets["build.bin"]=codec.serialize_build(dict(name=bank,symbols=symbols),atlas_names,placements)
     assets["anim.bin"]=serialize(clips,names)
     return assets
 
 
-def build_archive(out):
+def build_archive(out, variant="base"):
     out=Path(out);out.parent.mkdir(parents=True,exist_ok=True)
     with ZipFile(out,"w") as archive:
-        for name,data in build_assets().items():
+        for name,data in build_assets(variant=variant).items():
             info=ZipInfo(name,(1980,1,1,0,0,0));archive.writestr(info,data,compress_type=ZIP_DEFLATED)
     print(f"{out} ({out.stat().st_size:,} bytes)")
 
 
 if __name__=="__main__":
     cli=argparse.ArgumentParser(description=__doc__)
-    cli.add_argument("--out",type=Path,default=WORK/(BANK+".zip"))
+    cli.add_argument("--variant",choices=eclipse_looks.VARIANTS,default="base")
+    cli.add_argument("--out",type=Path,default=None)
     cli.add_argument("--update-sprites",action="store_true")
     args=cli.parse_args()
     if args.update_sprites:editable_sprites()
-    build_archive(args.out)
+    out_path = args.out if args.out is not None else WORK/(bank_for_variant(args.variant)+".zip")
+    build_archive(out_path, variant=args.variant)

@@ -56,10 +56,16 @@ def main():
         assert (output / blink).read_bytes() == (ROOT / blink).read_bytes(), blink
     checked.append(blink)
     shiv = manifest['eclipse_shiv']['archive']
-    build_eclipse_shiv(output / shiv)
+    build_eclipse_shiv(output / shiv, variant='base')
     if args.verify_runtime:
         assert (output / shiv).read_bytes() == (ROOT / shiv).read_bytes(), shiv
     checked.append(shiv)
+    if 'eclipse_shiv_awakened' in manifest:
+        shiv_awk = manifest['eclipse_shiv_awakened']['archive']
+        build_eclipse_shiv(output / shiv_awk, variant='awakened')
+        if args.verify_runtime:
+            assert (output / shiv_awk).read_bytes() == (ROOT / shiv_awk).read_bytes(), shiv_awk
+        checked.append(shiv_awk)
     if 'eclipse_hit_fx' in manifest:
         hit_fx = manifest['eclipse_hit_fx']['archive']
         build_eclipse_hit_fx(output / hit_fx)
