@@ -295,8 +295,8 @@ local function guard_silent_state(state, clear_buffered_action)
     end
 end
 
-local function is_refused_client_food(inst, obj)
-    if obj == nil then
+local function is_refused_food(inst, obj)
+    if inst == nil or obj == nil then
         return false
     end
     if obj.prefab == "winter_food4" then
@@ -305,13 +305,69 @@ local function is_refused_client_food(inst, obj)
     if obj.HasTag ~= nil and obj:HasTag("soul") and inst.HasTag ~= nil and not inst:HasTag("souleater") then
         return true
     end
+    local eater = inst.components ~= nil and inst.components.eater or nil
+    local edible = obj.components ~= nil and obj.components.edible or nil
+    if eater ~= nil and edible ~= nil and eater.PrefersToEat ~= nil and not eater:PrefersToEat(obj) then
+        return true
+    end
     return false
+end
+
+local function guard_eat_state(state, fallback_state)
+    if state == nil or state.onenter == nil or state._wili_eat_guarded then
+        return
+    end
+    local old_onenter = state.onenter
+    state._wili_eat_guarded = true
+    state.onenter = function(inst, foodinfo, ...)
+        if inst ~= nil and inst.prefab == "wili" then
+            local buffaction = inst.GetBufferedAction ~= nil and inst:GetBufferedAction() or nil
+            local feed = (type(foodinfo) == "table" and foodinfo.feed)
+                or (buffaction ~= nil and (buffaction.target or buffaction.invobject))
+                or nil
+            if is_refused_food(inst, feed) and (type(foodinfo) ~= "table" or foodinfo.feed == nil) then
+                if inst.ClearBufferedAction ~= nil then
+                    inst:ClearBufferedAction()
+                end
+                if inst.sg ~= nil then
+                    inst.sg:GoToState(fallback_state, true)
+                end
+                return
+            end
+        end
+        return old_onenter(inst, foodinfo, ...)
+    end
+end
+
+local function wrap_eat_action_handler(sg)
+    if sg == nil or sg.actionhandlers == nil then
+        return
+    end
+    local actions = rawget(_G, "ACTIONS")
+    local eat_action = actions ~= nil and actions.EAT or nil
+    local handler = eat_action ~= nil and sg.actionhandlers[eat_action] or nil
+    if handler == nil or handler.deststate == nil or handler._wili_silence_wrapped then
+        return
+    end
+    local old_deststate = handler.deststate
+    handler._wili_silence_wrapped = true
+    handler.deststate = function(inst, action, ...)
+        if inst ~= nil and inst.prefab == "wili" and action ~= nil then
+            local obj = action.target or action.invobject
+            if is_refused_food(inst, obj) then
+                return nil
+            end
+        end
+        return old_deststate(inst, action, ...)
+    end
 end
 
 local function install_stategraph(sg)
     if sg == nil then
         return
     end
+    wrap_eat_action_handler(sg)
+
     if sg.events ~= nil then
         wrap_ontalk_handler(sg.events.ontalk, nil)
 
@@ -339,29 +395,56 @@ local function install_stategraph(sg)
         guard_silent_state(sg.states.refuseeat, true)
         guard_silent_state(sg.states.talk, false)
         guard_silent_state(sg.states.mime, false)
+        guard_eat_state(sg.states.quickeat, "idle")
+        guard_eat_state(sg.states.eat, "idle")
+        guard_eat_state(sg.states.float_quickeat, "float")
+        guard_eat_state(sg.states.float_eat, "float")
     end
 end
 
 local function install_client_stategraph(sg)
-    if sg == nil or sg.actionhandlers == nil then
+    if sg == nil then
         return
     end
-    local actions = rawget(_G, "ACTIONS")
-    local eat_action = actions ~= nil and actions.EAT or nil
-    local handler = eat_action ~= nil and sg.actionhandlers[eat_action] or nil
-    if handler == nil or handler.deststate == nil or handler._wili_silence_wrapped then
+    wrap_eat_action_handler(sg)
+    if sg.states ~= nil then
+        guard_eat_state(sg.states.quickeat, "idle")
+        guard_eat_state(sg.states.eat, "idle")
+        guard_eat_state(sg.states.float_quickeat, "float")
+        guard_eat_state(sg.states.float_eat, "float")
+    end
+end
+
+local function install_action_picker(picker, inst)
+    local target = inst or (picker ~= nil and picker.inst or nil)
+    if picker == nil or target == nil or target.prefab ~= "wili" then
         return
     end
-    local old_deststate = handler.deststate
-    handler._wili_silence_wrapped = true
-    handler.deststate = function(inst, action, ...)
-        if inst ~= nil and inst.prefab == "wili" and action ~= nil then
-            local obj = action.target or action.invobject
-            if is_refused_client_food(inst, obj) then
-                return nil
+    if picker._wili_silence_wrapped or picker.SortActionList == nil then
+        return
+    end
+    picker._wili_silence_wrapped = true
+    local old_sort = picker.SortActionList
+    picker.SortActionList = function(self, actions, act_target, useitem, ...)
+        local ret = old_sort(self, actions, act_target, useitem, ...)
+        if ret == nil or #ret == 0 then
+            return ret
+        end
+        local global_actions = rawget(_G, "ACTIONS")
+        local eat_action = global_actions ~= nil and global_actions.EAT or nil
+        if eat_action == nil then
+            return ret
+        end
+        for i = #ret, 1, -1 do
+            local ba = ret[i]
+            if ba ~= nil and ba.action == eat_action then
+                local obj = ba.target or ba.invobject
+                if is_refused_food(self.inst, obj) then
+                    table.remove(ret, i)
+                end
             end
         end
-        return old_deststate(inst, action, ...)
+        return ret
     end
 end
 
@@ -371,6 +454,7 @@ return {
     master_init = master_init,
     install_stategraph = install_stategraph,
     install_client_stategraph = install_client_stategraph,
+    install_action_picker = install_action_picker,
     SayGameplayHint = SayGameplayHint,
     is_muted_voice_sound = is_muted_voice_sound,
     is_essential_gameplay_prompt = is_essential_gameplay_prompt,

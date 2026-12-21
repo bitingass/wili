@@ -115,6 +115,7 @@ AddStategraphPostInit("wilson_client", BodyFit.install)
 AddStategraphPostInit("wilson", WiliSilence.install_stategraph)
 AddStategraphPostInit("wilson_client", WiliSilence.install_client_stategraph)
 AddStategraphPostInit("wilsonghost", WiliSilence.install_stategraph)
+AddComponentPostInit("playeractionpicker", WiliSilence.install_action_picker)
 local function UseScimitarAttack(sg)
     local state = sg.states.attack
     local old_onenter = state.onenter
