@@ -33,14 +33,14 @@ for i, phase in ipairs(MOON_PHASES) do
     MOON_PHASE_ID[phase] = i
 end
 local moonlight = {
-    new = 0.03, waxing_quarter = 0.10, waxing_half = 0.18, waxing_threequarter = 0.24,
-    full = 0.32, waning_threequarter = 0.20, waning_half = 0.13, waning_quarter = 0.07,
+    new = 0.12, waxing_quarter = 0.20, waxing_half = 0.30, waxing_threequarter = 0.38,
+    full = 0.46, waning_threequarter = 0.34, waning_half = 0.24, waning_quarter = 0.16,
 }
--- Let the animated Phase Eye pulse, blade veins and moon shards read clearly in dusk/night
--- while keeping the solid blade grounded in ambient world lighting.
+-- Let the animated Phase Eye, opalescent crystal sheen and lunar stardust read crisply in dusk/night
+-- while pitch-black dorsal shadow fire remains pure velvety black under any light override.
 local glint_light = {
-    new = 0.36, waxing_quarter = 0.42, waxing_half = 0.52, waxing_threequarter = 0.62,
-    full = 0.72, waning_threequarter = 0.56, waning_half = 0.46, waning_quarter = 0.36,
+    new = 0.52, waxing_quarter = 0.62, waxing_half = 0.74, waxing_threequarter = 0.84,
+    full = 0.92, waning_threequarter = 0.78, waning_half = 0.66, waning_quarter = 0.54,
 }
 -- Keep the blade-current hit slash readable in daylight, night and caves.
 local hit_light = {
@@ -49,13 +49,13 @@ local hit_light = {
 }
 
 local function blade_light_for(phase, upgraded)
-    local base = moonlight[phase] or 0.03
-    return upgraded and math.min(0.50, base + 0.14) or base
+    local base = moonlight[phase] or 0.12
+    return upgraded and math.min(0.64, base + 0.16) or base
 end
 
 local function glint_light_for(phase, upgraded)
-    local base = glint_light[phase] or moonlight[phase] or 0.03
-    return upgraded and math.min(0.95, base + 0.22) or base
+    local base = glint_light[phase] or moonlight[phase] or 0.12
+    return upgraded and math.min(1.00, base + 0.18) or base
 end
 
 -- Independent network proxy keeps playing even if the victim dies on the same frame.

@@ -767,52 +767,6 @@ def _offset_ribbon_pts(pts, widths, shift_ratio):
             out[i] = pts[i] + nm * (widths[i] * shift_ratio)
     return out
 
-def _draw_nightmare_smoke_filament(core_img, glow_img, pts, widths, strength, variant="base", has_crimson=False):
-    """Render a velvety, wispy Nightmare-Fuel ink-smoke filament (100% pure black on Base; ~95% pure black + ~5% crimson nested inside on Awakened)."""
-    if strength < 0.03 or len(pts) < 4 or np.max(widths) < 0.45:
-        return
-    # Soft dark charcoal smoke haze (velvety dark ink veil so smoke stays pure black rather than gray-outlined!)
-    g_poly = _ribbon_polygon(pts, widths * 2.05 + 3.8)
-    if g_poly:
-        ImageDraw.Draw(glow_img).polygon(g_poly, fill=(52, 54, 58, int(round(min(255.0, 138.0 * strength)))))
-    # Primary filamentous pure black ink-smoke body
-    b_poly = _ribbon_polygon(pts, widths)
-    if b_poly:
-        ImageDraw.Draw(core_img).polygon(b_poly, fill=(4, 4, 5, int(round(min(255.0, 246.0 * strength)))))
-    # Ultra-subtle smoky edge highlight (restrained so filaments read as silky pure black smoke, not gray lines)
-    rim_pts = _offset_ribbon_pts(pts, widths, 0.42)
-    rim_poly = _ribbon_polygon(rim_pts, widths * 0.20)
-    if rim_poly:
-        ImageDraw.Draw(core_img).polygon(rim_poly, fill=(80, 82, 86, int(round(min(255.0, 76.0 * strength)))))
-
-    # Awakened ONLY: ~5% Nightmare-Fuel dark crimson thread strictly buried INSIDE the pitch-black smoke heart
-    if variant == "awakened" and has_crimson and len(pts) >= 10:
-        n = len(pts)
-        i0, i1 = int(n * 0.12), int(n * 0.64)
-        if i1 - i0 >= 4:
-            sub_pts = _offset_ribbon_pts(pts[i0:i1], widths[i0:i1], 0.05)
-            sub_s = np.linspace(0.0, 1.0, i1 - i0)
-            sub_w = widths[i0:i1] * 0.34 * (np.sin(np.pi * sub_s) ** 0.66)
-            c_poly = _ribbon_polygon(sub_pts, np.maximum(sub_w, 0.65))
-            if c_poly:
-                ImageDraw.Draw(core_img).polygon(c_poly, fill=(134, 22, 26, int(round(min(255.0, 198.0 * strength)))))
-            cg_poly = _ribbon_polygon(sub_pts, sub_w * 1.45)
-            if cg_poly:
-                ImageDraw.Draw(glow_img).polygon(cg_poly, fill=(96, 16, 20, int(round(min(255.0, 124.0 * strength)))))
-
-def _draw_smoke_mote(core_img, glow_img, center_fx, radius, strength, variant="base", is_crimson_ember=False):
-    """Render a tiny dissipating ink-smoke droplet near the wispy tip of a Nightmare-Fuel filament."""
-    if strength < 0.05 or radius < 0.8:
-        return
-    cx, cy = float(center_fx[0]), float(center_fx[1])
-    gr = radius * 2.1
-    if variant == "awakened" and is_crimson_ember:
-        ImageDraw.Draw(glow_img).ellipse((cx - gr, cy - gr, cx + gr, cy + gr), fill=(78, 20, 22, int(round(130 * strength))))
-        ImageDraw.Draw(core_img).ellipse((cx - radius, cy - radius, cx + radius, cy + radius), fill=(124, 22, 26, int(round(200 * strength))))
-    else:
-        ImageDraw.Draw(glow_img).ellipse((cx - gr, cy - gr, cx + gr, cy + gr), fill=(58, 60, 65, int(round(125 * strength))))
-        ImageDraw.Draw(core_img).ellipse((cx - radius, cy - radius, cx + radius, cy + radius), fill=(5, 5, 6, int(round(238 * strength))))
-
 # Delicate opalescent rainbow-white ("淡淡的五彩斑斓白") + very pale Pure Brilliance cyan-blue stardust palette for Awakened
 OPAL_STARDUST_PALETTE = (
     ((255, 242, 248), (242, 214, 228)),  # whisper pearl-blush white
@@ -824,93 +778,248 @@ OPAL_STARDUST_PALETTE = (
 )
 
 def _draw_brilliance_star(core_img, glow_img, center_fx, radius, strength, tilt=0.0, variant="base", palette_idx=0):
-    """Render an ultra-delicate miniature 4-point lunar star sparkle (pure white on Base; opalescent white / pale cyan on Awakened)."""
+    """Render a crisp miniature 4-point lunar star sparkle (pure white on Base; opalescent white / pale cyan on Awakened)."""
     if strength < 0.05 or radius < 1.6:
         return
     cx, cy = float(center_fx[0]), float(center_fx[1])
-    gr = radius * 1.30
+    gr = radius * 1.38
     if variant == "awakened":
         body_rgb, glow_rgb = OPAL_STARDUST_PALETTE[palette_idx % len(OPAL_STARDUST_PALETTE)]
         core_rgb = (255, 255, 255)
     else:
-        glow_rgb, body_rgb, core_rgb = (224, 226, 230), (246, 247, 250), (255, 255, 255)
+        glow_rgb, body_rgb, core_rgb = (228, 230, 234), (248, 249, 252), (255, 255, 255)
     ImageDraw.Draw(glow_img).ellipse(
         (cx - gr, cy - gr, cx + gr, cy + gr),
-        fill=(*glow_rgb, int(round(min(255.0, 162.0 * strength)))),
+        fill=(*glow_rgb, int(round(min(255.0, 186.0 * strength)))),
     )
     pts = []
-    waist = radius * 0.18
+    waist = radius * 0.21
     for k in range(8):
         ang = tilt + k * (math.pi / 4.0)
         r = radius if (k % 2 == 0) else waist
         pts.append((cx + math.cos(ang) * r, cy + math.sin(ang) * r))
     dr = ImageDraw.Draw(core_img)
-    dr.polygon(pts, fill=(*body_rgb, int(round(min(255.0, 246.0 * strength)))))
-    cr = max(1.2, radius * 0.25)
-    dr.ellipse((cx - cr, cy - cr, cx + cr, cy + cr), fill=(*core_rgb, int(round(min(255.0, 252.0 * strength)))))
+    dr.polygon(pts, fill=(*body_rgb, int(round(min(255.0, 252.0 * strength)))))
+    cr = max(1.4, radius * 0.30)
+    dr.ellipse((cx - cr, cy - cr, cx + cr, cy + cr), fill=(*core_rgb, int(round(min(255.0, 255.0 * strength)))))
 
 def _draw_brilliance_mote(core_img, glow_img, center_fx, radius, strength, variant="base", palette_idx=0):
-    """Render a tiny airy glowing stardust pinpoint (pure white on Base; opalescent white / very pale Pure Brilliance cyan on Awakened)."""
+    """Render a crisp glowing stardust pinpoint (pure white on Base; opalescent white / very pale Pure Brilliance cyan on Awakened)."""
     if strength < 0.05 or radius < 0.8:
         return
     cx, cy = float(center_fx[0]), float(center_fx[1])
-    gr = radius * 2.3
+    gr = radius * 2.40
     if variant == "awakened":
         core_rgb, glow_rgb = OPAL_STARDUST_PALETTE[palette_idx % len(OPAL_STARDUST_PALETTE)]
     else:
-        core_rgb, glow_rgb = (255, 255, 255), (226, 228, 232)
+        core_rgb, glow_rgb = (255, 255, 255), (228, 230, 234)
     ImageDraw.Draw(glow_img).ellipse(
         (cx - gr, cy - gr, cx + gr, cy + gr),
-        fill=(*glow_rgb, int(round(min(255.0, 158.0 * strength)))),
+        fill=(*glow_rgb, int(round(min(255.0, 178.0 * strength)))),
     )
     ImageDraw.Draw(core_img).ellipse(
         (cx - radius, cy - radius, cx + radius, cy + radius),
-        fill=(*core_rgb, int(round(min(255.0, 248.0 * strength)))),
+        fill=(*core_rgb, int(round(min(255.0, 254.0 * strength)))),
     )
 
-# Exact measured blade-crack anchor points inside master.png's crystal veins (full 1024x1024 coords):
-# (anchor_x, anchor_y, drift_out_sign, length, max_width, t_offset, phase_offset, has_crimson_trace)
-BLADE_CRACK_EMITTERS = (
-    (442.0, 543.0, +0.46, 114.0, 5.8, 0.04, 0.4, True),
-    (488.0, 492.0, +0.58, 122.0, 5.4, 0.31, 1.9, False),
-    (509.0, 452.0, -0.44, 112.0, 5.2, 0.58, 3.2, True),
-    (546.0, 350.0, -0.56, 124.0, 5.8, 0.17, 4.7, True),
-    (586.0, 356.0, +0.56, 112.0, 5.2, 0.74, 0.9, False),
-    (632.0, 318.0, +0.58, 102.0, 4.8, 0.43, 2.6, True),
-    (692.0, 244.0, +0.46,  86.0, 4.2, 0.86, 5.1, False),
-)
+# Exact orthonormal DST held-screen basis in 1536x1024 master coords (verified against build_eclipse_shiv.MATRIX):
+# SCREEN_UP_MASTER -> (0, -1) screen UP; SCREEN_LEFT_MASTER -> (-1, 0) screen LEFT (outward from black dorsal spine)
+SCREEN_UP_MASTER = np.array((-0.8089, 0.5880), dtype=np.float64)
+SCREEN_LEFT_MASTER = np.array((-0.5880, -0.8089), dtype=np.float64)
 
-# Measured dorsal spine emitters along SPINE (u_anchor, out_bias, length, max_width, t_offset, phase_offset, has_crimson_trace)
-SPINE_SMOKE_EMITTERS = (
-    (0.14, 0.42, 136.0, 7.2, 0.00, 0.2, True),
-    (0.24, 0.48, 146.0, 6.8, 0.50, 1.7, False),
-    (0.35, 0.44, 152.0, 7.4, 0.19, 3.1, True),
-    (0.47, 0.50, 148.0, 7.0, 0.69, 4.4, True),
-    (0.58, 0.44, 140.0, 6.4, 0.36, 0.9, False),
-    (0.69, 0.40, 128.0, 6.0, 0.84, 2.5, True),
-    (0.79, 0.36, 114.0, 5.4, 0.12, 3.9, False),
-    (0.89, 0.30,  96.0, 4.6, 0.61, 5.3, False),
-)
+# Tight sub-crop inside FXBOX covering the red-circled black dorsal spine & its compact burning torch flame
+FLAME_SUB = (38, 128, 608, 688)  # relative to FXBOX[:2] -> master x in [110, 680], y in [140, 700]
 
-# Per-phase restrained Nightmare-Fuel smoke & minimalist lunar stardust profiles across all 8 moon phases:
-# (flow_dir, smoke_amp, lunar_amp, spine_smoke_n, crack_smoke_n, star_count, dust_count, nerve_beat_amp, is_full)
+def _exact_edt_2d(mask_bool, max_r=64):
+    """Fast separable exact 2D Euclidean Distance Transform outside mask_bool (pure NumPy)."""
+    inf = float((max_r + 2) ** 2)
+    d2_y = np.where(mask_bool, 0.0, inf).astype(np.float32)
+    for dy in range(1, max_r + 1):
+        dy2 = float(dy * dy)
+        np.minimum(d2_y[dy:, :], np.where(mask_bool[:-dy, :], dy2, inf), out=d2_y[dy:, :])
+        np.minimum(d2_y[:-dy, :], np.where(mask_bool[dy:, :], dy2, inf), out=d2_y[:-dy, :])
+    d2 = d2_y.copy()
+    for dx in range(1, max_r + 1):
+        dx2 = float(dx * dx)
+        np.minimum(d2[:, dx:], d2_y[:, :-dx] + dx2, out=d2[:, dx:])
+        np.minimum(d2[:, :-dx], d2_y[:, dx:] + dx2, out=d2[:, :-dx])
+    return np.sqrt(np.minimum(d2, float((max_r + 1) ** 2))).astype(np.float32)
+
+@lru_cache(maxsize=1)
+def _spine_flame_grid():
+    """Precompute exact pixel-true 2D distance field from the contoured concave black dorsal spine silhouette."""
+    sx0, sy0, sx1, sy1 = FLAME_SUB
+    x0, y0, x1, y1 = FXBOX[0] + sx0, FXBOX[1] + sy0, FXBOX[0] + sx1, FXBOX[1] + sy1
+    m_crop = master().crop((x0, y0, x1, y1))
+    sub_alpha = np.asarray(m_crop.getchannel("A"), dtype=np.float32) / 255.0
+    solid = sub_alpha > 0.5
+
+    my, mx = np.mgrid[y0:y1, x0:x1].astype(np.float32)
+    lungo = ((mx - 329.0) * 0.606 - (my - 633.0) * 0.797) / 667.0
+    transverse = (mx - 329.0) * 0.797 + (my - 633.0) * 0.606
+    guard_m = ease(((mx - 235.0) * 0.70 - (my - 657.0) * 0.72 + 38.0) / 41.0)
+
+    # Exact pixel-true black dorsal spine mask from master.png (preserves EVERY concave bay & sharp upturned hook!)
+    spine_solid = solid & (guard_m > 0.40) & (lungo <= 0.71) & (transverse < -12.0)
+    dist_out = _exact_edt_2d(spine_solid, max_r=64)
+    # Small inward distance (for subtle ignited flame-lap directly along the outermost 5px of the black spine edge)
+    dist_in = _exact_edt_2d(~solid, max_r=14)
+
+    # Screen-aligned orthonormal coordinates (pix_up increases strictly UPWARD in-game; pix_left increases LEFTWARD!)
+    ref_x, ref_y = 390.0, 410.0
+    dx = mx - ref_x
+    dy = my - ref_y
+    pix_up = (dx * float(SCREEN_UP_MASTER[0]) + dy * float(SCREEN_UP_MASTER[1])).astype(np.float32)
+    pix_left = (dx * float(SCREEN_LEFT_MASTER[0]) + dy * float(SCREEN_LEFT_MASTER[1])).astype(np.float32)
+
+    # Normalize vertical span across the exact black dorsal spine (0 = bottom hook, 1 = top collar)
+    sp_ups = pix_up[spine_solid]
+    u_lo, u_hi = float(sp_ups.min()), float(sp_ups.max())
+    U_up = ((pix_up - u_lo) / max(u_hi - u_lo, 1.0)).astype(np.float32)
+
+    # Smooth dorsal-side mask so flames strictly stay on the black dorsal spine side & taper cleanly at collar/bottom hook
+    dorsal_allow = (
+        ease((-10.0 - transverse) / 14.0)
+        * ease((guard_m - 0.16) / 0.24)
+        * ease((0.75 - lungo) / 0.08)
+    ).astype(np.float32)
+
+    # Local pixel grid for fast buoyant/wind-fluttering back-traced distance sampling
+    loc_y, loc_x = np.mgrid[0:dist_out.shape[0], 0:dist_out.shape[1]].astype(np.float32)
+    return dist_out, dist_in, U_up, pix_left, dorsal_allow, sub_alpha, loc_x, loc_y
+
+def _render_spine_torch_flame(t, flame_amp, beat_amp, variant="base"):
+    """Synthesize short, lively, wind-fluttering pointed shadow flames ignited directly along the exact contoured black dorsal spine."""
+    dist_out, dist_in, U_up, pix_left, dorsal_allow, sub_alpha, loc_x, loc_y = _spine_flame_grid()
+    hb = _scalar_atrium_pulse(t)
+    flame_scale = (0.84 + 0.20 * flame_amp) * (1.0 + 0.10 * beat_amp * hb)
+    strength = min(1.0, 0.96 * (0.85 + 0.15 * flame_amp))
+
+    # Normalized coordinates along the ignited spine for periodic rising fire waves (100% seamless 30-frame loop!)
+    u_coord = U_up
+    l_coord = pix_left / 140.0
+
+    # Cohesive wind breeze swaying all short flame tips together gently
+    wind_breeze = 6.5 * math.sin(math.tau * t + 0.35) + 2.8 * math.sin(math.tau * 2.0 * t + 1.9)
+
+    # Multi-octave rising fire turbulence advected strictly UPWARD (+U_up as t increases!)
+    p1 = math.tau * (4.0 * u_coord - 1.3 * l_coord - 1.0 * t) + 0.5
+    p2 = math.tau * (7.2 * u_coord - 2.2 * l_coord - 2.0 * t) + 2.2
+    p3 = math.tau * (11.0 * u_coord + 2.8 * l_coord - 2.0 * t) + 4.1
+    p4 = math.tau * (6.2 * u_coord + 2.0 * l_coord - 3.0 * t) + 1.3
+
+    # Superlinear upward shear as fire lifts off the black spine:
+    # ZERO shift at dist_out==0 (100% welded to every concave bay & sharp hook!),
+    # smoothly streaming & curling flame tips UPWARD-LEFT in the breeze as they rise!
+    d_norm = np.clip(dist_out / 34.0, 0.0, 1.8)
+    lift_w = ease((dist_out - 0.8) / 10.0) * ease((58.0 - dist_out) / 22.0)
+    shear_curve = np.maximum(0.0, d_norm) ** 1.32
+    up_shift = (20.0 * shear_curve + (4.5 * np.sin(p1) + 2.8 * np.cos(p2)) * lift_w) * flame_scale
+    left_shift = (wind_breeze * shear_curve + (5.2 * np.sin(p2) + 3.0 * np.cos(p3)) * lift_w) * flame_scale
+
+    # Back-trace sampling coordinates against rising flame motion (in master pixel coords!)
+    src_x = loc_x - (up_shift * float(SCREEN_UP_MASTER[0]) + left_shift * float(SCREEN_LEFT_MASTER[0]))
+    src_y = loc_y - (up_shift * float(SCREEN_UP_MASTER[1]) + left_shift * float(SCREEN_LEFT_MASTER[1]))
+    dist_adv = sample(dist_out[..., None], np.stack((src_x, src_y), axis=-1))[..., 0]
+    # Keep root welded to exact red contour while letting outer tips stream upward & flutter freely in the wind!
+    adv_mix = ease((dist_out - 1.0) / 14.0) * 0.84
+    d_fire = dist_out * (1.0 - adv_mix) + dist_adv * adv_mix
+
+    # Sharpened, graceful upward-curling SHORT flame tongues along the entire contoured spine edge!
+    # Evaluate flame tongue phase along the wind-sheared coordinate u_shear so every tongue tapers into a sharp curved flame point!
+    u_shear = u_coord - (0.095 + 0.022 * math.sin(math.tau * t + 0.35)) * shear_curve
+    w1 = 0.5 + 0.5 * np.sin(math.tau * (4.8 * u_shear - 0.7 * l_coord - 1.0 * t) + 0.4)
+    w2 = 0.5 + 0.5 * np.sin(math.tau * (8.2 * u_shear - 1.2 * l_coord - 2.0 * t) + 2.5)
+    w3 = 0.5 + 0.5 * np.cos(math.tau * (12.0 * u_shear + 1.4 * l_coord - 3.0 * t) + 1.1)
+    # Tight burning collar (~8.5px hugging every concave bay cleanly!) + sharp pointed dancing licks reaching ~24..40px!
+    end_taper = ease((u_coord + 0.02) / 0.11) * ease((1.03 - u_coord) / 0.13)
+    reach_px = (
+        8.5
+        + 19.5 * (w1 ** 2.15)
+        + 12.5 * (w2 ** 2.40)
+        + 5.5 * (w3 ** 2.20)
+    ) * flame_scale * (0.30 + 0.70 * end_taper)
+
+    # Crisp wind-pinched flame-tip curls floating just 4..10px above the pointed flame tips
+    wisp_n = (0.5 + 0.5 * np.sin(math.tau * (6.0 * u_shear - 2.4 * l_coord - 2.0 * t) + 0.9)) * (0.5 + 0.5 * np.cos(p4))
+    wisp_band = np.exp(-((d_fire - (reach_px + 5.0)) / 4.2) ** 2)
+    crest_wisps = ease((wisp_n - 0.48) / 0.28) * wisp_band * end_taper * 0.52
+
+    # Signed flame density D > 0 inside the short pointed fire silhouette
+    raw_d = ((reach_px - d_fire) / 10.5) + crest_wisps
+    density = np.clip(raw_d, 0.0, 1.4) * dorsal_allow
+
+    # Crisp fiery alpha: velvety solid pitch-black flame tongues + tight smoky flame halo so pointed tips stay sharp!
+    outer_halo = ease((density - 0.02) / 0.20) * 0.66
+    flame_body = ease((density - 0.14) / 0.22)
+    alpha = np.clip(np.maximum(outer_halo, flame_body) * strength, 0.0, 0.98)
+
+    # Color shading of ignited pure-black shadow flame:
+    # - Crisp subtle smoky charcoal contour rim (96, 100, 108) so black fire pops cleanly over dark DST dusk/night grass!
+    # - Deep velvety pitch-black burning flame body (4, 4, 5)
+    # - Delicate internal rolling charcoal-smoke heat streaks rising inside the flame tongues
+    eddy = (0.5 + 0.5 * np.sin(math.tau * (6.5 * u_shear - 2.2 * l_coord - 2.0 * t) + 1.4)) * (0.5 + 0.5 * np.cos(p3 - 0.8))
+    internal_fold = ease((eddy - 0.45) / 0.34) * ease((density - 0.22) / 0.24) * ease((0.92 - density) / 0.36) * ease((dist_out - 2.0) / 7.5)
+
+    rim_w = np.clip(outer_halo * (1.0 - flame_body * 0.88), 0.0, 1.0)
+    r = 4.0 + rim_w * 92.0 + internal_fold * 44.0
+    g = 4.0 + rim_w * 96.0 + internal_fold * 46.0
+    b = 5.0 + rim_w * 103.0 + internal_fold * 52.0
+
+    # Awakened ONLY: ~5% deep understated Nightmare-Fuel crimson flickering inside 3-4 hot base pockets (NOT a full red outline!)
+    if variant == "awakened":
+        # Strictly inside thick black flame pockets near the spine (dist_out in [1, 13]px)
+        heart_band = ease((dist_out - 0.8) / 3.0) * ease((14.0 - dist_out) / 7.0) * ease((density - 0.46) / 0.24) * end_taper
+        ember_wave = (
+            0.55 * (0.5 + 0.5 * np.sin(math.tau * (4.5 * u_shear - 1.1 * l_coord - 2.0 * t) + 0.6))
+            + 0.45 * (0.5 + 0.5 * np.cos(math.tau * (8.0 * u_shear + 1.4 * l_coord - 1.0 * t) + 2.3))
+        )
+        # Tight restrained ember threshold -> ~5% of visible flame area glows deep understated Nightmare crimson!
+        crimson_m = ease((ember_wave * heart_band - 0.52) / 0.22) * 0.82
+        crimson_hot = ease((ember_wave * heart_band - 0.66) / 0.18)
+        r = r * (1.0 - crimson_m) + (112.0 + 34.0 * crimson_hot) * crimson_m
+        g = g * (1.0 - crimson_m) + (14.0 + 10.0 * crimson_hot) * crimson_m
+        b = b * (1.0 - crimson_m) + (18.0 + 10.0 * crimson_hot) * crimson_m
+
+    out_rgba = np.zeros((*dist_out.shape, 4), dtype=np.uint8)
+    out_rgba[:, :, 0] = np.clip(np.rint(r), 0, 255).astype(np.uint8)
+    out_rgba[:, :, 1] = np.clip(np.rint(g), 0, 255).astype(np.uint8)
+    out_rgba[:, :, 2] = np.clip(np.rint(b), 0, 255).astype(np.uint8)
+    out_rgba[:, :, 3] = np.clip(np.rint(alpha * 255.0), 0, 255).astype(np.uint8)
+    back_flame = Image.fromarray(out_rgba, "RGBA")
+
+    # Ignited spine-edge contact lap: thin (~5px) flickering dark flame kissing the outermost contour of the black spine & hooks!
+    lap_flicker = 0.50 + 0.50 * w1
+    lap_zone = sub_alpha * ease((6.5 - dist_in) / 4.0) * dorsal_allow * end_taper * lap_flicker
+    lap_a = np.clip(lap_zone * 0.58 * strength, 0.0, 0.58)
+    front_rgba = np.zeros((*dist_out.shape, 4), dtype=np.uint8)
+    front_rgba[:, :, 0] = 5
+    front_rgba[:, :, 1] = 5
+    front_rgba[:, :, 2] = 6
+    front_rgba[:, :, 3] = np.clip(np.rint(lap_a * 255.0), 0, 255).astype(np.uint8)
+    front_flame = Image.fromarray(front_rgba, "RGBA")
+
+    return back_flame, front_flame
+
+# Per-phase cohesive spine shadow-flame & minimalist lunar stardust profiles across all 8 moon phases:
+# (flow_dir, flame_amp, lunar_amp, ember_count, star_count, dust_count, nerve_beat_amp, is_full)
 PHASE_VFX = (
-    # new: richest Nightmare-Fuel filamentous smoke from both spine & blade cracks; ZERO lunar stardust
-    (+1, 1.00, 0.00, 8, 7, 0,  0, 1.00, False),
-    # waxing_quarter: rich shadow smoke + minimal emerging lunar stardust
-    (+1, 0.90, 0.48, 7, 6, 2,  7, 0.92, False),
-    # waxing_half: balanced filamentous shadow smoke + delicate sparse lunar stardust
-    (+1, 0.84, 0.78, 6, 5, 3, 10, 0.86, False),
-    # waxing_threequarter: refined shadow smoke + airy lunar stardust streaming guard -> tip
-    (+1, 0.72, 0.92, 5, 5, 4, 12, 0.78, False),
-    # full: lively continuous lunar stardust drift (NEVER static!) + sleek living smoke wisps from spine & cracks
-    (+1, 0.64, 1.00, 5, 4, 5, 14, 0.72, True),
-    # waning_threequarter: receding stardust tip -> guard as shadow smoke gathers
-    (-1, 0.78, 0.80, 6, 5, 3, 10, 0.84, False),
-    # waning_half: deepening filamentous shadow smoke + soft fading stardust
-    (-1, 0.88, 0.58, 7, 6, 2,  8, 0.90, False),
-    # waning_quarter: rich returning shadow smoke + last faint stardust specks
-    (-1, 0.94, 0.34, 7, 6, 1,  5, 0.96, False),
+    # new: richest compact burning torch flame strictly on the black dorsal spine; ZERO lunar stardust
+    (+1, 1.00, 0.00, 0, 0,  0, 1.00, False),
+    # waxing_quarter: strong burning spine flame + minimal emerging lunar stardust
+    (+1, 0.92, 0.48, 0, 2,  7, 0.92, False),
+    # waxing_half: balanced burning spine flame + delicate sparse lunar stardust
+    (+1, 0.86, 0.80, 0, 3, 10, 0.86, False),
+    # waxing_threequarter: sleek burning spine flame + airy lunar stardust streaming guard -> tip
+    (+1, 0.76, 0.92, 0, 4, 12, 0.78, False),
+    # full: lively continuous lunar stardust drift (NEVER static!) + sleek wind-flickering shadow flame on spine
+    (+1, 0.68, 1.00, 0, 5, 14, 0.72, True),
+    # waning_threequarter: receding stardust tip -> guard as spine flame deepens
+    (-1, 0.82, 0.80, 0, 3, 10, 0.84, False),
+    # waning_half: rich burning spine flame + soft fading stardust
+    (-1, 0.90, 0.58, 0, 2,  8, 0.90, False),
+    # waning_quarter: intense burning spine flame + last faint stardust specks
+    (-1, 0.96, 0.34, 0, 1,  5, 0.96, False),
 )
 
 def _contour_point(u, side, offset):
@@ -930,10 +1039,10 @@ def _contour_point(u, side, offset):
     return pos, tan, out_n
 
 def _build_tai_chi_layers(phase_id, n, variant="base"):
-    """Render Nightmare-Fuel filamentous black ink smoke (+5% crimson on Awakened) from spine & blade cracks + restrained lunar stardust."""
+    """Render cohesive fluid torch-like shadow flame strictly on the black dorsal spine + restrained lunar stardust."""
     j = PHASES.index(phase_id)
     t = n / FRAMES
-    (flow_dir, smoke_amp, lunar_amp, n_sp_sm, n_cr_sm, n_star, n_dust, beat_amp, is_full) = PHASE_VFX[j]
+    (flow_dir, flame_amp, lunar_amp, _, n_star, n_dust, beat_amp, is_full) = PHASE_VFX[j]
 
     size = (FXBOX[2] - FXBOX[0], FXBOX[3] - FXBOX[1])
     back_core = Image.new("RGBA", size, (0, 0, 0, 0))
@@ -941,88 +1050,10 @@ def _build_tai_chi_layers(phase_id, n, variant="base"):
     front_core = Image.new("RGBA", size, (0, 0, 0, 0))
     front_glow = Image.new("RGBA", size, (0, 0, 0, 0))
 
-    # Couple smoke exhalation subtly to the Shadow Atrium tree-branch heartbeat
-    hb = _scalar_atrium_pulse(t)
-    smoke_pulse = 1.0 + 0.16 * beat_amp * hb
+    # 1. COHESIVE FLUID TORCH-LIKE SHADOW FLAME strictly on the red-circled black dorsal spine
+    back_flame, front_flame = _render_spine_torch_flame(t, flame_amp, beat_amp, variant=variant)
 
-    def emit_smoke_plume(origin_xy, drift_dir, perp_dir, length, max_w, prog, phase_off, alpha_mul, dst_core, dst_glow, has_crimson, dual_strand=True):
-        """Emit an organic curling Nightmare-Fuel filamentous smoke wisp drifting smoothly from origin_xy."""
-        life_env = (math.sin(math.pi * prog) ** 0.50) * alpha_mul
-        if life_env < 0.04:
-            return
-        head_dist = length * (0.30 + 0.88 * prog)
-        tail_dist = length * max(0.0, (prog - 0.38) * 0.78)
-        if head_dist - tail_dist < 14.0:
-            return
-
-        samples = 24
-        s_grid = np.linspace(0.0, 1.0, samples)
-        pts = np.empty((samples, 2), dtype=np.float64)
-        ws = np.empty((samples,), dtype=np.float64)
-
-        for idx, s in enumerate(s_grid):
-            d = tail_dist + s * (head_dist - tail_dist)
-            frac = d / max(length, 1.0)
-            # Graceful wind-swept rising Nightmare-Fuel smoke curl
-            curl1 = math.sin(math.tau * (1.05 * frac - prog * 1.0) + phase_off) * (5.5 + 13.5 * (frac ** 1.12))
-            curl2 = math.sin(math.tau * (2.15 * frac - prog * 1.0) + phase_off * 1.7) * (2.0 + 3.8 * frac)
-            pos = origin_xy + drift_dir * d + perp_dir * (curl1 + curl2) - FXOR
-            pts[idx] = pos
-            # Tapered filamentous ink profile: slender root -> smoky heart -> razor-thin curling hair tip
-            shape_w = (math.sin(math.pi * s) ** 0.66) * (1.08 - 0.72 * s)
-            ws[idx] = max_w * shape_w * (0.85 + 0.15 * (1.0 - prog))
-
-        for _ in range(3):
-            pts[1:-1] = 0.25 * pts[:-2] + 0.50 * pts[1:-1] + 0.25 * pts[2:]
-
-        _draw_nightmare_smoke_filament(dst_core, dst_glow, pts, ws, min(1.0, life_env), variant=variant, has_crimson=has_crimson)
-
-        # Delicate gossamer hair-thin secondary split tendril for authentic Nightmare Fuel wispy texture
-        if dual_strand and max_w >= 4.2:
-            pts2 = pts.copy()
-            for idx, s in enumerate(s_grid):
-                split = math.sin(math.pi * s) * (4.2 + 7.5 * s) * (1.0 if (int(phase_off * 10) % 2 == 0) else -1.0)
-                pts2[idx] = pts[idx] + perp_dir * split + drift_dir * (5.0 * s)
-            ws2 = ws * 0.44
-            _draw_nightmare_smoke_filament(dst_core, dst_glow, pts2, ws2, min(1.0, life_env * 0.80), variant=variant, has_crimson=False)
-
-        # Tiny dissipating ink mote detaching near the wispy tip
-        if prog > 0.32 and prog < 0.92:
-            tip_mote = pts[-2] + drift_dir * (5.0 + 9.0 * prog) + perp_dir * (math.sin(phase_off + prog * 5.0) * 4.5)
-            m_env = math.sin(math.pi * ((prog - 0.32) / 0.60)) * life_env * 0.88
-            _draw_smoke_mote(dst_core, dst_glow, tip_mote, 1.8 + 1.0 * (max_w / 7.4), m_env,
-                             variant=variant, is_crimson_ember=(has_crimson and (int(phase_off * 7) % 3 == 0)))
-
-    # 1. Dorsal Spine Nightmare-Fuel Filamentous Ink Smoke (刀背飘出细丝状纯黑墨烟)
-    for k in range(n_sp_sm):
-        u_anc, out_b, slen, mw, t_o, pho, has_cr = SPINE_SMOKE_EMITTERS[k]
-        prog = (t + t_o) % 1.0
-        p_sp, _, _, tan, n_edge = blade_frame(u_anc)
-        out_sp = -n_edge
-        # Swept gracefully along the blade spine contour & softly peeling outward like real rising ink smoke
-        drift = tan * (0.90 if flow_dir > 0 else 0.68) + out_sp * out_b
-        drift = drift / max(float(np.linalg.norm(drift)), 1e-6)
-        perp = np.array((-drift[1], drift[0]), dtype=np.float64)
-        orig = p_sp - out_sp * 2.5
-        env = smoke_amp * smoke_pulse * (0.96 if k % 2 == 0 else 0.84)
-        emit_smoke_plume(orig, drift, perp, slen * (0.88 + 0.20 * smoke_amp), mw, prog, pho, env,
-                         back_core, back_glow, has_crimson=has_cr, dual_strand=(k % 2 == 0))
-
-    # 2. Blade-Crack Nightmare-Fuel Filamentous Ink Smoke (刀身裂纹处同时飘出细丝状墨烟)
-    for k in range(n_cr_sm):
-        cx, cy, out_s, slen, mw, t_o, pho, has_cr = BLADE_CRACK_EMITTERS[k]
-        prog = (t + t_o) % 1.0
-        u_est = min(max(0.18 + k * 0.10, 0.15), 0.85)
-        _, _, _, tan, n_edge = blade_frame(u_est)
-        drift = tan * 0.78 + n_edge * out_s
-        drift = drift / max(float(np.linalg.norm(drift)), 1e-6)
-        perp = np.array((-drift[1], drift[0]), dtype=np.float64)
-        orig = np.array((cx, cy), dtype=np.float64)
-        env = smoke_amp * smoke_pulse * 0.90
-        emit_smoke_plume(orig, drift, perp, slen * (0.88 + 0.20 * smoke_amp), mw, prog, pho, env,
-                         front_core, front_glow, has_crimson=has_cr, dual_strand=(k % 2 == 0))
-
-    # 3. Minimalist Restrained Drifting Lunar Stardust along cutting EDGE (刀周极少量细微流光星尘, ZERO on New Moon)
+    # 2. Minimalist Restrained Drifting Lunar Stardust along cutting EDGE (刀周极少量细微流光星尘, ZERO on New Moon)
     if lunar_amp > 0.01:
         for k in range(n_star):
             seed_o = (k * 0.618034 + 0.07) % 1.0
@@ -1030,10 +1061,10 @@ def _build_tai_chi_layers(phase_id, n, variant="base"):
             u = (0.10 + 0.86 * prog) if flow_dir > 0 else (0.94 - 0.84 * prog)
             spread = (15.0 + 12.0 * (k % 3)) * (0.28 + 0.72 * ((1.0 - prog) ** 0.68)) + math.cos(math.tau * prog + k) * 3.8
             spread *= 0.64 + 0.36 * (1.0 - u)
-            pos, _, _ = _contour_point(u, +1, max(5.0, spread))
-            twinkle = 0.40 + 0.60 * (0.5 + 0.5 * math.sin(math.tau * (t * 2.0 + k * 0.41))) ** 1.5
-            env = (math.sin(math.pi * prog) ** 0.52) * lunar_amp * twinkle * 0.90
-            s_rad = (4.8 + 2.8 * (k % 3) / 2.0) * (0.76 + 0.24 * twinkle)
+            pos, _, _ = _contour_point(u, +1, max(5.5, spread))
+            twinkle = 0.42 + 0.58 * (0.5 + 0.5 * math.sin(math.tau * (t * 2.0 + k * 0.41))) ** 1.5
+            env = (math.sin(math.pi * prog) ** 0.52) * lunar_amp * twinkle * 0.96
+            s_rad = (5.8 + 3.2 * (k % 3) / 2.0) * (0.78 + 0.22 * twinkle)
             c_dst = front_core if (k % 2 == 0) else back_core
             g_dst = front_glow if (k % 2 == 0) else back_glow
             _draw_brilliance_star(c_dst, g_dst, pos - FXOR, s_rad, env, tilt=0.22 * (k % 3), variant=variant, palette_idx=k)
@@ -1044,21 +1075,23 @@ def _build_tai_chi_layers(phase_id, n, variant="base"):
             u = (0.08 + 0.90 * prog) if flow_dir > 0 else (0.95 - 0.88 * prog)
             spread = (10.0 + 16.0 * ((k * 5) % 4) / 3.0) * (0.24 + 0.76 * ((1.0 - prog) ** 0.68)) + math.sin(math.tau * (prog * 1.5 + k * 0.27)) * 4.2
             spread *= 0.66 + 0.34 * (1.0 - u)
-            pos, _, _ = _contour_point(u, +1, max(4.0, spread))
-            twinkle = 0.44 + 0.56 * (0.5 + 0.5 * math.sin(math.tau * (t * 3.0 + k * 0.33)))
-            env = (math.sin(math.pi * prog) ** 0.50) * lunar_amp * twinkle * 0.88
-            d_rad = 1.6 + 1.3 * ((k * 5) % 4) / 3.0
+            pos, _, _ = _contour_point(u, +1, max(4.5, spread))
+            twinkle = 0.46 + 0.54 * (0.5 + 0.5 * math.sin(math.tau * (t * 3.0 + k * 0.33)))
+            env = (math.sin(math.pi * prog) ** 0.50) * lunar_amp * twinkle * 0.94
+            d_rad = 2.0 + 1.5 * ((k * 5) % 4) / 3.0
             c_dst = front_core if (k % 2 == 0) else back_core
             g_dst = front_glow if (k % 2 == 0) else back_glow
             _draw_brilliance_mote(c_dst, g_dst, pos - FXOR, d_rad, env, variant=variant, palette_idx=k)
 
-    # Crisp restrained smoke mist blur (avoids muddying fine Nightmare-Fuel filaments!)
-    back_layer = back_glow.filter(ImageFilter.GaussianBlur(3.4))
+    # Composite fluid spine torch flame + crisp lunar stardust layers
+    back_layer = back_glow.filter(ImageFilter.GaussianBlur(2.6))
+    back_layer.alpha_composite(back_flame, FLAME_SUB[:2])
     back_layer.alpha_composite(back_core)
-    front_layer = front_glow.filter(ImageFilter.GaussianBlur(3.0))
+    front_layer = front_glow.filter(ImageFilter.GaussianBlur(2.4))
+    front_layer.alpha_composite(front_flame, FLAME_SUB[:2])
     front_layer.alpha_composite(front_core)
 
-    # Keep front-layer crack smoke cleanly clear of the living eye socket
+    # Keep front-layer glows cleanly clear of the living eye socket
     eye_fx = _nerve_anatomy()[8]
     if np.any(eye_fx > 0.01):
         f_arr = np.asarray(front_layer, dtype=np.float32).copy()
@@ -1088,7 +1121,7 @@ def _apply_blade_living_surface(patch_rgb, phase_id, n, variant="base"):
     """Preserve pure physical Shadow Atrium elastic tree-branch pulsation + subtle living opalescent/white lunar sheen."""
     j = PHASES.index(phase_id)
     t = n / FRAMES
-    _, _, lunar_amp, _, _, _, _, beat_amp, is_full = PHASE_VFX[j]
+    _, _, lunar_amp, _, _, _, beat_amp, is_full = PHASE_VFX[j]
     col = patch_rgb.astype(np.float32)
 
     # 1. Flowing internal crystal sheen (pure moon-white on Base; living delicate opalescent pearl-white + pale Pure Brilliance cyan on Awakened)

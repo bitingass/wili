@@ -131,7 +131,7 @@
     "compiled_resources_verified": true,
     "unique_frames_per_phase": 30,
     "fps": 25,
-    "effect_texture_density": 2,
+    "effect_texture_density": 4,
     "approved_gif_sha256": "eebfa46596cf824f649c2be36b9111fd3a4a9d210fb0a564f99a2f82186b39c3",
     "reference_low_carry_palm_to_tip_fraction": 0.4302,
     "held_scale_adjustment": 1.2,
@@ -155,7 +155,7 @@
       "additional_symbol_bloom": false,
       "single_atlas": [
         4096,
-        2048
+        4096
       ]
     },
     "visual_polish": "Plan 1 DST jet-black 2.15px outer ink + reinforced interior ink + cool lunar crystal/indigo spine contrast + living 8-phase spherical lunar Phase Eye (5 gaze poses + 2 blink poses, held & ground)"
@@ -181,7 +181,7 @@
   "eclipse_shiv": {
     "archive": "anim/wili_eclipse_shiv.zip",
     "builder": "art/tools/build_eclipse_shiv.py",
-    "runtime_sha256": "a6714207c1f05677bc3f24906b7a95ea2f434148b9f197705543bfb28c4f5f33"
+    "runtime_sha256": "b857210b7b4016e64fb108f9fcca6e263f11a8f5f3ee981ed4e6b731f34225d1"
   },
   "eclipse_hit_fx": {
     "archive": "anim/wili_eclipse_hit_fx.zip",
@@ -233,6 +233,6 @@
     "archive": "anim/wili_eclipse_shiv_awakened.zip",
     "builder": "art/tools/build_eclipse_shiv.py",
     "variant": "awakened",
-    "runtime_sha256": "afb7b595d75018aac7f640972ee49c7c4e029cee4973e4262add7844d5555222"
+    "runtime_sha256": "19de9060cc239a541e6a74e8d48a7dc67c345113d5358d51c2da5d0859b92784"
   }
 }

@@ -107,14 +107,22 @@ def encode_image(image: Image.Image) -> bytes:
     """Encode straight-alpha artwork; never resize the base level or edit the input."""
     sizes = list(mip_sizes(*image.size))
     original = image.convert("RGBA")
-    channels = original.split()
+    # Premultiply once at full resolution before generating mips so transparent
+    # neighbors do not double-darken fine bright particles/edges at mip levels >= 1.
+    base_premul = Image.frombytes("RGBA", original.size, original.convert("RGBa").tobytes())
+    premul_channels = base_premul.split()
     descriptors, payloads = [], []
     for size in sizes:
-        mip = original if size == original.size else Image.merge(
-            "RGBA", [channel.resize(size, Image.Resampling.LANCZOS) for channel in channels])
-        # RGBa's lowercase a means premultiplied alpha. Reinterpret these bytes
-        # as RGBA for the DDS compressor; converting back would unpremultiply.
-        premultiplied = Image.frombytes("RGBA", size, mip.convert("RGBa").tobytes())
+        if size == original.size:
+            premultiplied = base_premul
+        else:
+            r, g, b, a = [channel.resize(size, Image.Resampling.LANCZOS) for channel in premul_channels]
+            # Clamp Lanczos overshoot so premultiplied RGB never exceeds alpha.
+            from PIL import ImageChops
+            r = ImageChops.darker(r, a)
+            g = ImageChops.darker(g, a)
+            b = ImageChops.darker(b, a)
+            premultiplied = Image.merge("RGBA", (r, g, b, a))
         payload = _bc3_payload(premultiplied.transpose(Image.Transpose.FLIP_TOP_BOTTOM))
         pitch = ((size[0] + 3) // 4) * 16
         descriptors.append(MIP_HEADER.pack(*size, pitch, len(payload)))
