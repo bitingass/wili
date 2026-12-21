@@ -269,17 +269,17 @@ EYE_PALETTES = (
     ((134, 134, 136), (10, 10, 12),  (214, 214, 218), (186, 186, 190)), # waning_quarter
 )
 
-# Awakened obsidian-with-faint-Dreadstone-red <-> Pure Brilliance deep cerulean-teal eclipse eye palettes:
-# (dark_socket_sclera, obsidian_dark_iris, faint_dreadstone_ember, brilliance_lit_iris, lit_brilliance)
+# Awakened obsidian-with-faint-Nightmare-crimson <-> opalescent pearl-white + very pale Pure Brilliance cyan-blue eye:
+# (dark_socket_sclera, obsidian_dark_iris, faint_crimson_glint, opalescent_white_iris, lit_brilliance)
 AWAKENED_EYE_PALETTES = (
-    ((12, 12, 14), (20, 14, 15), (78, 22, 24), (112, 214, 228), 0.00), # new: pitch-black obsidian + whisper of Dreadstone red
-    ((15, 16, 19), (22, 15, 16), (82, 23, 25), (124, 220, 234), 0.84), # waxing_quarter
-    ((18, 22, 26), (22, 15, 16), (82, 23, 25), (142, 230, 240), 0.92), # waxing_half
-    ((22, 30, 36), (20, 15, 16), (76, 22, 24), (162, 238, 246), 0.97), # waxing_threequarter
-    ((26, 38, 46), (18, 14, 16), (68, 20, 22), (180, 246, 250), 1.00), # full: luminous Pure Brilliance blue-teal orb + dark slit pupil
-    ((21, 28, 34), (20, 15, 16), (76, 22, 24), (154, 234, 242), 0.95), # waning_threequarter
-    ((17, 21, 25), (22, 15, 16), (82, 23, 25), (136, 224, 236), 0.88), # waning_half
-    ((14, 15, 18), (20, 14, 15), (78, 22, 24), (116, 210, 224), 0.76), # waning_quarter
+    ((14, 14, 16), (14, 10, 11), (68, 18, 20), (228, 244, 248), 0.00), # new: pitch-black + whisper of dark Nightmare crimson
+    ((18, 19, 22), (16, 11, 12), (72, 19, 21), (234, 246, 250), 0.86), # waxing_quarter
+    ((22, 24, 28), (16, 11, 12), (72, 19, 21), (242, 249, 252), 0.93), # waxing_half
+    ((28, 32, 36), (15, 11, 12), (66, 18, 20), (246, 252, 254), 0.98), # waxing_threequarter
+    ((34, 40, 44), (14, 11, 12), (58, 17, 19), (250, 254, 255), 1.00), # full: opalescent pearl-white + very pale cyan rim
+    ((26, 30, 34), (15, 11, 12), (66, 18, 20), (244, 250, 253), 0.96), # waning_threequarter
+    ((20, 22, 26), (16, 11, 12), (72, 19, 21), (238, 247, 251), 0.90), # waning_half
+    ((16, 17, 20), (14, 10, 11), (68, 18, 20), (226, 240, 246), 0.78), # waning_quarter
 )
 
 def _paint_phase_eye(metal_rgb, j, m_metal_lum, pose="center", variant="base"):
@@ -291,32 +291,33 @@ def _paint_phase_eye(metal_rgb, j, m_metal_lum, pose="center", variant="base"):
     rim_shadow = ease((np.abs(sv) - sock_h0 * 0.55) / np.maximum(sock_h0 * 0.45, 2.0))[..., None]
 
     if variant == "awakened":
-        # Awakened: obsidian-black with whisper of Dreadstone red <-> luminous Pure Brilliance cerulean-teal + dark vertical slit pupil
-        sclera_c, obs_dark_c, ember_c, brill_c, lit_bril = AWAKENED_EYE_PALETTES[j]
+        # Awakened: obsidian-black with whisper of dark crimson <-> opalescent pearl-white + very pale cyan-blue rim
+        sclera_c, obs_dark_c, ember_c, opal_c, lit_bril = AWAKENED_EYE_PALETTES[j]
         sclera_c = np.array(sclera_c, dtype=np.float32)
         obs_dark_c = np.array(obs_dark_c, dtype=np.float32)
         ember_c = np.array(ember_c, dtype=np.float32)
-        brill_c = np.array(brill_c, dtype=np.float32)
+        opal_c = np.array(opal_c, dtype=np.float32)
 
-        eye_rgb = sclera_c * (1.0 - 0.34 * rim_shadow)
+        eye_rgb = sclera_c * (1.0 - 0.32 * rim_shadow)
         r_iris = 20.5
         eu = (su - du) / r_iris
         ev = (sv - dv) / r_iris
         r = np.sqrt(np.maximum(eu * eu + ev * ev, 1e-8))
-        # Narrow sinister vertical-almond pitch-black shadow slit pupil
-        slit_r = np.sqrt((eu * 1.72) ** 2 + (ev * 0.90) ** 2)
-        pupil_black = ease((0.44 - slit_r) / 0.14) * iris_disc
-        # Subtle inner ember ring strictly peeking inside pitch-black obsidian (never bright red!)
-        inner_ring = np.exp(-((r - 0.56) / 0.22) ** 2) * iris_disc
-        outer_dark = ease((r - 0.66) / 0.34) * iris_disc
+        inner_ring = np.exp(-((r - 0.62) / 0.20) ** 2) * iris_disc
+        outer_dark = ease((r - 0.68) / 0.32) * iris_disc
 
+        # Dark-moon half: jet pitch-black with only a whisper-faint ~5% Nightmare-Fuel crimson inner thread
         dark_iris = obs_dark_c * (0.72 + 0.28 * nz[..., None])
-        dark_iris = dark_iris + (ember_c - dark_iris) * np.clip(inner_ring * 0.54, 0.0, 1.0)[..., None]
+        dark_iris = dark_iris + (ember_c - dark_iris) * np.clip(inner_ring * 0.46, 0.0, 1.0)[..., None]
         dark_iris = dark_iris * (1.0 - 0.68 * outer_dark[..., None]) + np.array((6.0, 5.0, 6.0), dtype=np.float32) * (0.68 * outer_dark[..., None])
 
-        # Lit-moon half: deep luminous Pure Brilliance blue-teal with darker deep-cerulean outer ring
-        moon_iris = (brill_c * lit_bril) * (0.84 + 0.18 * nz[..., None])
-        moon_iris = moon_iris * (1.0 - 0.34 * outer_dark[..., None]) + np.array((24.0, 96.0, 122.0), dtype=np.float32) * (0.34 * outer_dark[..., None])
+        # Lit-moon half: luminous opalescent pearl-white with a whisper-pale Pure Brilliance cyan-blue rim
+        moon_iris = (opal_c * lit_bril) * (0.88 + 0.14 * nz[..., None])
+        # Subtle pastel pearl-iridescent kiss across the lit iris
+        opal_ang = eu * 2.6 - ev * 1.8
+        opal_tint = np.stack((np.cos(opal_ang) * 8.0, np.cos(opal_ang - 2.1) * 7.0, np.cos(opal_ang - 4.2) * 9.0), axis=-1)
+        moon_iris = np.clip(moon_iris + opal_tint * lit_bril, 0.0, 255.0)
+        moon_iris = moon_iris * (1.0 - 0.30 * outer_dark[..., None]) + np.array((172.0, 224.0, 238.0), dtype=np.float32) * (0.30 * outer_dark[..., None])
 
         if j == 0:
             iris_rgb = dark_iris
@@ -326,15 +327,13 @@ def _paint_phase_eye(metal_rgb, j, m_metal_lum, pose="center", variant="base"):
             lit_frac = np.clip(lit_moon / np.maximum(iris_disc, 1e-5), 0.0, 1.0)
             term_dark = 4.0 * lit_frac * (1.0 - lit_frac)
             iris_rgb = dark_iris * (1.0 - lit_frac[..., None]) + moon_iris * lit_frac[..., None]
-            iris_rgb = iris_rgb * (1.0 - 0.44 * term_dark[..., None]) + np.array((10.0, 12.0, 14.0), dtype=np.float32) * (0.44 * term_dark[..., None])
+            iris_rgb = iris_rgb * (1.0 - 0.36 * term_dark[..., None]) + np.array((14.0, 16.0, 18.0), dtype=np.float32) * (0.36 * term_dark[..., None])
 
-        pupil_strength = 0.90 if j == 4 else 1.0
-        iris_rgb = iris_rgb * (1.0 - pupil_black[..., None] * pupil_strength) + np.array((4.0, 4.0, 5.0), dtype=np.float32) * (pupil_black[..., None] * pupil_strength)
-        glint_c = np.array((118.0, 56.0, 58.0), dtype=np.float32) if j == 0 else np.array((214.0, 250.0, 254.0), dtype=np.float32)
-        iris_rgb += (glint_c - iris_rgb) * np.clip(catch_spot * 0.46, 0.0, 0.56)[..., None]
+        glint_c = np.array((102.0, 48.0, 50.0), dtype=np.float32) if j == 0 else np.array((246.0, 252.0, 255.0), dtype=np.float32)
+        iris_rgb += (glint_c - iris_rgb) * np.clip(catch_spot * 0.48, 0.0, 0.58)[..., None]
 
         eye_rgb = eye_rgb + (iris_rgb - eye_rgb) * iris_disc[..., None]
-        eye_rgb = eye_rgb * (1.0 - iris_rim_dark[..., None] * 0.86) + np.array((5.0, 5.0, 6.0), dtype=np.float32) * (iris_rim_dark[..., None] * 0.86)
+        eye_rgb = eye_rgb * (1.0 - iris_rim_dark[..., None] * 0.84) + np.array((6.0, 6.0, 7.0), dtype=np.float32) * (iris_rim_dark[..., None] * 0.84)
     else:
         sclera_c, shadow_c, moon_c, corona_c = [np.array(c, dtype=np.float32) for c in EYE_PALETTES[j]]
         eye_rgb = sclera_c * (1.0 - 0.14 * rim_shadow)
@@ -360,10 +359,7 @@ def _paint_phase_eye(metal_rgb, j, m_metal_lum, pose="center", variant="base"):
         dist_seam = np.abs(sv - seam_center)
         lid_cover = ease((dist_seam - open_half_h + 1.5) / 3.0) if close_frac < 0.99 else np.ones_like(dist_seam)
         lid_ridge = ease((18.0 - dist_seam) / 14.0)[..., None]
-        if variant == "awakened":
-            lid_rgb = np.array((22.0, 20.0, 22.0), dtype=np.float32) + lid_ridge * np.array((16.0, 12.0, 14.0), dtype=np.float32)
-        else:
-            lid_rgb = np.array((24.0, 24.0, 26.0), dtype=np.float32) + lid_ridge * np.array((14.0, 14.0, 15.0), dtype=np.float32)
+        lid_rgb = np.array((24.0, 24.0, 26.0), dtype=np.float32) + lid_ridge * np.array((14.0, 14.0, 15.0), dtype=np.float32)
         if close_frac >= 0.99:
             seam_ink = np.exp(-((dist_seam) / 3.4) ** 2)
         else:
@@ -399,55 +395,6 @@ def eye_patch(phase_id, pose="center", variant="base"):
     out[y0:y1, x0:x1, 3] = np.clip(np.rint(eye_alpha * 255.0), 0, 255).astype(np.uint8)
     return Image.fromarray(out, "RGBA")
 
-@lru_cache(maxsize=1)
-def _spine_dreadstone_fissures():
-    """Extract ultra-selective hairline interior crevices on the solid obsidian spine (never alters silhouette or blade shape)."""
-    _, m_lum, mask_m, facet, _, eye_m, _, lungo, transverse, xx, yy = geometry()
-    guard_m = ease(((xx - 235.0) * 0.70 - (yy - 657.0) * 0.72 + 38.0) / 41.0)
-    spine_mask = (1.0 - facet) * guard_m * mask_m
-    lum_u8 = Image.fromarray(np.uint8(np.clip(m_lum, 0, 255)))
-    local_hi = np.asarray(lum_u8.filter(ImageFilter.MaxFilter(7)), dtype=np.float32)
-    # Only crisp narrow interior cracks (skip pitch-black outer ink < 17 and bright ridges > 44)
-    crack = (
-        ease((local_hi - m_lum - 17.0) / 14.0)
-        * ease((m_lum - 17.0) / 9.0)
-        * ease((44.0 - m_lum) / 14.0)
-    )
-    # Keep strictly inside the solid dorsal spine body (well inside outer border, clear of eye & crystal-side tree branches)
-    m_inner = np.asarray(
-        Image.fromarray(np.uint8((mask_m > 0.5) * 255)).filter(ImageFilter.MinFilter(13)),
-        dtype=np.float32,
-    ) / 255.0
-    eye_pad = np.asarray(
-        Image.fromarray(np.uint8(np.clip(eye_m * 255.0, 0, 255))).filter(ImageFilter.MaxFilter(25)).filter(ImageFilter.GaussianBlur(3.0)),
-        dtype=np.float32,
-    ) / 255.0
-    dorsal_only = ease((-12.0 - transverse) / 14.0)
-    # Sparse localized fissure pockets along the obsidian spine (like tiny glowing hairline cracks in black metal, ~5-7% area)
-    pockets = np.clip(
-        np.exp(-((lungo - 0.24) / 0.085) ** 2) * 0.95
-        + np.exp(-((lungo - 0.49) / 0.095) ** 2) * 1.00
-        + np.exp(-((lungo - 0.74) / 0.085) ** 2) * 0.90,
-        0.0,
-        1.0,
-    )
-    fissure = crack * spine_mask * m_inner * (1.0 - eye_pad) * dorsal_only * pockets
-    fissure = np.clip((fissure - 0.14) / 0.55, 0.0, 1.0) ** 1.15
-    return np.float32(fissure)
-
-def _brilliance_color_ramp(t_val):
-    """Map normalized luminance [0..1] directly to official DST Pure Brilliance (deep sapphire-blue shadows -> rich deep blue-teal body -> pearlescent ice gleam)."""
-    knots = np.array((0.00, 0.26, 0.52, 0.78, 0.93, 1.00), dtype=np.float32)
-    r_k = np.array(( 6.0,  14.0,  26.0,  78.0, 156.0, 212.0), dtype=np.float32)
-    g_k = np.array((38.0,  86.0, 134.0, 182.0, 218.0, 236.0), dtype=np.float32)
-    b_k = np.array((92.0, 124.0, 148.0, 188.0, 224.0, 242.0), dtype=np.float32)
-    flat = np.clip(t_val, 0.0, 1.0).ravel()
-    out = np.empty((flat.size, 3), dtype=np.float32)
-    out[:, 0] = np.interp(flat, knots, r_k)
-    out[:, 1] = np.interp(flat, knots, g_k)
-    out[:, 2] = np.interp(flat, knots, b_k)
-    return out.reshape(t_val.shape + (3,))
-
 @lru_cache(maxsize=16)
 def surface(phase_id, variant="base"):
     j=PHASES.index(phase_id); l,r,t=MIX[j]
@@ -466,7 +413,7 @@ def surface(phase_id, variant="base"):
     p_lum = p_rgb @ np.array((0.253, 0.60, 0.147), dtype=np.float32)
     phase_lum = LIGHT[j]
 
-    # Strictly isolate crystal_facet to the cutting-edge crystal blade & guard tooth so ZERO blue/white leaks onto the black dorsal spine!
+    # Strictly isolate crystal_facet to the cutting-edge crystal blade & guard tooth so ZERO tint leaks onto the black spine
     blade_side = np.maximum(
         ease((transverse + 22.0) / 14.0),
         ease((0.20 - lungo) / 0.05) * ease((transverse + 2.0) / 10.0),
@@ -474,58 +421,52 @@ def surface(phase_id, variant="base"):
     crystal_facet = facet * blade_side * (1.0 - eye_m)
     edge_rim = ease((transverse - 18.0) / 56.0) * ease((m_metal_lum - 96.0) / 80.0) * crystal_facet
 
+    # Crisp luminous white crystal foundation for both variants
+    pivot = 96.0 + 36.0 * phase_lum
+    c_val = np.clip(pivot + (p_lum - pivot) * 1.24 + 22.0 * (1.32 - 0.32 * phase_lum), 0.0, 255.0)
+    c_rgb = np.repeat(c_val[..., None], 3, axis=2)
+
     if variant == "awakened":
-        # Awakened blade crystal: deeper, richer official DST Pure Brilliance (deep sapphire-blue with a touch of teal-green)
-        val = (p_lum - 22.0) / 216.0
-        val = np.clip(val * (0.58 + 0.30 * phase_lum) + 0.06 * phase_lum, 0.0, 0.94)
-        c_rgb = _brilliance_color_ramp(val)
-        # Subtle pearlescent ice-teal facet gleam strictly along razor edge (keeps main blade body deep Pure Brilliance blue-teal)
-        rim_tint = np.array((176.0, 224.0, 234.0), dtype=np.float32)
-        c_rgb = c_rgb + (rim_tint - c_rgb) * np.clip(edge_rim * (0.36 + 0.22 * phase_lum), 0.0, 0.60)[..., None]
-        # Deep sapphire-blue facet shadows along internal crystal cracks (authentic Pure Brilliance dark-cobalt facet borders!)
-        crack_dark = ease((78.0 - m_metal_lum) / 38.0)
-        c_rgb = c_rgb * (1.0 - 0.58 * crack_dark[..., None]) + np.array((8.0, 32.0, 76.0), dtype=np.float32) * (0.58 * crack_dark[..., None])
+        # Awakened lunar crystal: "淡淡的五彩斑斓白 + 一点纯粹辉煌的非常淡的青蓝色"
+        # 1. Delicate mother-of-pearl / Opal Precious Gem iridescent shimmer across the luminous white facets
+        opal_theta = lungo * 8.6 + (transverse / 82.0) * 3.1 + (m_metal_lum / 128.0) * 1.9
+        opal_env = ease((c_val - 92.0) / 86.0) * (0.56 + 0.44 * phase_lum)
+        opal_shift = np.stack((
+            np.cos(opal_theta) * 15.0 + np.cos(opal_theta * 1.65 + 1.0) * 6.0,
+            np.cos(opal_theta - 2.12) * 14.0 + np.cos(opal_theta * 1.65 - 0.9) * 6.0,
+            np.cos(opal_theta - 4.18) * 16.0 + np.cos(opal_theta * 1.65 + 2.3) * 6.0,
+        ), axis=-1)
+        c_rgb = c_rgb + opal_shift * opal_env[..., None]
+        # 2. Whisper-pale Pure Brilliance cyan-blue kiss on shadowed facet planes & razor cutting edge
+        pale_cyan_shadow = ease((176.0 - c_val) / 86.0) * ease((c_val - 44.0) / 48.0) * (0.50 + 0.50 * phase_lum)
+        c_rgb = c_rgb + np.array((-20.0, 10.0, 24.0), dtype=np.float32) * pale_cyan_shadow[..., None]
+        rim_tint = np.array((214.0, 246.0, 254.0), dtype=np.float32)
+        c_rgb = c_rgb + (rim_tint - c_rgb) * np.clip(edge_rim * 0.52 * (0.64 + 0.36 * phase_lum), 0.0, 0.72)[..., None]
+        c_rgb = np.clip(c_rgb, 0.0, 255.0)
     else:
-        # Base (non-awakened) blade crystal: 100% PURE MONOCHROME WHITE & SILVER-GRAY (zero blue, zero cyan, zero purple!)
-        pivot = 96.0 + 36.0 * phase_lum
-        c_val = np.clip(pivot + (p_lum - pivot) * 1.24 + 22.0 * (1.32 - 0.32 * phase_lum), 0.0, 255.0)
-        c_rgb = np.repeat(c_val[..., None], 3, axis=2)
+        # Base (non-awakened) blade crystal: 100% pure clean moon-white & neutral silver
         rim_tint = np.array((252.0, 252.0, 254.0), dtype=np.float32)
         c_rgb = c_rgb + (rim_tint - c_rgb) * np.clip(edge_rim * 0.46 * (0.68 + 0.32 * phase_lum), 0.0, 0.84)[..., None]
 
-    # Living shadow spine:
-    # - base: 100% pure matte black / neutral dark charcoal-obsidian
-    # - awakened: pure cold Dreadstone obsidian-black + hairline Dreadstone crimson crevices peeking inside deep cracks
+    # Living shadow spine: clean deep matte obsidian-black (5% crimson belongs strictly inside Awakened Nightmare-Fuel smoke)
     guard_m = ease(((xx - 235.0) * 0.70 - (yy - 657.0) * 0.72 + 38.0) / 41.0)
     spine_mask = (1.0 - crystal_facet) * guard_m * mask_m
     s_gray = np.mean(p_rgb, axis=2, keepdims=True)
-    if variant == "awakened":
-        s_rgb = s_gray * 0.70 + np.array((2.0, 2.0, 3.0), dtype=np.float32)
-        s_rgb = s_rgb + ease((m_metal_lum - 46.0) / 36.0)[..., None] * np.array((11.0, 11.0, 12.0), dtype=np.float32)
-        fissures = _spine_dreadstone_fissures()
-        # Sampled directly from official DST Dreadstone crimson veins [100..120, 32..40, 32..40]
-        dread_red = np.array((118.0, 32.0, 32.0), dtype=np.float32)
-        s_rgb = s_rgb + (dread_red - s_rgb) * np.clip(fissures * 0.74, 0.0, 0.80)[..., None]
-    else:
-        s_rgb = s_gray * 0.76 + np.array((2.0, 2.0, 3.0), dtype=np.float32)
-        s_rgb = s_rgb + ease((m_metal_lum - 46.0) / 36.0)[..., None] * np.array((11.0, 11.0, 12.0), dtype=np.float32)
+    s_rgb = s_gray * 0.76 + np.array((2.0, 2.0, 3.0), dtype=np.float32)
+    s_rgb = s_rgb + ease((m_metal_lum - 46.0) / 36.0)[..., None] * np.array((11.0, 11.0, 12.0), dtype=np.float32)
 
     metal_out = p_rgb + (s_rgb - p_rgb) * spine_mask[..., None]
     metal_out = metal_out + (c_rgb - metal_out) * (crystal_facet * mask_m)[..., None]
     metal_out = _paint_phase_eye(metal_out, j, m_metal_lum, variant=variant)
     rgb[y0:y1, x0:x1] = np.clip(metal_out, 0.0, 255.0)
 
-    # Wrapped handle & pommel ring: crisp neutral dark sculpted contrast (preserve blade/handle form 100%)
+    # Wrapped handle & pommel ring: crisp neutral dark sculpted contrast
     full_guard = np.zeros(alpha.shape, dtype=np.float32)
     full_guard[y0:y1, x0:x1] = guard_m
     handle_mask = (1.0 - full_guard) * alpha
     h_gray = np.mean(rgb, axis=2, keepdims=True)
-    if variant == "awakened":
-        h_base = rgb * 0.55 + h_gray * 0.45
-        h_rgb = 68.0 + (h_base - 68.0) * 1.24 + np.array((2.0, 4.0, 7.0), dtype=np.float32)
-    else:
-        h_base = rgb * 0.25 + h_gray * 0.75
-        h_rgb = 72.0 + (h_base - 72.0) * 1.22 + np.array((2.0, 2.0, 2.0), dtype=np.float32)
+    h_base = rgb * 0.25 + h_gray * 0.75
+    h_rgb = 72.0 + (h_base - 72.0) * 1.22 + np.array((2.0, 2.0, 2.0), dtype=np.float32)
     rgb = rgb + (np.clip(h_rgb, 0.0, 255.0) - rgb) * handle_mask[..., None]
 
     # Reinforce true structural drawn ink lines to crisp DST pure black
@@ -826,119 +767,76 @@ def _offset_ribbon_pts(pts, widths, shift_ratio):
             out[i] = pts[i] + nm * (widths[i] * shift_ratio)
     return out
 
-def _draw_shadow_wind_run(core_img, glow_img, pts, widths, strength, variant="base"):
-    if strength < 0.03 or len(pts) < 3 or np.max(widths) < 0.4:
+def _draw_nightmare_smoke_filament(core_img, glow_img, pts, widths, strength, variant="base", has_crimson=False):
+    """Render a velvety, wispy Nightmare-Fuel ink-smoke filament (100% pure black on Base; ~95% pure black + ~5% crimson nested inside on Awakened)."""
+    if strength < 0.03 or len(pts) < 4 or np.max(widths) < 0.45:
         return
-    if variant == "awakened":
-        # Awakened black sword-aura: 92% pitch-black ink with a whisper-subtle Dreadstone red glint inside (黑里面透一点点红)
-        g_poly = _ribbon_polygon(pts, widths * 1.85 + 4.2)
-        if g_poly:
-            ImageDraw.Draw(glow_img).polygon(g_poly, fill=(44, 15, 17, int(round(min(255.0, 146.0 * strength)))))
-        # Dominant pure pitch-black shadow body
-        b_poly = _ribbon_polygon(pts, widths)
-        if b_poly:
-            ImageDraw.Draw(core_img).polygon(b_poly, fill=(5, 4, 5, int(round(min(255.0, 248.0 * strength)))))
-        # Hairline smoldering Dreadstone dark-red filament buried inside the black wind (never bright red!)
-        s1_pts = _offset_ribbon_pts(pts, widths, 0.24)
-        s1_poly = _ribbon_polygon(s1_pts, widths * 0.16)
-        if s1_poly:
-            ImageDraw.Draw(core_img).polygon(s1_poly, fill=(108, 24, 26, int(round(min(255.0, 114.0 * strength)))))
-    else:
-        # Base (non-awakened): 100% PURE BLACK & NEUTRAL CHARCOAL INK — ZERO PURPLE, ZERO RED!
-        g_poly = _ribbon_polygon(pts, widths * 1.80 + 4.2)
-        if g_poly:
-            ImageDraw.Draw(glow_img).polygon(g_poly, fill=(38, 38, 40, int(round(min(255.0, 154.0 * strength)))))
-        b_poly = _ribbon_polygon(pts, widths)
-        if b_poly:
-            ImageDraw.Draw(core_img).polygon(b_poly, fill=(5, 5, 6, int(round(min(255.0, 248.0 * strength)))))
-        # Subtle neutral dark-ash silk rim so pure black wind stays crisp against dark dusk/night grass
-        s_pts = _offset_ribbon_pts(pts, widths, 0.32)
-        s_poly = _ribbon_polygon(s_pts, widths * 0.22)
-        if s_poly:
-            ImageDraw.Draw(core_img).polygon(s_poly, fill=(92, 92, 96, int(round(min(255.0, 112.0 * strength)))))
+    # Soft dark charcoal smoke haze (velvety dark ink veil so smoke stays pure black rather than gray-outlined!)
+    g_poly = _ribbon_polygon(pts, widths * 2.05 + 3.8)
+    if g_poly:
+        ImageDraw.Draw(glow_img).polygon(g_poly, fill=(52, 54, 58, int(round(min(255.0, 138.0 * strength)))))
+    # Primary filamentous pure black ink-smoke body
+    b_poly = _ribbon_polygon(pts, widths)
+    if b_poly:
+        ImageDraw.Draw(core_img).polygon(b_poly, fill=(4, 4, 5, int(round(min(255.0, 246.0 * strength)))))
+    # Ultra-subtle smoky edge highlight (restrained so filaments read as silky pure black smoke, not gray lines)
+    rim_pts = _offset_ribbon_pts(pts, widths, 0.42)
+    rim_poly = _ribbon_polygon(rim_pts, widths * 0.20)
+    if rim_poly:
+        ImageDraw.Draw(core_img).polygon(rim_poly, fill=(80, 82, 86, int(round(min(255.0, 76.0 * strength)))))
 
-def _draw_lunar_wind_run(core_img, glow_img, pts, widths, strength, variant="base"):
-    if strength < 0.03 or len(pts) < 3 or np.max(widths) < 0.35:
-        return
-    if variant == "awakened":
-        # Awakened Pure Brilliance sword-aura: official deep sapphire-blue -> deep blue-teal -> pearlescent ice core
-        g_poly = _ribbon_polygon(pts, widths * 2.45 + 5.8)
-        if g_poly:
-            ImageDraw.Draw(glow_img).polygon(g_poly, fill=(14, 92, 134, int(round(min(255.0, 214.0 * strength)))))
-        b_poly = _ribbon_polygon(pts, widths * 1.12)
-        if b_poly:
-            ImageDraw.Draw(core_img).polygon(b_poly, fill=(34, 146, 168, int(round(min(255.0, 228.0 * strength)))))
-        c_poly = _ribbon_polygon(pts, widths * 0.42)
-        if c_poly:
-            ImageDraw.Draw(core_img).polygon(c_poly, fill=(176, 224, 236, int(round(min(255.0, 248.0 * strength)))))
-    else:
-        # Base (non-awakened): 100% PURE LUMINOUS WHITE — ZERO CYAN, ZERO BLUE!
-        g_poly = _ribbon_polygon(pts, widths * 2.35 + 5.4)
-        if g_poly:
-            ImageDraw.Draw(glow_img).polygon(g_poly, fill=(214, 216, 220, int(round(min(255.0, 178.0 * strength)))))
-        b_poly = _ribbon_polygon(pts, widths * 1.08)
-        if b_poly:
-            ImageDraw.Draw(core_img).polygon(b_poly, fill=(240, 241, 244, int(round(min(255.0, 214.0 * strength)))))
-        c_poly = _ribbon_polygon(pts, widths * 0.42)
-        if c_poly:
-            ImageDraw.Draw(core_img).polygon(c_poly, fill=(255, 255, 255, int(round(min(255.0, 250.0 * strength)))))
+    # Awakened ONLY: ~5% Nightmare-Fuel dark crimson thread strictly buried INSIDE the pitch-black smoke heart
+    if variant == "awakened" and has_crimson and len(pts) >= 10:
+        n = len(pts)
+        i0, i1 = int(n * 0.12), int(n * 0.64)
+        if i1 - i0 >= 4:
+            sub_pts = _offset_ribbon_pts(pts[i0:i1], widths[i0:i1], 0.05)
+            sub_s = np.linspace(0.0, 1.0, i1 - i0)
+            sub_w = widths[i0:i1] * 0.34 * (np.sin(np.pi * sub_s) ** 0.66)
+            c_poly = _ribbon_polygon(sub_pts, np.maximum(sub_w, 0.65))
+            if c_poly:
+                ImageDraw.Draw(core_img).polygon(c_poly, fill=(134, 22, 26, int(round(min(255.0, 198.0 * strength)))))
+            cg_poly = _ribbon_polygon(sub_pts, sub_w * 1.45)
+            if cg_poly:
+                ImageDraw.Draw(glow_img).polygon(cg_poly, fill=(96, 16, 20, int(round(min(255.0, 124.0 * strength)))))
 
-def _draw_brilliance_crystal(core_img, glow_img, center_fx, angle, length, width, strength, shimmer=1.0, variant="base"):
-    """Render a compact, jewel-like 4-facet crystalline diamond shard (pure white on Base, official Pure Brilliance on Awakened)."""
-    if strength < 0.04 or length < 2.2:
+def _draw_smoke_mote(core_img, glow_img, center_fx, radius, strength, variant="base", is_crimson_ember=False):
+    """Render a tiny dissipating ink-smoke droplet near the wispy tip of a Nightmare-Fuel filament."""
+    if strength < 0.05 or radius < 0.8:
         return
     cx, cy = float(center_fx[0]), float(center_fx[1])
-    c, s = math.cos(angle), math.sin(angle)
-    ax = np.array((c, s))
-    nx = np.array((-s, c))
-
-    gr = max(4.0, length * (1.45 if variant == "awakened" else 1.32))
-    ga = int(round(min(255.0, (206.0 if variant == "awakened" else 168.0) * strength * (0.75 + 0.25 * shimmer))))
-    ImageDraw.Draw(glow_img).ellipse(
-        (cx - gr, cy - gr, cx + gr, cy + gr),
-        fill=(22, 122, 154, ga) if variant == "awakened" else (222, 224, 228, ga),
-    )
-
-    tip = (cx + ax[0] * length, cy + ax[1] * length)
-    tail = (cx - ax[0] * length * 0.92, cy - ax[1] * length * 0.92)
-    left = (cx + nx[0] * width, cy + nx[1] * width)
-    right = (cx - nx[0] * width, cy - nx[1] * width)
-    apex = (cx + ax[0] * length * 0.14 + nx[0] * width * 0.14, cy + ax[1] * length * 0.14 + nx[1] * width * 0.14)
-
-    dr = ImageDraw.Draw(core_img)
-    a_hi = int(round(min(255.0, 252.0 * strength)))
-    a_mid = int(round(min(255.0, 238.0 * strength)))
-    a_low = int(round(min(255.0, 224.0 * strength)))
-    if variant == "awakened":
-        dr.polygon([tip, left, tail, right], outline=(8, 42, 92, int(round(176 * strength))))
-        dr.polygon([tip, left, apex], fill=(192, 226, 238, a_hi))
-        dr.polygon([tip, apex, right], fill=(56, 158, 178, a_mid))
-        dr.polygon([left, tail, apex], fill=(28, 118, 144, a_mid))
-        dr.polygon([apex, tail, right], fill=(14, 72, 116, a_low))
+    gr = radius * 2.1
+    if variant == "awakened" and is_crimson_ember:
+        ImageDraw.Draw(glow_img).ellipse((cx - gr, cy - gr, cx + gr, cy + gr), fill=(78, 20, 22, int(round(130 * strength))))
+        ImageDraw.Draw(core_img).ellipse((cx - radius, cy - radius, cx + radius, cy + radius), fill=(124, 22, 26, int(round(200 * strength))))
     else:
-        dr.polygon([tip, left, tail, right], outline=(78, 80, 84, int(round(142 * strength))))
-        dr.polygon([tip, left, apex], fill=(255, 255, 255, a_hi))
-        dr.polygon([tip, apex, right], fill=(236, 237, 240, a_mid))
-        dr.polygon([left, tail, apex], fill=(214, 216, 220, a_mid))
-        dr.polygon([apex, tail, right], fill=(182, 184, 190, a_low))
-    if shimmer > 0.28:
-        sr = max(1.4, width * (0.44 if variant == "awakened" else 0.38) * shimmer)
-        spark_col = (224, 242, 248) if variant == "awakened" else (255, 255, 255)
-        dr.ellipse((apex[0] - sr, apex[1] - sr, apex[0] + sr, apex[1] + sr),
-                   fill=(*spark_col, int(round(min(255.0, 255.0 * strength * shimmer)))))
+        ImageDraw.Draw(glow_img).ellipse((cx - gr, cy - gr, cx + gr, cy + gr), fill=(58, 60, 65, int(round(125 * strength))))
+        ImageDraw.Draw(core_img).ellipse((cx - radius, cy - radius, cx + radius, cy + radius), fill=(5, 5, 6, int(round(238 * strength))))
 
-def _draw_brilliance_star(core_img, glow_img, center_fx, radius, strength, tilt=0.0, variant="base"):
-    """Render a delicate miniature 4-point star sparkle (pure white on Base, Pure Brilliance blue-teal on Awakened)."""
-    if strength < 0.05 or radius < 1.8:
+# Delicate opalescent rainbow-white ("淡淡的五彩斑斓白") + very pale Pure Brilliance cyan-blue stardust palette for Awakened
+OPAL_STARDUST_PALETTE = (
+    ((255, 242, 248), (242, 214, 228)),  # whisper pearl-blush white
+    ((224, 248, 255), (168, 232, 248)),  # very pale Pure Brilliance cyan-blue
+    ((244, 240, 255), (218, 210, 246)),  # whisper pearl-lavender white
+    ((236, 254, 246), (196, 242, 226)),  # whisper pearl-mint white
+    ((255, 250, 238), (242, 232, 204)),  # whisper warm-ivory pearl white
+    ((216, 246, 254), (158, 226, 246)),  # very pale Pure Brilliance ice-cyan
+)
+
+def _draw_brilliance_star(core_img, glow_img, center_fx, radius, strength, tilt=0.0, variant="base", palette_idx=0):
+    """Render an ultra-delicate miniature 4-point lunar star sparkle (pure white on Base; opalescent white / pale cyan on Awakened)."""
+    if strength < 0.05 or radius < 1.6:
         return
     cx, cy = float(center_fx[0]), float(center_fx[1])
-    gr = radius * 1.25
-    glow_rgb = (24, 134, 166) if variant == "awakened" else (228, 230, 234)
-    body_rgb = (164, 218, 232) if variant == "awakened" else (246, 247, 250)
-    core_rgb = (224, 244, 250) if variant == "awakened" else (255, 255, 255)
+    gr = radius * 1.30
+    if variant == "awakened":
+        body_rgb, glow_rgb = OPAL_STARDUST_PALETTE[palette_idx % len(OPAL_STARDUST_PALETTE)]
+        core_rgb = (255, 255, 255)
+    else:
+        glow_rgb, body_rgb, core_rgb = (224, 226, 230), (246, 247, 250), (255, 255, 255)
     ImageDraw.Draw(glow_img).ellipse(
         (cx - gr, cy - gr, cx + gr, cy + gr),
-        fill=(*glow_rgb, int(round(min(255.0, 184.0 * strength)))),
+        fill=(*glow_rgb, int(round(min(255.0, 162.0 * strength)))),
     )
     pts = []
     waist = radius * 0.18
@@ -947,65 +845,76 @@ def _draw_brilliance_star(core_img, glow_img, center_fx, radius, strength, tilt=
         r = radius if (k % 2 == 0) else waist
         pts.append((cx + math.cos(ang) * r, cy + math.sin(ang) * r))
     dr = ImageDraw.Draw(core_img)
-    dr.polygon(pts, fill=(*body_rgb, int(round(min(255.0, 248.0 * strength)))))
+    dr.polygon(pts, fill=(*body_rgb, int(round(min(255.0, 246.0 * strength)))))
     cr = max(1.2, radius * 0.25)
-    dr.ellipse((cx - cr, cy - cr, cx + cr, cy + cr), fill=(*core_rgb, int(round(min(255.0, 255.0 * strength)))))
+    dr.ellipse((cx - cr, cy - cr, cx + cr, cy + cr), fill=(*core_rgb, int(round(min(255.0, 252.0 * strength)))))
 
-def _draw_brilliance_mote(core_img, glow_img, center_fx, radius, strength, variant="base"):
-    """Render a fine glowing stardust pinpoint (pure white on Base, deep Pure Brilliance blue-teal on Awakened)."""
-    if strength < 0.05 or radius < 0.9:
+def _draw_brilliance_mote(core_img, glow_img, center_fx, radius, strength, variant="base", palette_idx=0):
+    """Render a tiny airy glowing stardust pinpoint (pure white on Base; opalescent white / very pale Pure Brilliance cyan on Awakened)."""
+    if strength < 0.05 or radius < 0.8:
         return
     cx, cy = float(center_fx[0]), float(center_fx[1])
-    gr = radius * 2.25
-    glow_rgb = (24, 128, 162) if variant == "awakened" else (224, 226, 230)
-    core_rgb = (182, 228, 240) if variant == "awakened" else (255, 255, 255)
+    gr = radius * 2.3
+    if variant == "awakened":
+        core_rgb, glow_rgb = OPAL_STARDUST_PALETTE[palette_idx % len(OPAL_STARDUST_PALETTE)]
+    else:
+        core_rgb, glow_rgb = (255, 255, 255), (226, 228, 232)
     ImageDraw.Draw(glow_img).ellipse(
         (cx - gr, cy - gr, cx + gr, cy + gr),
-        fill=(*glow_rgb, int(round(min(255.0, 174.0 * strength)))),
+        fill=(*glow_rgb, int(round(min(255.0, 158.0 * strength)))),
     )
     ImageDraw.Draw(core_img).ellipse(
         (cx - radius, cy - radius, cx + radius, cy + radius),
-        fill=(*core_rgb, int(round(min(255.0, 250.0 * strength)))),
+        fill=(*core_rgb, int(round(min(255.0, 248.0 * strength)))),
     )
 
-def _draw_shadow_wisp_curl(core_img, glow_img, center_fx, tangent, length, width, strength, variant="base"):
-    """Render a sleek wind-swept dark shadow tendril flowing parallel to the blade contour."""
-    if strength < 0.04 or length < 3.0:
-        return
-    tan = tangent / max(float(np.linalg.norm(tangent)), 1e-6)
-    nm = np.array((-tan[1], tan[0]))
-    ts = np.linspace(0.0, 1.0, 11)
-    pts = np.empty((11, 2), dtype=np.float64)
-    ws = np.empty(11, dtype=np.float64)
-    for i, s in enumerate(ts):
-        curl = math.sin(math.pi * s * 1.35) * width * 0.72
-        pts[i] = center_fx + tan * ((s - 0.5) * length) + nm * curl
-        ws[i] = width * (math.sin(math.pi * s) ** 0.72) * (0.45 + 0.55 * (1.0 - s))
-    _draw_shadow_wind_run(core_img, glow_img, pts, ws, strength, variant=variant)
+# Exact measured blade-crack anchor points inside master.png's crystal veins (full 1024x1024 coords):
+# (anchor_x, anchor_y, drift_out_sign, length, max_width, t_offset, phase_offset, has_crimson_trace)
+BLADE_CRACK_EMITTERS = (
+    (442.0, 543.0, +0.46, 114.0, 5.8, 0.04, 0.4, True),
+    (488.0, 492.0, +0.58, 122.0, 5.4, 0.31, 1.9, False),
+    (509.0, 452.0, -0.44, 112.0, 5.2, 0.58, 3.2, True),
+    (546.0, 350.0, -0.56, 124.0, 5.8, 0.17, 4.7, True),
+    (586.0, 356.0, +0.56, 112.0, 5.2, 0.74, 0.9, False),
+    (632.0, 318.0, +0.58, 102.0, 4.8, 0.43, 2.6, True),
+    (692.0, 244.0, +0.46,  86.0, 4.2, 0.86, 5.1, False),
+)
 
-# Per-phase laminar contour-flow profiles across all 8 moon phases:
-# (flow_dir, shadow_amp, lunar_amp, shadow_streams, lunar_streams, crystal_count, star_count, dust_count, nerve_beat_amp, is_full)
+# Measured dorsal spine emitters along SPINE (u_anchor, out_bias, length, max_width, t_offset, phase_offset, has_crimson_trace)
+SPINE_SMOKE_EMITTERS = (
+    (0.14, 0.42, 136.0, 7.2, 0.00, 0.2, True),
+    (0.24, 0.48, 146.0, 6.8, 0.50, 1.7, False),
+    (0.35, 0.44, 152.0, 7.4, 0.19, 3.1, True),
+    (0.47, 0.50, 148.0, 7.0, 0.69, 4.4, True),
+    (0.58, 0.44, 140.0, 6.4, 0.36, 0.9, False),
+    (0.69, 0.40, 128.0, 6.0, 0.84, 2.5, True),
+    (0.79, 0.36, 114.0, 5.4, 0.12, 3.9, False),
+    (0.89, 0.30,  96.0, 4.6, 0.61, 5.3, False),
+)
+
+# Per-phase restrained Nightmare-Fuel smoke & minimalist lunar stardust profiles across all 8 moon phases:
+# (flow_dir, smoke_amp, lunar_amp, spine_smoke_n, crack_smoke_n, star_count, dust_count, nerve_beat_amp, is_full)
 PHASE_VFX = (
-    # new: 100% pure flowing shadow wind along spine & edge contours, zero white/lunar particles
-    (+1, 1.00, 0.00, 5, 0, 0,  0,  0, 1.00, False),
-    # waxing_quarter: shadow wind along spine + emerging luminous aura & crystals streaming guard -> tip
-    (+1, 0.88, 0.52, 3, 2, 4,  5, 11, 0.90, False),
-    # waxing_half: balanced yin-yang laminar flow along spine (dark) & cutting edge (light) guard -> tip
-    (+1, 0.78, 0.84, 3, 2, 5,  8, 15, 0.84, False),
-    # waxing_threequarter: strong luminous cutting-edge flow + sleek spine shadow wind guard -> tip
-    (+1, 0.64, 0.94, 2, 3, 6, 10, 18, 0.76, False),
-    # full: lively continuous laminar flow guard -> tip (NEVER static!), luminous aura along blade + sleek spine shadow
-    (+1, 0.56, 1.00, 2, 3, 8, 11, 22, 0.70, True),
-    # waning_threequarter: smooth receding laminar flow tip -> guard
-    (-1, 0.74, 0.82, 3, 2, 5,  8, 15, 0.82, False),
-    # waning_half: shadow-leaning laminar return tip -> guard
-    (-1, 0.86, 0.62, 3, 2, 4,  6, 12, 0.88, False),
-    # waning_quarter: rich returning shadow wind with fading luminous particles tip -> guard
-    (-1, 0.94, 0.36, 4, 1, 2,  4,  8, 0.94, False),
+    # new: richest Nightmare-Fuel filamentous smoke from both spine & blade cracks; ZERO lunar stardust
+    (+1, 1.00, 0.00, 8, 7, 0,  0, 1.00, False),
+    # waxing_quarter: rich shadow smoke + minimal emerging lunar stardust
+    (+1, 0.90, 0.48, 7, 6, 2,  7, 0.92, False),
+    # waxing_half: balanced filamentous shadow smoke + delicate sparse lunar stardust
+    (+1, 0.84, 0.78, 6, 5, 3, 10, 0.86, False),
+    # waxing_threequarter: refined shadow smoke + airy lunar stardust streaming guard -> tip
+    (+1, 0.72, 0.92, 5, 5, 4, 12, 0.78, False),
+    # full: lively continuous lunar stardust drift (NEVER static!) + sleek living smoke wisps from spine & cracks
+    (+1, 0.64, 1.00, 5, 4, 5, 14, 0.72, True),
+    # waning_threequarter: receding stardust tip -> guard as shadow smoke gathers
+    (-1, 0.78, 0.80, 6, 5, 3, 10, 0.84, False),
+    # waning_half: deepening filamentous shadow smoke + soft fading stardust
+    (-1, 0.88, 0.58, 7, 6, 2,  8, 0.90, False),
+    # waning_quarter: rich returning shadow smoke + last faint stardust specks
+    (-1, 0.94, 0.34, 7, 6, 1,  5, 0.96, False),
 )
 
 def _contour_point(u, side, offset):
-    """Sample a clean non-spiral point hugging SPINE (side=-1) or EDGE (side=+1) at outward offset."""
+    """Sample a clean point hugging SPINE (side=-1) or EDGE (side=+1) at outward offset."""
     u_clamped = min(max(u, 0.0), 1.0)
     p_sp, p_ed, _, tan, n_edge = blade_frame(u_clamped)
     if u > 1.0:
@@ -1013,25 +922,18 @@ def _contour_point(u, side, offset):
         p_sp = p_sp + tan * over
         p_ed = p_ed + tan * over
     if side < 0:
-        # Outward from SPINE (-n_edge)
         pos = p_sp - n_edge * offset
         out_n = -n_edge
     else:
-        # Outward from EDGE (+n_edge)
         pos = p_ed + n_edge * offset
         out_n = n_edge
     return pos, tan, out_n
 
 def _build_tai_chi_layers(phase_id, n, variant="base"):
-    """Render sleek non-spiral contour-following sword-aura ribbons & crystalline particles in FXBOX coords."""
+    """Render Nightmare-Fuel filamentous black ink smoke (+5% crimson on Awakened) from spine & blade cracks + restrained lunar stardust."""
     j = PHASES.index(phase_id)
     t = n / FRAMES
-    (flow_dir, shadow_amp, lunar_amp, n_sh, n_lu, n_crys, n_star, n_dust, beat_amp, is_full) = PHASE_VFX[j]
-    is_awk = (variant == "awakened")
-    if is_awk and lunar_amp > 0.01:
-        n_crys += 2
-        n_star += 2
-        n_dust += 4
+    (flow_dir, smoke_amp, lunar_amp, n_sp_sm, n_cr_sm, n_star, n_dust, beat_amp, is_full) = PHASE_VFX[j]
 
     size = (FXBOX[2] - FXBOX[0], FXBOX[3] - FXBOX[1])
     back_core = Image.new("RGBA", size, (0, 0, 0, 0))
@@ -1039,165 +941,124 @@ def _build_tai_chi_layers(phase_id, n, variant="base"):
     front_core = Image.new("RGBA", size, (0, 0, 0, 0))
     front_glow = Image.new("RGBA", size, (0, 0, 0, 0))
 
+    # Couple smoke exhalation subtly to the Shadow Atrium tree-branch heartbeat
     hb = _scalar_atrium_pulse(t)
-    wind_pulse = 1.0 + 0.12 * beat_amp * hb
+    smoke_pulse = 1.0 + 0.16 * beat_amp * hb
 
-    def emit_contour_ribbon(side, is_lunar, u_center, span, base_off, tip_ratio, max_w, alpha_mul, sway_amp, sway_freq, phase_off, is_front=False):
-        """Emit a smooth laminar wind ribbon strictly parallel to SPINE (side=-1) or EDGE (side=+1) — ZERO spiral loops!"""
-        samples = 28
+    def emit_smoke_plume(origin_xy, drift_dir, perp_dir, length, max_w, prog, phase_off, alpha_mul, dst_core, dst_glow, has_crimson, dual_strand=True):
+        """Emit an organic curling Nightmare-Fuel filamentous smoke wisp drifting smoothly from origin_xy."""
+        life_env = (math.sin(math.pi * prog) ** 0.50) * alpha_mul
+        if life_env < 0.04:
+            return
+        head_dist = length * (0.30 + 0.88 * prog)
+        tail_dist = length * max(0.0, (prog - 0.38) * 0.78)
+        if head_dist - tail_dist < 14.0:
+            return
+
+        samples = 24
         s_grid = np.linspace(0.0, 1.0, samples)
         pts = np.empty((samples, 2), dtype=np.float64)
         ws = np.empty((samples,), dtype=np.float64)
 
         for idx, s in enumerate(s_grid):
-            u_raw = u_center + (s - 0.5) * span
-            if u_raw < 0.04 or u_raw > 1.03:
-                ws[idx] = 0.0
-                u_eval = min(max(u_raw, 0.04), 1.03)
-            else:
-                u_eval = u_raw
-            # Taper outward distance cleanly as u approaches tip (mirrors original main convergence & stays crisp in KTEX)
-            u_prog = min(max((u_eval - 0.04) / 0.96, 0.0), 1.0)
-            off = base_off * (tip_ratio + (1.0 - tip_ratio) * ((1.0 - u_prog) ** 0.72))
-            sway = sway_amp * math.sin(math.tau * (sway_freq * u_eval - flow_dir * t) + phase_off) * (math.sin(math.pi * s) ** 0.65)
-            pos, _, out_n = _contour_point(u_eval, side, max(2.0, off + sway))
-            pts[idx] = pos - FXOR
+            d = tail_dist + s * (head_dist - tail_dist)
+            frac = d / max(length, 1.0)
+            # Graceful wind-swept rising Nightmare-Fuel smoke curl
+            curl1 = math.sin(math.tau * (1.05 * frac - prog * 1.0) + phase_off) * (5.5 + 13.5 * (frac ** 1.12))
+            curl2 = math.sin(math.tau * (2.15 * frac - prog * 1.0) + phase_off * 1.7) * (2.0 + 3.8 * frac)
+            pos = origin_xy + drift_dir * d + perp_dir * (curl1 + curl2) - FXOR
+            pts[idx] = pos
+            # Tapered filamentous ink profile: slender root -> smoky heart -> razor-thin curling hair tip
+            shape_w = (math.sin(math.pi * s) ** 0.66) * (1.08 - 0.72 * s)
+            ws[idx] = max_w * shape_w * (0.85 + 0.15 * (1.0 - prog))
 
-            u_win = math.sin(math.pi * u_prog) ** 0.45
-            seg_taper = (math.sin(math.pi * s) ** 0.85) * (0.80 + 0.20 * math.sin(math.pi * s * 2.0 + 0.3))
-            ws[idx] = max_w * seg_taper * u_win
-
-        for _ in range(4):
+        for _ in range(3):
             pts[1:-1] = 0.25 * pts[:-2] + 0.50 * pts[1:-1] + 0.25 * pts[2:]
 
-        if np.max(ws) < 0.35:
-            return
-        c_dst = front_core if is_front else back_core
-        g_dst = front_glow if is_front else back_glow
-        if is_lunar:
-            _draw_lunar_wind_run(c_dst, g_dst, pts, ws, alpha_mul, variant=variant)
-        else:
-            _draw_shadow_wind_run(c_dst, g_dst, pts, ws, alpha_mul, variant=variant)
+        _draw_nightmare_smoke_filament(dst_core, dst_glow, pts, ws, min(1.0, life_env), variant=variant, has_crimson=has_crimson)
 
-    # 1. Flowing Shadow Wind Sword-Aura along SPINE (and EDGE on New Moon) — pure laminar, NO spiral!
-    if j == 0:
-        # New Moon: 100% pure flowing shadow wind streaming smoothly along BOTH spine & edge contours
-        sh_configs = (
-            (-1, 0.00, 0.66, 20.0, 0.24, 11.2, 5.5, 1.35, 0.2, False),
-            (-1, 0.50, 0.66, 26.0, 0.20,  9.6, 6.2, 1.45, 2.1, False),
-            (-1, 0.25, 0.54, 11.0, 0.30,  7.4, 4.0, 1.60, 4.0, True),
-            (+1, 0.18, 0.62, 18.0, 0.22,  9.4, 5.0, 1.40, 1.1, False),
-            (+1, 0.68, 0.60, 23.0, 0.20,  8.2, 5.5, 1.50, 3.6, False),
-        )
-        for sd, t_o, spn, boff, trat, mw, swa, swf, pho, frt in sh_configs:
-            prog = (t + t_o) % 1.0
-            uc = 0.07 + 0.91 * prog
-            env = (math.sin(math.pi * prog) ** 0.44) * shadow_amp * wind_pulse
-            emit_contour_ribbon(sd, False, uc, spn, boff, trat, mw, min(1.0, env), swa, swf, pho, is_front=frt)
-        for k in range(7):
-            prog = (t + (k / 7.0 + 0.08)) % 1.0
-            u = 0.10 + 0.86 * prog
-            sd = -1 if (k % 3 != 1) else +1
-            spread = (26.0 if sd < 0 else 20.0) * (0.28 + 0.72 * ((1.0 - prog) ** 0.68)) + 4.0 * math.sin(math.tau * prog + k)
-            pos, tan, _ = _contour_point(u, sd, spread)
-            env = (math.sin(math.pi * prog) ** 0.58) * 0.88 * wind_pulse
-            _draw_shadow_wisp_curl(back_core, back_glow, pos - FXOR, tan, 26.0 + 8.0 * (k % 2), 4.8 + 1.2 * (k % 2), env, variant=variant)
-    else:
-        for k in range(n_sh):
-            t_o = (k / max(n_sh, 1) + 0.06) % 1.0
-            prog = (t + t_o) % 1.0
-            uc = (0.07 + 0.91 * prog) if flow_dir > 0 else (0.96 - 0.90 * prog)
-            env = (math.sin(math.pi * prog) ** 0.44) * shadow_amp * wind_pulse
-            boff = 15.0 + 9.0 * (k % 2)
-            mw = (9.6 if k % 2 == 0 else 7.4) * (0.76 + 0.24 * shadow_amp)
-            emit_contour_ribbon(-1, False, uc, 0.62 - 0.06 * (k % 2), boff, 0.24, mw, min(1.0, env), 4.8, 1.45, k * 1.9, is_front=(k == 2))
+        # Delicate gossamer hair-thin secondary split tendril for authentic Nightmare Fuel wispy texture
+        if dual_strand and max_w >= 4.2:
+            pts2 = pts.copy()
+            for idx, s in enumerate(s_grid):
+                split = math.sin(math.pi * s) * (4.2 + 7.5 * s) * (1.0 if (int(phase_off * 10) % 2 == 0) else -1.0)
+                pts2[idx] = pts[idx] + perp_dir * split + drift_dir * (5.0 * s)
+            ws2 = ws * 0.44
+            _draw_nightmare_smoke_filament(dst_core, dst_glow, pts2, ws2, min(1.0, life_env * 0.80), variant=variant, has_crimson=False)
 
-        if shadow_amp >= 0.76:
-            n_curls = 5 if j == 7 else 4
-            for k in range(n_curls):
-                prog = (t + k / n_curls + 0.18) % 1.0
-                u = (0.12 + 0.83 * prog) if flow_dir > 0 else (0.94 - 0.83 * prog)
-                spread = 24.0 * (0.30 + 0.70 * ((1.0 - prog) ** 0.68)) + 3.5 * math.sin(math.tau * prog + k)
-                pos, tan, _ = _contour_point(u, -1, spread)
-                env = (math.sin(math.pi * prog) ** 0.58) * shadow_amp * 0.78 * wind_pulse
-                _draw_shadow_wisp_curl(back_core, back_glow, pos - FXOR, tan * flow_dir, 23.0, 4.4, env, variant=variant)
+        # Tiny dissipating ink mote detaching near the wispy tip
+        if prog > 0.32 and prog < 0.92:
+            tip_mote = pts[-2] + drift_dir * (5.0 + 9.0 * prog) + perp_dir * (math.sin(phase_off + prog * 5.0) * 4.5)
+            m_env = math.sin(math.pi * ((prog - 0.32) / 0.60)) * life_env * 0.88
+            _draw_smoke_mote(dst_core, dst_glow, tip_mote, 1.8 + 1.0 * (max_w / 7.4), m_env,
+                             variant=variant, is_crimson_ember=(has_crimson and (int(phase_off * 7) % 3 == 0)))
 
-    # 2. Luminous White (Base) / Deep Pure Brilliance (Awakened) Sword-Aura Ribbons hugging cutting EDGE (NO spiral!)
+    # 1. Dorsal Spine Nightmare-Fuel Filamentous Ink Smoke (刀背飘出细丝状纯黑墨烟)
+    for k in range(n_sp_sm):
+        u_anc, out_b, slen, mw, t_o, pho, has_cr = SPINE_SMOKE_EMITTERS[k]
+        prog = (t + t_o) % 1.0
+        p_sp, _, _, tan, n_edge = blade_frame(u_anc)
+        out_sp = -n_edge
+        # Swept gracefully along the blade spine contour & softly peeling outward like real rising ink smoke
+        drift = tan * (0.90 if flow_dir > 0 else 0.68) + out_sp * out_b
+        drift = drift / max(float(np.linalg.norm(drift)), 1e-6)
+        perp = np.array((-drift[1], drift[0]), dtype=np.float64)
+        orig = p_sp - out_sp * 2.5
+        env = smoke_amp * smoke_pulse * (0.96 if k % 2 == 0 else 0.84)
+        emit_smoke_plume(orig, drift, perp, slen * (0.88 + 0.20 * smoke_amp), mw, prog, pho, env,
+                         back_core, back_glow, has_crimson=has_cr, dual_strand=(k % 2 == 0))
+
+    # 2. Blade-Crack Nightmare-Fuel Filamentous Ink Smoke (刀身裂纹处同时飘出细丝状墨烟)
+    for k in range(n_cr_sm):
+        cx, cy, out_s, slen, mw, t_o, pho, has_cr = BLADE_CRACK_EMITTERS[k]
+        prog = (t + t_o) % 1.0
+        u_est = min(max(0.18 + k * 0.10, 0.15), 0.85)
+        _, _, _, tan, n_edge = blade_frame(u_est)
+        drift = tan * 0.78 + n_edge * out_s
+        drift = drift / max(float(np.linalg.norm(drift)), 1e-6)
+        perp = np.array((-drift[1], drift[0]), dtype=np.float64)
+        orig = np.array((cx, cy), dtype=np.float64)
+        env = smoke_amp * smoke_pulse * 0.90
+        emit_smoke_plume(orig, drift, perp, slen * (0.88 + 0.20 * smoke_amp), mw, prog, pho, env,
+                         front_core, front_glow, has_crimson=has_cr, dual_strand=(k % 2 == 0))
+
+    # 3. Minimalist Restrained Drifting Lunar Stardust along cutting EDGE (刀周极少量细微流光星尘, ZERO on New Moon)
     if lunar_amp > 0.01:
-        for k in range(n_lu):
-            t_o = (k / max(n_lu, 1) + 0.34) % 1.0
-            prog = (t + t_o) % 1.0
-            uc = (0.07 + 0.91 * prog) if flow_dir > 0 else (0.96 - 0.90 * prog)
-            env = (math.sin(math.pi * prog) ** 0.44) * lunar_amp * (1.0 if k == 0 else 0.82)
-            # On Full Moon, the 3rd light stream gracefully skims the upper outer spine while 2 primary streams flow along EDGE
-            if is_full and k == 2:
-                emit_contour_ribbon(-1, True, uc, 0.56, 26.0, 0.22, 5.4, env * 0.76, 4.5, 1.55, 2.4, is_front=False)
-            else:
-                boff = 12.0 + 9.0 * (k % 2)
-                mw = (7.2 if k % 2 == 0 else 5.2) * (0.76 + 0.24 * lunar_amp)
-                emit_contour_ribbon(+1, True, uc, 0.64 - 0.06 * (k % 2), boff, 0.20, mw, env, 4.4, 1.55, k * 2.1, is_front=(k == 1))
-
-        # 3. Compact 4-Facet Diamond Micro-Crystals flowing smoothly along blade contours (original main pattern, dynamic on Full Moon!)
-        for k in range(n_crys):
-            seed_o = (k * 0.381966 + 0.11) % 1.0
-            prog = (t + seed_o) % 1.0
-            u = (0.06 + 0.92 * prog) if flow_dir > 0 else (0.96 - 0.90 * prog)
-            # Match original contour distribution: primarily along EDGE, plus upper SPINE flank on gibbous/full
-            side = +1 if (not is_full and k % 4 != 3) or (is_full and k % 3 != 1) else -1
-            base_sp = (30.0 if side > 0 else 34.0) + 10.0 * (k % 3)
-            spread = base_sp * (0.20 + 0.80 * ((1.0 - prog) ** 0.72)) + math.sin(math.tau * (prog * 1.5 + k * 0.31)) * 4.5
-            if side > 0:
-                spread *= 0.58 + 0.42 * (1.0 - u)
-            pos, tan, _ = _contour_point(u, side, max(6.0, spread))
-            env = (math.sin(math.pi * prog) ** 0.48) * (0.68 + 0.32 * lunar_amp)
-            shimmer = 0.55 + 0.45 * math.sin(math.tau * (t * 2.0 + k * 0.29))
-            c_len = (9.2 + 5.6 * ((k * 3) % 4) / 3.0) * (0.80 + 0.20 * lunar_amp) * (0.76 + 0.24 * math.sin(math.pi * prog))
-            c_wid = c_len * 0.48
-            base_ang = math.atan2(tan[1] * flow_dir, tan[0] * flow_dir) + 0.16 * math.sin(math.tau * prog + k)
-            c_dst = front_core if (k % 3 == 0) else back_core
-            g_dst = front_glow if (k % 3 == 0) else back_glow
-            _draw_brilliance_crystal(c_dst, g_dst, pos - FXOR, base_ang, c_len, c_wid, env, shimmer, variant=variant)
-
-        # 4. Delicate Twinkling 4-Point Celestial Star-Glints drifting along blade contours
         for k in range(n_star):
-            seed_o = (k * 0.618034 + 0.04) % 1.0
+            seed_o = (k * 0.618034 + 0.07) % 1.0
+            prog = (t + seed_o) % 1.0
+            u = (0.10 + 0.86 * prog) if flow_dir > 0 else (0.94 - 0.84 * prog)
+            spread = (15.0 + 12.0 * (k % 3)) * (0.28 + 0.72 * ((1.0 - prog) ** 0.68)) + math.cos(math.tau * prog + k) * 3.8
+            spread *= 0.64 + 0.36 * (1.0 - u)
+            pos, _, _ = _contour_point(u, +1, max(5.0, spread))
+            twinkle = 0.40 + 0.60 * (0.5 + 0.5 * math.sin(math.tau * (t * 2.0 + k * 0.41))) ** 1.5
+            env = (math.sin(math.pi * prog) ** 0.52) * lunar_amp * twinkle * 0.90
+            s_rad = (4.8 + 2.8 * (k % 3) / 2.0) * (0.76 + 0.24 * twinkle)
+            c_dst = front_core if (k % 2 == 0) else back_core
+            g_dst = front_glow if (k % 2 == 0) else back_glow
+            _draw_brilliance_star(c_dst, g_dst, pos - FXOR, s_rad, env, tilt=0.22 * (k % 3), variant=variant, palette_idx=k)
+
+        for k in range(n_dust):
+            seed_o = (k * 0.271828 + 0.15) % 1.0
             prog = (t + seed_o) % 1.0
             u = (0.08 + 0.90 * prog) if flow_dir > 0 else (0.95 - 0.88 * prog)
-            side = +1 if (k % 3 != 2 or not is_full) else -1
-            spread = (20.0 + 14.0 * (k % 3)) * (0.26 + 0.74 * ((1.0 - prog) ** 0.70)) + math.cos(math.tau * prog + k) * 4.8
-            if side > 0:
-                spread *= 0.62 + 0.38 * (1.0 - u)
-            pos, _, _ = _contour_point(u, side, max(5.0, spread))
-            twinkle = 0.35 + 0.65 * (0.5 + 0.5 * math.sin(math.tau * (t * 2.0 + k * 0.41))) ** 1.5
-            env = (math.sin(math.pi * prog) ** 0.50) * lunar_amp * twinkle
-            s_rad = (5.6 + 4.4 * (k % 3) / 2.0) * (0.74 + 0.26 * twinkle)
+            spread = (10.0 + 16.0 * ((k * 5) % 4) / 3.0) * (0.24 + 0.76 * ((1.0 - prog) ** 0.68)) + math.sin(math.tau * (prog * 1.5 + k * 0.27)) * 4.2
+            spread *= 0.66 + 0.34 * (1.0 - u)
+            pos, _, _ = _contour_point(u, +1, max(4.0, spread))
+            twinkle = 0.44 + 0.56 * (0.5 + 0.5 * math.sin(math.tau * (t * 3.0 + k * 0.33)))
+            env = (math.sin(math.pi * prog) ** 0.50) * lunar_amp * twinkle * 0.88
+            d_rad = 1.6 + 1.3 * ((k * 5) % 4) / 3.0
             c_dst = front_core if (k % 2 == 0) else back_core
             g_dst = front_glow if (k % 2 == 0) else back_glow
-            _draw_brilliance_star(c_dst, g_dst, pos - FXOR, s_rad, env, tilt=0.20 * (k % 3), variant=variant)
+            _draw_brilliance_mote(c_dst, g_dst, pos - FXOR, d_rad, env, variant=variant, palette_idx=k)
 
-        # 5. Fine Flowing Luminous Stardust Pinpoints along blade contours
-        for k in range(n_dust):
-            seed_o = (k * 0.271828 + 0.17) % 1.0
-            prog = (t + seed_o) % 1.0
-            u = (0.06 + 0.93 * prog) if flow_dir > 0 else (0.96 - 0.90 * prog)
-            side = +1 if (k % 4 != 3 or lunar_amp < 0.75) else -1
-            spread = (14.0 + 18.0 * ((k * 5) % 4) / 3.0) * (0.24 + 0.76 * ((1.0 - prog) ** 0.68)) + math.sin(math.tau * (prog * 1.5 + k * 0.23)) * 5.2
-            if side > 0:
-                spread *= 0.65 + 0.35 * (1.0 - u)
-            pos, _, _ = _contour_point(u, side, max(4.0, spread))
-            twinkle = 0.45 + 0.55 * (0.5 + 0.5 * math.sin(math.tau * (t * 3.0 + k * 0.33)))
-            env = (math.sin(math.pi * prog) ** 0.50) * lunar_amp * twinkle * 0.94
-            d_rad = 1.8 + 1.6 * ((k * 5) % 4) / 3.0
-            c_dst = front_core if (k % 2 == 0) else back_core
-            g_dst = front_glow if (k % 2 == 0) else back_glow
-            _draw_brilliance_mote(c_dst, g_dst, pos - FXOR, d_rad, env, variant=variant)
-
-    back_layer = back_glow.filter(ImageFilter.GaussianBlur(4.8))
+    # Crisp restrained smoke mist blur (avoids muddying fine Nightmare-Fuel filaments!)
+    back_layer = back_glow.filter(ImageFilter.GaussianBlur(3.4))
     back_layer.alpha_composite(back_core)
-    front_layer = front_glow.filter(ImageFilter.GaussianBlur(4.2))
+    front_layer = front_glow.filter(ImageFilter.GaussianBlur(3.0))
     front_layer.alpha_composite(front_core)
 
-    # Keep front-layer glows cleanly clear of the living eye socket
+    # Keep front-layer crack smoke cleanly clear of the living eye socket
     eye_fx = _nerve_anatomy()[8]
     if np.any(eye_fx > 0.01):
         f_arr = np.asarray(front_layer, dtype=np.float32).copy()
@@ -1224,13 +1085,13 @@ def pulse_geometry(phase_id):
     return u,[np.float32(v) for v in veins]
 
 def _apply_blade_living_surface(patch_rgb, phase_id, n, variant="base"):
-    """Apply pure physical Shadow Atrium elastic pulsation to tree-branch nerves (ZERO red flash!) + variant-matched crystal shimmer."""
+    """Preserve pure physical Shadow Atrium elastic tree-branch pulsation + subtle living opalescent/white lunar sheen."""
     j = PHASES.index(phase_id)
     t = n / FRAMES
-    _, _, lunar_amp, _, _, _, _, _, beat_amp, is_full = PHASE_VFX[j]
+    _, _, lunar_amp, _, _, _, _, beat_amp, is_full = PHASE_VFX[j]
     col = patch_rgb.astype(np.float32)
 
-    # 1. Flowing internal crystal shimmer (pure white on Base; deep Pure Brilliance blue-teal on Awakened; ZERO on New Moon)
+    # 1. Flowing internal crystal sheen (pure moon-white on Base; living delicate opalescent pearl-white + pale Pure Brilliance cyan on Awakened)
     if lunar_amp > 0.01:
         u, lanes = pulse_geometry(phase_id)
         beam = np.zeros_like(u)
@@ -1240,12 +1101,19 @@ def _apply_blade_living_surface(patch_rgb, phase_id, n, variant="base"):
             band = np.exp(-((u - center) / (0.095 if is_full else 0.072)) ** 2)
             beam += band * ink_lane * (math.sin(math.pi * p) ** 0.35)
         if variant == "awakened":
-            brilliance_tint = np.array((116.0, 224.0, 238.0), dtype=np.float32) if j <= 4 else np.array((92.0, 202.0, 222.0), dtype=np.float32)
-            strength = 0.64 * lunar_amp
-        else:
-            brilliance_tint = np.array((252.0, 252.0, 254.0), dtype=np.float32) if j <= 4 else np.array((238.0, 240.0, 242.0), dtype=np.float32)
+            # Subtle living pearl-opal rainbow shift + whisper of very pale Pure Brilliance cyan-blue
+            ang = u * 7.2 - math.tau * t * (1.0 if j <= 4 else -1.0)
+            shimmer_rgb = np.stack((
+                238.0 + 16.0 * np.cos(ang),
+                244.0 + 12.0 * np.cos(ang - 2.15),
+                250.0 + 12.0 * np.cos(ang - 4.10),
+            ), axis=-1)
             strength = 0.56 * lunar_amp
-        col += (brilliance_tint - col) * np.clip(beam * strength, 0.0, 0.84)[..., None]
+            col += (np.clip(shimmer_rgb, 0.0, 255.0) - col) * np.clip(beam * strength, 0.0, 0.78)[..., None]
+        else:
+            white_tint = np.array((252.0, 252.0, 254.0), dtype=np.float32) if j <= 4 else np.array((240.0, 241.0, 243.0), dtype=np.float32)
+            strength = 0.50 * lunar_amp
+            col += (white_tint - col) * np.clip(beam * strength, 0.0, 0.78)[..., None]
 
     # 2. Pure physical Shadow Atrium (附身暗影心房) elastic pulsation on tree-branch black nerves!
     # ZERO red glow, ZERO color flashing — pure physical elastic vein bulging + peristaltic thickening!

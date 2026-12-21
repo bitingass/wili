@@ -7,7 +7,7 @@ local EDGE_FX = "wili_eclipse_shiv_edge_fx"
 local EDGE_FX_AWAKENED = "wili_eclipse_shiv_awakened_edge_fx"
 local HIT_FX = "wili_eclipse_hit_fx"
 local UPGRADED_HIT_FLAG = 16
-local UPGRADED_HIT_TINT = { 0.02, 0.14, 0.18, 0 }
+local UPGRADED_HIT_TINT = { 0.06, 0.14, 0.17, 0 }
 -- Mod asset registration resolves file paths in place. Give each prefab its own Asset.
 local edge_assets = {Asset("ANIM", "anim/wili_eclipse_shiv.zip")}
 local edge_awakened_assets = {Asset("ANIM", "anim/wili_eclipse_shiv_awakened.zip")}

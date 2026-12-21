@@ -50,5 +50,5 @@
       "appearance": "暗影从刀背侵入，碎光向刀根回流。"
     }
   ],
-  "effect_revision": "Dual-bank non-spiral contour-following laminar VFX: Base (wili_eclipse_shiv) is pure monochrome black & pure white (blade, eye, and sword-aura); Awakened (wili_eclipse_shiv_awakened) has a deeper Pure Brilliance cerulean-teal blade, obsidian spine with hairline Dreadstone-red interior crevices, matching 8-phase obsidian-ember <-> Pure Brilliance slit-pupil eye, and Dreadstone-black + Pure Brilliance laminar sword-aura & crystals. Both retain pure physical Shadow Atrium elastic tree-branch pulsation and pack into one 4096x4096 atlas per bank."
+  "effect_revision": "Dual-bank Nightmare-Fuel smoke & Opalescent Lunar VFX with preserved pure-physical Shadow Atrium elastic tree-branch pulsation: Base (wili_eclipse_shiv) emits fine pure-black filamentous ink smoke from spine & blade cracks with a clean moon-white blade and minimal white stardust; Awakened (wili_eclipse_shiv_awakened) adds ~5% Nightmare-Fuel crimson woven inside the black ink smoke and an opalescent rainbow-white blade kissed with very pale Pure Brilliance cyan-blue & restrained iridescent stardust. Each bank packs into one 4096x4096 atlas."
 }
