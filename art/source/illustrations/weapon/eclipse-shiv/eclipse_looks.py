@@ -269,17 +269,17 @@ EYE_PALETTES = (
     ((126, 136, 142), (12, 13, 16),  (188, 212, 222), (146, 186, 200)), # waning_quarter
 )
 
-# Awakened Shadow Maul (暗影槌) black-red eye palettes:
-# (dark_socket_sclera, deep_crimson_iris, bright_crimson_glow, lunar_glint_accent)
+# Awakened Shadow Maul (暗影槌) dark-crimson <-> moon-white eclipse eye palettes across all 8 phases:
+# (dark_socket_sclera, deep_dark_crimson, muted_smolder_crimson, pure_moon_white, lit_brilliance)
 AWAKENED_EYE_PALETTES = (
-    ((22, 10, 12), (156, 16, 22), (206, 32, 34), (222, 62, 58)),    # new: deepest Shadow Maul black-red
-    ((25, 11, 13), (166, 18, 24), (212, 36, 38), (226, 86, 78)),    # waxing_quarter
-    ((28, 13, 15), (176, 22, 28), (218, 40, 42), (232, 116, 108)),  # waxing_half
-    ((32, 15, 17), (186, 26, 32), (224, 46, 46), (236, 150, 144)),  # waxing_threequarter
-    ((35, 16, 19), (196, 30, 36), (230, 52, 50), (228, 244, 248)),  # full: blazing Shadow Maul black-red + lunar pinpoint
-    ((30, 14, 16), (180, 24, 30), (220, 42, 44), (232, 132, 126)),  # waning_threequarter
-    ((27, 12, 14), (170, 20, 26), (214, 38, 40), (226, 98, 92)),    # waning_half
-    ((24, 11, 13), (160, 18, 24), (208, 34, 36), (222, 72, 68)),    # waning_quarter
+    ((16, 7, 9),   (94, 11, 15),  (132, 18, 22), (220, 236, 240), 0.00), # new: deepest dark Dreadstone black-red
+    ((20, 10, 12), (96, 12, 16),  (134, 19, 23), (222, 238, 242), 0.78), # waxing_quarter: dark-red + crisp moon-white crescent
+    ((25, 15, 17), (98, 12, 16),  (136, 20, 24), (234, 248, 250), 0.90), # waxing_half: Tai Chi half dark-red / half pure moon-white
+    ((32, 23, 25), (94, 12, 16),  (128, 19, 23), (242, 252, 252), 0.96), # waxing_threequarter: moon-white gibbous + dark-red crescent
+    ((38, 32, 34), (88, 12, 16),  (118, 18, 22), (248, 254, 255), 1.00), # full: pure moon-white orb in dark Shadow Maul socket + faint dark-red rim
+    ((30, 21, 23), (94, 12, 16),  (128, 19, 23), (236, 248, 250), 0.94), # waning_threequarter: dark-red returning over moon-white
+    ((24, 14, 16), (98, 12, 16),  (136, 20, 24), (228, 242, 246), 0.86), # waning_half: mirror Tai Chi half moon-white / half dark-red
+    ((18, 9, 11),  (94, 11, 15),  (132, 18, 22), (212, 228, 234), 0.72), # waning_quarter: fading moon-white crescent into deep dark-red
 )
 
 def _paint_phase_eye(metal_rgb, j, m_metal_lum, pose="center", variant="base"):
@@ -291,32 +291,54 @@ def _paint_phase_eye(metal_rgb, j, m_metal_lum, pose="center", variant="base"):
     rim_shadow = ease((np.abs(sv) - sock_h0 * 0.55) / np.maximum(sock_h0 * 0.45, 2.0))[..., None]
 
     if variant == "awakened":
-        # Iconic Shadow Maul (暗影槌) black-red eye: pitch-dark shadow socket, glowing Dreadstone crimson iris, razor-black slit pupil
-        sclera_c, crimson_c, glow_c, glint_c = [np.array(c, dtype=np.float32) for c in AWAKENED_EYE_PALETTES[j]]
-        eye_rgb = sclera_c * (1.0 - 0.32 * rim_shadow)
-        # Recompute gaze-local coordinates for sharp dark Shadow Maul pupil & radial crimson glow
+        # Awakened Shadow Maul (暗影槌) eye: deep dark Dreadstone crimson <-> pure moon-white lunar eclipse (zero salmon-pink!)
+        sclera_c, dark_red_c, smolder_c, moon_white_c, lit_bril = AWAKENED_EYE_PALETTES[j]
+        sclera_c = np.array(sclera_c, dtype=np.float32)
+        dark_red_c = np.array(dark_red_c, dtype=np.float32)
+        smolder_c = np.array(smolder_c, dtype=np.float32)
+        moon_white_c = np.array(moon_white_c, dtype=np.float32)
+
+        eye_rgb = sclera_c * (1.0 - 0.34 * rim_shadow)
         r_iris = 20.5
         eu = (su - du) / r_iris
         ev = (sv - dv) / r_iris
         r = np.sqrt(np.maximum(eu * eu + ev * ev, 1e-8))
-        # Narrow sinister vertical-almond pitch-black shadow pupil (classic Shadow Maul look)
-        slit_r = np.sqrt((eu * 1.65) ** 2 + (ev * 0.88) ** 2)
-        pupil_black = ease((0.46 - slit_r) / 0.14) * iris_disc
-        # Intense glowing crimson ring immediately surrounding the black pupil, darkening toward outer iris rim
-        inner_ring = np.exp(-((r - 0.54) / 0.24) ** 2) * iris_disc
-        outer_dark = ease((r - 0.72) / 0.30) * iris_disc
-        # Subtle lunar-phase directional brilliance on the glowing crimson iris
-        lit_frac = np.clip(lit_moon / np.maximum(iris_disc, 1e-5), 0.0, 1.0) if j != 0 else np.zeros_like(r)
-        iris_rgb = crimson_c * (0.72 + 0.32 * nz[..., None] + 0.18 * lit_frac[..., None])
-        iris_rgb = iris_rgb + (glow_c - iris_rgb) * np.clip(inner_ring * 0.88, 0.0, 1.0)[..., None]
-        iris_rgb = iris_rgb * (1.0 - 0.55 * outer_dark[..., None]) + np.array((14.0, 4.0, 6.0), dtype=np.float32) * (0.55 * outer_dark[..., None])
-        # Pitch-black vertical pupil core
-        iris_rgb = iris_rgb * (1.0 - pupil_black[..., None]) + np.array((5.0, 3.0, 4.0), dtype=np.float32) * pupil_black[..., None]
-        # Menacing sharp specular catchlight (crimson-hot -> lunar gleam on full moon)
-        iris_rgb += (glint_c - iris_rgb) * np.clip(catch_spot * 0.72, 0.0, 0.80)[..., None]
+        # Narrow sinister vertical-almond pitch-black Shadow Maul pupil
+        slit_r = np.sqrt((eu * 1.72) ** 2 + (ev * 0.90) ** 2)
+        pupil_black = ease((0.44 - slit_r) / 0.14) * iris_disc
+        inner_ring = np.exp(-((r - 0.54) / 0.25) ** 2) * iris_disc
+        outer_dark = ease((r - 0.66) / 0.34) * iris_disc
+
+        # Dark-moon half: deep, darker restrained Dreadstone crimson (NOT bright cherry red)
+        dark_iris = dark_red_c * (0.68 + 0.30 * nz[..., None])
+        dark_iris = dark_iris + (smolder_c - dark_iris) * np.clip(inner_ring * 0.65, 0.0, 1.0)[..., None]
+        dark_iris = dark_iris * (1.0 - 0.66 * outer_dark[..., None]) + np.array((8.0, 3.0, 4.0), dtype=np.float32) * (0.66 * outer_dark[..., None])
+
+        # Lit-moon half: clean luminous pure moon-white (zero red mixed into white -> zero pink!)
+        moon_iris = (moon_white_c * lit_bril) * (0.86 + 0.16 * nz[..., None])
+        # Subtle dark-crimson outer eclipse rim on Full Moon preserves Shadow Maul identity
+        moon_iris = moon_iris * (1.0 - 0.26 * outer_dark[..., None]) + dark_red_c * (0.26 * outer_dark[..., None])
+
+        if j == 0:
+            iris_rgb = dark_iris
+        elif j == 4:
+            iris_rgb = moon_iris
+        else:
+            lit_frac = np.clip(lit_moon / np.maximum(iris_disc, 1e-5), 0.0, 1.0)
+            # Darken the narrow eclipse terminator slightly through obsidian so dark-red -> moon-white never mixes into pink
+            term_dark = 4.0 * lit_frac * (1.0 - lit_frac)
+            iris_rgb = dark_iris * (1.0 - lit_frac[..., None]) + moon_iris * lit_frac[..., None]
+            iris_rgb = iris_rgb * (1.0 - 0.42 * term_dark[..., None]) + np.array((18.0, 12.0, 14.0), dtype=np.float32) * (0.42 * term_dark[..., None])
+
+        # Sharp pitch-black Shadow Maul vertical slit pupil
+        pupil_strength = 0.88 if j == 4 else 1.0
+        iris_rgb = iris_rgb * (1.0 - pupil_black[..., None] * pupil_strength) + np.array((5.0, 3.0, 4.0), dtype=np.float32) * (pupil_black[..., None] * pupil_strength)
+        # Crisp specular catchlight
+        glint_c = np.array((156.0, 56.0, 58.0), dtype=np.float32) if j == 0 else np.array((246.0, 253.0, 255.0), dtype=np.float32)
+        iris_rgb += (glint_c - iris_rgb) * np.clip(catch_spot * 0.52, 0.0, 0.62)[..., None]
+
         eye_rgb = eye_rgb + (iris_rgb - eye_rgb) * iris_disc[..., None]
-        # Crisp black-ink eye border
-        eye_rgb = eye_rgb * (1.0 - iris_rim_dark[..., None] * 0.82) + np.array((6.0, 3.0, 4.0), dtype=np.float32) * (iris_rim_dark[..., None] * 0.82)
+        eye_rgb = eye_rgb * (1.0 - iris_rim_dark[..., None] * 0.84) + np.array((6.0, 3.0, 4.0), dtype=np.float32) * (iris_rim_dark[..., None] * 0.84)
     else:
         sclera_c, shadow_c, moon_c, corona_c = [np.array(c, dtype=np.float32) for c in EYE_PALETTES[j]]
         eye_rgb = sclera_c * (1.0 - 0.14 * rim_shadow)
