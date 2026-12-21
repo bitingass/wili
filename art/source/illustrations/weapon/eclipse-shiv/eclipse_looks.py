@@ -269,17 +269,17 @@ EYE_PALETTES = (
     ((126, 136, 142), (12, 13, 16),  (188, 212, 222), (146, 186, 200)), # waning_quarter
 )
 
-# Awakened Shadow Maul (暗影槌) dark-crimson <-> moon-white eclipse eye palettes across all 8 phases:
-# (dark_socket_sclera, deep_dark_crimson, muted_smolder_crimson, pure_moon_white, lit_brilliance)
+# Awakened dark shadow-violet <-> moon-white eclipse eye palettes across all 8 phases:
+# (dark_socket_sclera, deep_shadow_violet, muted_smolder_violet, pure_moon_white, lit_brilliance)
 AWAKENED_EYE_PALETTES = (
-    ((16, 7, 9),   (94, 11, 15),  (132, 18, 22), (220, 236, 240), 0.00), # new: deepest dark Dreadstone black-red
-    ((20, 10, 12), (96, 12, 16),  (134, 19, 23), (222, 238, 242), 0.78), # waxing_quarter: dark-red + crisp moon-white crescent
-    ((25, 15, 17), (98, 12, 16),  (136, 20, 24), (234, 248, 250), 0.90), # waxing_half: Tai Chi half dark-red / half pure moon-white
-    ((32, 23, 25), (94, 12, 16),  (128, 19, 23), (242, 252, 252), 0.96), # waxing_threequarter: moon-white gibbous + dark-red crescent
-    ((38, 32, 34), (88, 12, 16),  (118, 18, 22), (248, 254, 255), 1.00), # full: pure moon-white orb in dark Shadow Maul socket + faint dark-red rim
-    ((30, 21, 23), (94, 12, 16),  (128, 19, 23), (236, 248, 250), 0.94), # waning_threequarter: dark-red returning over moon-white
-    ((24, 14, 16), (98, 12, 16),  (136, 20, 24), (228, 242, 246), 0.86), # waning_half: mirror Tai Chi half moon-white / half dark-red
-    ((18, 9, 11),  (94, 11, 15),  (132, 18, 22), (212, 228, 234), 0.72), # waning_quarter: fading moon-white crescent into deep dark-red
+    ((13, 10, 19), (58, 29, 94),  (88, 48, 134),  (220, 238, 244), 0.00), # new: deepest dark shadow-violet + black slit pupil
+    ((17, 13, 24), (62, 32, 100), (92, 52, 140),  (222, 240, 246), 0.78), # waxing_quarter: dark shadow-violet + crisp moon-white crescent
+    ((21, 18, 29), (64, 34, 104), (96, 54, 144),  (234, 248, 252), 0.90), # waxing_half: Tai Chi half shadow-violet / half pure moon-white
+    ((27, 25, 35), (60, 32, 98),  (90, 50, 136),  (242, 252, 254), 0.96), # waxing_threequarter: moon-white gibbous + shadow-violet crescent
+    ((32, 31, 41), (56, 30, 92),  (84, 46, 128),  (248, 254, 255), 1.00), # full: pure moon-white orb in dark shadow-violet socket + faint dark-violet rim
+    ((25, 23, 33), (60, 32, 98),  (90, 50, 136),  (236, 248, 252), 0.94), # waning_threequarter: dark shadow-violet returning over moon-white
+    ((20, 17, 28), (64, 34, 104), (96, 54, 144),  (228, 244, 248), 0.86), # waning_half: mirror Tai Chi half moon-white / half shadow-violet
+    ((15, 12, 21), (58, 29, 94),  (88, 48, 134),  (212, 230, 238), 0.72), # waning_quarter: fading moon-white crescent into deep shadow-violet
 )
 
 def _paint_phase_eye(metal_rgb, j, m_metal_lum, pose="center", variant="base"):
@@ -291,10 +291,10 @@ def _paint_phase_eye(metal_rgb, j, m_metal_lum, pose="center", variant="base"):
     rim_shadow = ease((np.abs(sv) - sock_h0 * 0.55) / np.maximum(sock_h0 * 0.45, 2.0))[..., None]
 
     if variant == "awakened":
-        # Awakened Shadow Maul (暗影槌) eye: deep dark Dreadstone crimson <-> pure moon-white lunar eclipse (zero salmon-pink!)
-        sclera_c, dark_red_c, smolder_c, moon_white_c, lit_bril = AWAKENED_EYE_PALETTES[j]
+        # Awakened shadow-violet <-> pure moon-white lunar eclipse eye with sinister dark vertical slit pupil
+        sclera_c, dark_vio_c, smolder_c, moon_white_c, lit_bril = AWAKENED_EYE_PALETTES[j]
         sclera_c = np.array(sclera_c, dtype=np.float32)
-        dark_red_c = np.array(dark_red_c, dtype=np.float32)
+        dark_vio_c = np.array(dark_vio_c, dtype=np.float32)
         smolder_c = np.array(smolder_c, dtype=np.float32)
         moon_white_c = np.array(moon_white_c, dtype=np.float32)
 
@@ -303,21 +303,20 @@ def _paint_phase_eye(metal_rgb, j, m_metal_lum, pose="center", variant="base"):
         eu = (su - du) / r_iris
         ev = (sv - dv) / r_iris
         r = np.sqrt(np.maximum(eu * eu + ev * ev, 1e-8))
-        # Narrow sinister vertical-almond pitch-black Shadow Maul pupil
+        # Narrow sinister vertical-almond pitch-black shadow slit pupil
         slit_r = np.sqrt((eu * 1.72) ** 2 + (ev * 0.90) ** 2)
         pupil_black = ease((0.44 - slit_r) / 0.14) * iris_disc
         inner_ring = np.exp(-((r - 0.54) / 0.25) ** 2) * iris_disc
         outer_dark = ease((r - 0.66) / 0.34) * iris_disc
 
-        # Dark-moon half: deep, darker restrained Dreadstone crimson (NOT bright cherry red)
-        dark_iris = dark_red_c * (0.68 + 0.30 * nz[..., None])
-        dark_iris = dark_iris + (smolder_c - dark_iris) * np.clip(inner_ring * 0.65, 0.0, 1.0)[..., None]
-        dark_iris = dark_iris * (1.0 - 0.66 * outer_dark[..., None]) + np.array((8.0, 3.0, 4.0), dtype=np.float32) * (0.66 * outer_dark[..., None])
+        # Dark-moon half: deep, restrained dark shadow-violet (NOT bright candy purple)
+        dark_iris = dark_vio_c * (0.68 + 0.30 * nz[..., None])
+        dark_iris = dark_iris + (smolder_c - dark_iris) * np.clip(inner_ring * 0.62, 0.0, 1.0)[..., None]
+        dark_iris = dark_iris * (1.0 - 0.64 * outer_dark[..., None]) + np.array((6.0, 4.0, 10.0), dtype=np.float32) * (0.64 * outer_dark[..., None])
 
-        # Lit-moon half: clean luminous pure moon-white (zero red mixed into white -> zero pink!)
+        # Lit-moon half: clean luminous pure moon-white harmonizing effortlessly with cool shadow-violet
         moon_iris = (moon_white_c * lit_bril) * (0.86 + 0.16 * nz[..., None])
-        # Subtle dark-crimson outer eclipse rim on Full Moon preserves Shadow Maul identity
-        moon_iris = moon_iris * (1.0 - 0.26 * outer_dark[..., None]) + dark_red_c * (0.26 * outer_dark[..., None])
+        moon_iris = moon_iris * (1.0 - 0.26 * outer_dark[..., None]) + dark_vio_c * (0.26 * outer_dark[..., None])
 
         if j == 0:
             iris_rgb = dark_iris
@@ -325,20 +324,17 @@ def _paint_phase_eye(metal_rgb, j, m_metal_lum, pose="center", variant="base"):
             iris_rgb = moon_iris
         else:
             lit_frac = np.clip(lit_moon / np.maximum(iris_disc, 1e-5), 0.0, 1.0)
-            # Darken the narrow eclipse terminator slightly through obsidian so dark-red -> moon-white never mixes into pink
             term_dark = 4.0 * lit_frac * (1.0 - lit_frac)
             iris_rgb = dark_iris * (1.0 - lit_frac[..., None]) + moon_iris * lit_frac[..., None]
-            iris_rgb = iris_rgb * (1.0 - 0.42 * term_dark[..., None]) + np.array((18.0, 12.0, 14.0), dtype=np.float32) * (0.42 * term_dark[..., None])
+            iris_rgb = iris_rgb * (1.0 - 0.34 * term_dark[..., None]) + np.array((16.0, 12.0, 24.0), dtype=np.float32) * (0.34 * term_dark[..., None])
 
-        # Sharp pitch-black Shadow Maul vertical slit pupil
         pupil_strength = 0.88 if j == 4 else 1.0
-        iris_rgb = iris_rgb * (1.0 - pupil_black[..., None] * pupil_strength) + np.array((5.0, 3.0, 4.0), dtype=np.float32) * (pupil_black[..., None] * pupil_strength)
-        # Crisp specular catchlight
-        glint_c = np.array((156.0, 56.0, 58.0), dtype=np.float32) if j == 0 else np.array((246.0, 253.0, 255.0), dtype=np.float32)
-        iris_rgb += (glint_c - iris_rgb) * np.clip(catch_spot * 0.52, 0.0, 0.62)[..., None]
+        iris_rgb = iris_rgb * (1.0 - pupil_black[..., None] * pupil_strength) + np.array((4.0, 3.0, 6.0), dtype=np.float32) * (pupil_black[..., None] * pupil_strength)
+        glint_c = np.array((130.0, 104.0, 174.0), dtype=np.float32) if j == 0 else np.array((246.0, 253.0, 255.0), dtype=np.float32)
+        iris_rgb += (glint_c - iris_rgb) * np.clip(catch_spot * 0.48, 0.0, 0.58)[..., None]
 
         eye_rgb = eye_rgb + (iris_rgb - eye_rgb) * iris_disc[..., None]
-        eye_rgb = eye_rgb * (1.0 - iris_rim_dark[..., None] * 0.84) + np.array((6.0, 3.0, 4.0), dtype=np.float32) * (iris_rim_dark[..., None] * 0.84)
+        eye_rgb = eye_rgb * (1.0 - iris_rim_dark[..., None] * 0.84) + np.array((5.0, 4.0, 8.0), dtype=np.float32) * (iris_rim_dark[..., None] * 0.84)
     else:
         sclera_c, shadow_c, moon_c, corona_c = [np.array(c, dtype=np.float32) for c in EYE_PALETTES[j]]
         eye_rgb = sclera_c * (1.0 - 0.14 * rim_shadow)
@@ -366,7 +362,7 @@ def _paint_phase_eye(metal_rgb, j, m_metal_lum, pose="center", variant="base"):
         lid_cover = ease((dist_seam - open_half_h + 1.5) / 3.0) if close_frac < 0.99 else np.ones_like(dist_seam)
         lid_ridge = ease((18.0 - dist_seam) / 14.0)[..., None]
         if variant == "awakened":
-            lid_rgb = np.array((28.0, 15.0, 17.0), dtype=np.float32) + lid_ridge * np.array((20.0, 9.0, 11.0), dtype=np.float32)
+            lid_rgb = np.array((24.0, 19.0, 34.0), dtype=np.float32) + lid_ridge * np.array((16.0, 12.0, 26.0), dtype=np.float32)
         else:
             lid_rgb = np.array((28.0, 30.0, 33.0), dtype=np.float32) + lid_ridge * np.array((16.0, 18.0, 20.0), dtype=np.float32)
         if close_frac >= 0.99:
@@ -434,20 +430,19 @@ def surface(phase_id, variant="base"):
 
     # Living shadow spine:
     # - base: pure dark charcoal-obsidian (zero purple!)
-    # - awakened: Dreadstone-infused obsidian with subtle deep dark-crimson ridge depth
+    # - awakened: abyssal obsidian infused with subtle cool dark shadow-violet depth
     guard_m = ease(((xx - 235.0) * 0.70 - (yy - 657.0) * 0.72 + 38.0) / 41.0)
     spine_mask = (1.0 - facet) * guard_m * mask_m
     s_gray = np.mean(p_rgb, axis=2, keepdims=True)
     if variant == "awakened":
-        s_rgb = s_gray * 0.78 + np.array((9.0, 2.0, 3.0), dtype=np.float32)
-        s_rgb = s_rgb + ease((m_metal_lum - 46.0) / 36.0)[..., None] * np.array((30.0, 7.0, 9.0), dtype=np.float32)
+        s_rgb = s_gray * 0.80 + np.array((4.0, 2.0, 10.0), dtype=np.float32)
+        s_rgb = s_rgb + ease((m_metal_lum - 46.0) / 36.0)[..., None] * np.array((14.0, 9.0, 26.0), dtype=np.float32)
     else:
         s_rgb = s_gray * 0.84 + np.array((2.0, 3.0, 4.0), dtype=np.float32)
         s_rgb = s_rgb + ease((m_metal_lum - 46.0) / 36.0)[..., None] * np.array((14.0, 15.0, 17.0), dtype=np.float32)
 
     metal_out = p_rgb + (s_rgb - p_rgb) * spine_mask[..., None]
     metal_out = metal_out + (c_rgb - metal_out) * (facet * mask_m)[..., None]
-    # Living 8-phase eye (base vs awakened Shadow Maul black-red)
     metal_out = _paint_phase_eye(metal_out, j, m_metal_lum, variant=variant)
     rgb[y0:y1, x0:x1] = np.clip(metal_out, 0.0, 255.0)
 
@@ -456,7 +451,7 @@ def surface(phase_id, variant="base"):
     full_guard[y0:y1, x0:x1] = guard_m
     handle_mask = (1.0 - full_guard) * alpha
     if variant == "awakened":
-        h_rgb = 72.0 + (rgb - 72.0) * 1.24 + np.array((12.0, 3.0, 4.0), dtype=np.float32)
+        h_rgb = 72.0 + (rgb - 72.0) * 1.24 + np.array((6.0, 4.0, 12.0), dtype=np.float32)
     else:
         h_rgb = 76.0 + (rgb - 76.0) * 1.22 + np.array((6.0, 6.0, 6.0), dtype=np.float32)
     rgb = rgb + (np.clip(h_rgb, 0.0, 255.0) - rgb) * handle_mask[..., None]
@@ -763,19 +758,19 @@ def _draw_shadow_wind_run(core_img, glow_img, pts, widths, strength, variant="ba
     if strength < 0.03 or len(pts) < 3 or np.max(widths) < 0.4:
         return
     if variant == "awakened":
-        # Awakened: predominantly abyssal black shadow wind with a faint, smoldering Dreadstone dark-crimson undertone (隐隐约约)
+        # Awakened: predominantly abyssal black shadow wind with a faint, restrained deep shadow-violet undertone (隐隐约约的暗影紫)
         g_poly = _ribbon_polygon(pts, widths * 1.95 + 4.8)
         if g_poly:
-            ImageDraw.Draw(glow_img).polygon(g_poly, fill=(56, 28, 32, int(round(min(255.0, 162.0 * strength)))))
+            ImageDraw.Draw(glow_img).polygon(g_poly, fill=(44, 28, 66, int(round(min(255.0, 168.0 * strength)))))
         # Dominant pitch-black shadow body
         b_poly = _ribbon_polygon(pts, widths)
         if b_poly:
-            ImageDraw.Draw(core_img).polygon(b_poly, fill=(7, 5, 6, int(round(min(255.0, 248.0 * strength)))))
-        # Whisper-subtle dark Dreadstone crimson-charcoal silk thread braided faint inside the black wind
+            ImageDraw.Draw(core_img).polygon(b_poly, fill=(7, 5, 10, int(round(min(255.0, 248.0 * strength)))))
+        # Whisper-subtle deep shadow-violet silk thread braided faint inside the black wind
         s1_pts = _offset_ribbon_pts(pts, widths, 0.28)
         s1_poly = _ribbon_polygon(s1_pts, widths * 0.20)
         if s1_poly:
-            ImageDraw.Draw(core_img).polygon(s1_poly, fill=(104, 34, 38, int(round(min(255.0, 118.0 * strength)))))
+            ImageDraw.Draw(core_img).polygon(s1_poly, fill=(88, 52, 126, int(round(min(255.0, 124.0 * strength)))))
     else:
         # Base (non-awakened): 100% PURE BLACK & NEUTRAL CHARCOAL-ASH SHADOW ENERGY — ZERO PURPLE!
         g_poly = _ribbon_polygon(pts, widths * 1.90 + 4.8)

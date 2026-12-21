@@ -233,6 +233,6 @@
     "archive": "anim/wili_eclipse_shiv_awakened.zip",
     "builder": "art/tools/build_eclipse_shiv.py",
     "variant": "awakened",
-    "runtime_sha256": "d1b7013510d1dd1aeb954ca2ea3323840c90130c1c4383bf1b40720c9fa2d23a"
+    "runtime_sha256": "c504b0ffaa0fd0e5ee15f00f276355f8c5e7a1b6a2276e91c48fd8de4e2b8510"
   }
 }
