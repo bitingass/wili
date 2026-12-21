@@ -35,8 +35,8 @@ local moonlight = {
 -- Let the animated Phase Eye pulse, blade veins and moon shards read clearly in dusk/night
 -- while keeping the solid blade grounded in ambient world lighting.
 local glint_light = {
-    new = 0.26, waxing_quarter = 0.34, waxing_half = 0.46, waxing_threequarter = 0.56,
-    full = 0.68, waning_threequarter = 0.50, waning_half = 0.38, waning_quarter = 0.28,
+    new = 0.36, waxing_quarter = 0.42, waxing_half = 0.52, waxing_threequarter = 0.62,
+    full = 0.72, waning_threequarter = 0.56, waning_half = 0.46, waning_quarter = 0.36,
 }
 -- Keep the blade-current hit slash readable in daylight, night and caves.
 local hit_light = {
