@@ -256,26 +256,112 @@ local function master_init(inst)
     install_talker_filter(inst)
 end
 
-local function install_stategraph(sg)
-    if sg == nil or sg.events == nil then
+local function wrap_ontalk_handler(handler, swallow_return)
+    if handler == nil or handler._wili_silence_wrapped then
         return
     end
-    local ontalk = sg.events.ontalk
-    if ontalk == nil or ontalk._wili_silence_wrapped then
-        return
-    end
-    local old_fn = ontalk.fn
-    ontalk._wili_silence_wrapped = true
-    ontalk.fn = function(inst, data)
+    local old_fn = handler.fn
+    handler._wili_silence_wrapped = true
+    handler.fn = function(inst, data, ...)
         if inst ~= nil and inst.prefab == "wili" then
             -- Preserve physical close-inspect tool interaction; suppress all
-            -- talking/mime states and queued talk animations.
+            -- talking/mime states, per-state dial loops, and queued talk anims.
             if data ~= nil and data.sgparam ~= nil and data.sgparam.closeinspect then
-                return old_fn(inst, data)
+                return old_fn(inst, data, ...)
+            end
+            return swallow_return
+        end
+        return old_fn(inst, data, ...)
+    end
+end
+
+local function guard_silent_state(state, clear_buffered_action)
+    if state == nil or state.onenter == nil or state._wili_silence_wrapped then
+        return
+    end
+    local old_onenter = state.onenter
+    state._wili_silence_wrapped = true
+    state.onenter = function(inst, ...)
+        if inst ~= nil and inst.prefab == "wili" then
+            if clear_buffered_action and inst.ClearBufferedAction ~= nil then
+                inst:ClearBufferedAction()
+            end
+            if inst.sg ~= nil then
+                inst.sg:GoToState("idle", true)
             end
             return
         end
-        return old_fn(inst, data)
+        return old_onenter(inst, ...)
+    end
+end
+
+local function is_refused_client_food(inst, obj)
+    if obj == nil then
+        return false
+    end
+    if obj.prefab == "winter_food4" then
+        return true
+    end
+    if obj.HasTag ~= nil and obj:HasTag("soul") and inst.HasTag ~= nil and not inst:HasTag("souleater") then
+        return true
+    end
+    return false
+end
+
+local function install_stategraph(sg)
+    if sg == nil then
+        return
+    end
+    if sg.events ~= nil then
+        wrap_ontalk_handler(sg.events.ontalk, nil)
+
+        local wonteatfood = sg.events.wonteatfood
+        if wonteatfood ~= nil and not wonteatfood._wili_silence_wrapped then
+            local old_fn = wonteatfood.fn
+            wonteatfood._wili_silence_wrapped = true
+            wonteatfood.fn = function(inst, data, ...)
+                if inst ~= nil and inst.prefab == "wili" then
+                    -- Stay silent and stoic instead of entering the 2-second
+                    -- refuseeat / mounted dial_loop rejection animation.
+                    return
+                end
+                return old_fn(inst, data, ...)
+            end
+        end
+    end
+
+    if sg.states ~= nil then
+        for _, state in pairs(sg.states) do
+            if state ~= nil and state.events ~= nil and state.events.ontalk ~= nil then
+                wrap_ontalk_handler(state.events.ontalk, true)
+            end
+        end
+        guard_silent_state(sg.states.refuseeat, true)
+        guard_silent_state(sg.states.talk, false)
+        guard_silent_state(sg.states.mime, false)
+    end
+end
+
+local function install_client_stategraph(sg)
+    if sg == nil or sg.actionhandlers == nil then
+        return
+    end
+    local actions = rawget(_G, "ACTIONS")
+    local eat_action = actions ~= nil and actions.EAT or nil
+    local handler = eat_action ~= nil and sg.actionhandlers[eat_action] or nil
+    if handler == nil or handler.deststate == nil or handler._wili_silence_wrapped then
+        return
+    end
+    local old_deststate = handler.deststate
+    handler._wili_silence_wrapped = true
+    handler.deststate = function(inst, action, ...)
+        if inst ~= nil and inst.prefab == "wili" and action ~= nil then
+            local obj = action.target or action.invobject
+            if is_refused_client_food(inst, obj) then
+                return nil
+            end
+        end
+        return old_deststate(inst, action, ...)
     end
 end
 
@@ -284,6 +370,7 @@ return {
     common_init = common_init,
     master_init = master_init,
     install_stategraph = install_stategraph,
+    install_client_stategraph = install_client_stategraph,
     SayGameplayHint = SayGameplayHint,
     is_muted_voice_sound = is_muted_voice_sound,
     is_essential_gameplay_prompt = is_essential_gameplay_prompt,
