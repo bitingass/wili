@@ -181,7 +181,7 @@
   "eclipse_shiv": {
     "archive": "anim/wili_eclipse_shiv.zip",
     "builder": "art/tools/build_eclipse_shiv.py",
-    "runtime_sha256": "10eaed95a973b39ec21e6d4c5166825059579418a441787641dc1b2796ea7640"
+    "runtime_sha256": "ca544dcd10b1190efb3e73f0d77d42e1125efed6c73fa7cdde1a7a48145577ea"
   },
   "eclipse_hit_fx": {
     "archive": "anim/wili_eclipse_hit_fx.zip",
@@ -233,6 +233,6 @@
     "archive": "anim/wili_eclipse_shiv_awakened.zip",
     "builder": "art/tools/build_eclipse_shiv.py",
     "variant": "awakened",
-    "runtime_sha256": "c504b0ffaa0fd0e5ee15f00f276355f8c5e7a1b6a2276e91c48fd8de4e2b8510"
+    "runtime_sha256": "2087c03d5501537f634ffc6c39c51fd1036aca035daf3f56bcb6c54a717d0dfd"
   }
 }

@@ -50,5 +50,5 @@
       "appearance": "暗影从刀背侵入，碎光向刀根回流。"
     }
   ],
-  "effect_revision": "Dual-bank Plan-C compact Tai Chi VFX: Base (wili_eclipse_shiv) uses pure matte-black shadow wind (zero purple), pure black New Moon eye, Pure Brilliance lunar crystals & pure physical Shadow Atrium elastic nerve pulsation (zero flash); Awakened (wili_eclipse_shiv_awakened) uses deep abyssal black shadow wind with faint restrained shadow-violet undertone, deep shadow-violet <-> moon-white 8-phase slit-pupil living eye, and ascended Pure Brilliance sparkles. Each bank packs into one single-page 4096x4096 atlas."
+  "effect_revision": "Dual-bank non-spiral contour-following laminar VFX: Base (wili_eclipse_shiv) is pure monochrome black & pure white (blade, eye, and sword-aura); Awakened (wili_eclipse_shiv_awakened) has a deeper Pure Brilliance cerulean-teal blade, obsidian spine with hairline Dreadstone-red interior crevices, matching 8-phase obsidian-ember <-> Pure Brilliance slit-pupil eye, and Dreadstone-black + Pure Brilliance laminar sword-aura & crystals. Both retain pure physical Shadow Atrium elastic tree-branch pulsation and pack into one 4096x4096 atlas per bank."
 }
