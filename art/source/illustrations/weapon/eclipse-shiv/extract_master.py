@@ -108,111 +108,17 @@ def antialias(repaired,silhouette):
     return Image.fromarray(np.uint8(np.rint(np.dstack((ink,a*255)))))
 
 
-TIP_UNBEND_ANGLE_DEG = -15.0
-TIP_UNBEND_HINGE = (585.0, 318.0)
-TIP_UNBEND_U0 = 0.56
-TIP_UNBEND_U1 = 0.98
-
-
-def forward_tip_unbend(px, py, angle_deg=TIP_UNBEND_ANGLE_DEG, hinge=TIP_UNBEND_HINGE,
-                       u0=TIP_UNBEND_U0, u1=TIP_UNBEND_U1):
-    """Exact inverse of unbend_tip's dest->src map: maps original master coords to unbent master coords."""
-    x, y = float(px), float(py)
-    hx, hy = hinge
-    for _ in range(40):
-        lg = ((x - 329.0) * 0.606 - (y - 633.0) * 0.797) / 667.0
-        t = max(0.0, min(1.0, (lg - u0) / (u1 - u0)))
-        s = t * t * (3.0 - 2.0 * t)
-        th = math.radians(angle_deg) * s
-        c, sn = math.cos(th), math.sin(th)
-        dx, dy = x - hx, y - hy
-        sx = hx + dx * c - dy * sn
-        sy = hy + dx * sn + dy * c
-        ex, ey = sx - px, sy - py
-        if abs(ex) + abs(ey) < 1e-8:
-            break
-        x -= ex * c + ey * sn
-        y -= -ex * sn + ey * c
-    return x, y
-
-
-def unbend_tip(image, angle_deg=TIP_UNBEND_ANGLE_DEG, hinge=TIP_UNBEND_HINGE,
-               u0=TIP_UNBEND_U0, u1=TIP_UNBEND_U1):
-    """Relax only the overly hooked blade tip (lungo > u0) with C1 smoothstep premultiplied Catmull-Rom resampling.
-
-    Every pixel with lungo <= u0 (wrapped grip, Phase Eye, white guard tooth, both black dorsal C-hooks,
-    and the cutting-edge stepped notch below the tip) is copied bit-for-bit untouched.
-    """
-    arr = np.asarray(image.convert("RGBA"), dtype=np.float32)
-    h, w = arr.shape[:2]
-    a = arr[:, :, 3:4] / 255.0
-    pm = np.concatenate((arr[:, :, :3] * a, arr[:, :, 3:4]), axis=2)
-
-    yy, xx = np.mgrid[0:h, 0:w].astype(np.float64)
-    lungo = ((xx - 329.0) * 0.606 - (yy - 633.0) * 0.797) / 667.0
-    t = np.clip((lungo - u0) / (u1 - u0), 0.0, 1.0)
-    s = t * t * (3.0 - 2.0 * t)
-    theta_inv = np.radians(angle_deg) * s
-    cos_t = np.cos(theta_inv)
-    sin_t = np.sin(theta_inv)
-    hx, hy = hinge
-    dx = xx - hx
-    dy = yy - hy
-    sx = hx + dx * cos_t - dy * sin_t
-    sy = hy + dx * sin_t + dy * cos_t
-
-    out_pm = pm.copy()
-    active = s > 0.0
-    ax = sx[active]
-    ay = sy[active]
-    ix = np.floor(ax).astype(np.int32)
-    iy = np.floor(ay).astype(np.int32)
-    fx = ax - ix
-    fy = ay - iy
-
-    def _catmull_rom(f):
-        f2 = f * f
-        f3 = f2 * f
-        return (
-            -0.5 * f + f2 - 0.5 * f3,
-            1.0 - 2.5 * f2 + 1.5 * f3,
-            0.5 * f + 2.0 * f2 - 1.5 * f3,
-            -0.5 * f2 + 0.5 * f3,
-        )
-
-    wx = _catmull_rom(fx)
-    wy = _catmull_rom(fy)
-    acc = np.zeros((ax.shape[0], 4), dtype=np.float64)
-    for j, ky in enumerate((-1, 0, 1, 2)):
-        py = np.clip(iy + ky, 0, h - 1)
-        row_acc = np.zeros_like(acc)
-        for i, kx in enumerate((-1, 0, 1, 2)):
-            px = np.clip(ix + kx, 0, w - 1)
-            row_acc += pm[py, px] * wx[i][:, None]
-        acc += row_acc * wy[j][:, None]
-    out_pm[active] = np.clip(acc, 0.0, 255.0)
-
-    out_a = out_pm[:, :, 3:4]
-    out_rgb = np.where(out_a > 0.5, out_pm[:, :, :3] / np.maximum(out_a / 255.0, 1e-6), 0.0)
-    out = np.concatenate((np.clip(out_rgb, 0.0, 255.0), np.clip(out_a, 0.0, 255.0)), axis=2)
-    return Image.fromarray(np.rint(out).astype(np.uint8), "RGBA")
-
-
 def main():
     with Image.open(SOURCE) as source:
         image=source.convert("RGB")
     assert image.size==(1536,1024)
     repaired,_=remove_callouts(image)
-    raw_master=antialias(repaired,outline(repaired))
-    master=unbend_tip(raw_master)
+    master=antialias(repaired,outline(repaired))
     master.save(OUT/"master.png")
-    new_tip = [round(v) for v in forward_tip_unbend(710, 91)]
     data=dict(image="master.png",source=SOURCE.name,canvas=list(image.size),units="source pixels, origin top-left",
-              grip=[175,758],tip=new_tip,alignment_tip=[710,91],pommel=[74,916],guard=[220,700],
+              grip=[175,758],tip=[710,91],pommel=[74,916],guard=[220,700],
               wrap_start=[128,813],wrap_end=[221,698],eye_center=[313,616],
               ring_hole_center=[107,851],blade_root=[373,643],
-              tip_unbend=dict(angle_deg=TIP_UNBEND_ANGLE_DEG,hinge=list(TIP_UNBEND_HINGE),
-                              u0=TIP_UNBEND_U0,u1=TIP_UNBEND_U1),
               source_sha256=hashlib.sha256(SOURCE.read_bytes()).hexdigest())
     dx,dy=np.subtract(data["wrap_end"],data["wrap_start"])
     data["handle_axis_toward_blade"]=[round(dx/math.hypot(dx,dy),6),round(dy/math.hypot(dx,dy),6)]
