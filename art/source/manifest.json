@@ -209,7 +209,7 @@
     "archive": "anim/wili_body_fit.zip",
     "builder": "art/tools/build_wili_body_fit.py",
     "recipe": "anim/wili_body_fit/recipe.json",
-    "runtime_sha256": "9a837fd6ca08bcffbc4ea1c07203dce32f4b85a8a9ec09a4a865b95c031463f4",
+    "runtime_sha256": "18ba56d905c2d790198bcbdcc9624d25903eb016191487910ab52a0298bdd8f2",
     "body_scale": 1.1,
     "head_scale": 1.0,
     "weapon_scale": 1.0,
@@ -221,14 +221,15 @@
       5.45,
       -63.2
     ],
-    "clip_manifest": "scripts/wili_body_fit_clips.lua"
+    "clip_manifest": "scripts/wili_body_fit_clips.lua",
+    "hat_front_local_x_offset": 7.5
   },
   "release_date": "2026-12-11",
   "eye_anim": {
     "archive": "anim/wili_eye_anim.zip",
     "builder": "art/tools/build_wili_eye_anim.py",
     "source": "anim/wili/eye_anim",
-    "runtime_sha256": "f608ca4a908566276596a65f2ef6c8abaa54afdd273a6190658ea2cdd2befe7e",
+    "runtime_sha256": "951618ef38839ded42e72855cfb8f6c90843b008e36995e125dd51e7778b1c83",
     "symbols": 8,
     "gaze_steps": 5,
     "blink_stages": 3,
@@ -236,7 +237,9 @@
       2048,
       1024
     ],
-    "lunacy_face_12": "front_lunacy.png"
+    "lunacy_face_12": "front_lunacy.png",
+    "frontal_face_x_offset": -3.49,
+    "mirror_symmetric_front_eyes": true
   },
   "eclipse_shiv_awakened": {
     "archive": "anim/wili_eclipse_shiv_awakened.zip",
