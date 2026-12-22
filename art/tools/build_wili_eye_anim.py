@@ -206,10 +206,14 @@ def build_face_variants():
     front_regs = _find_sclera_regions(front_empty)
     side_regs = _find_sclera_regions(side_empty)
 
-    iris_L = _extract_artist_iris(tiles["orig_10"], 0)
-    iris_R = _extract_artist_iris(tiles["orig_10"], 1)
+    iris_L_im, (cx_L, bot_L) = _extract_artist_iris(tiles["orig_10"], 0)
+    iris_L = (iris_L_im, (cx_L, bot_L))
+    iris_R = (
+        iris_L_im.transpose(Image.Transpose.FLIP_LEFT_RIGHT),
+        (iris_L_im.width - 1.0 - cx_L, bot_L),
+    )
 
-    # 5 silky horizontal gaze frames for BOTH front (locked symmetric face-10 outline) & side (locked face-4 outline)
+    # 5 silky horizontal gaze frames for BOTH front (locked mirror-symmetric face-10 outline) & side (locked face-4 outline)
     gaze_specs = [
         ("look_left", -10.5, -8.5),
         ("mid_left", -5.25, -4.5),
@@ -227,13 +231,17 @@ def build_face_variants():
         tiles[f"s_blink_{k}"] = Image.open(EYE_SRC / f"side_blink_{k}.png").convert("RGBA")
     tiles["f_lunacy"] = Image.open(EYE_SRC / "front_lunacy.png").convert("RGBA")
 
-    # Geometry matching face-10 (front, aligned to face-0 baseline) and face-4 (side)
+    # Frontal geometry centered exactly on Wili's feet plumb line (x=+0.66 in idle_loop facing=8):
+    # face bone tx=+4.15, so build x = -3.49 (= f10["x"] - 4.99) places eye midpoint at +4.15 - 3.49 = +0.66 (0.00u error).
+    FRONT_PLUMB_SHIFT_X = -4.39
     f10 = base_frames[10]
-    g_front = {"x": f10["x"] - 0.6, "y": f10["y"] + 0.3, "w": f10["w"], "h": f10["h"]}
+    g_front = {"x": round(f10["x"] - 0.6 + FRONT_PLUMB_SHIFT_X, 2), "y": f10["y"] + 0.3, "w": f10["w"], "h": f10["h"]}
     f4 = base_frames[4]
     g_side = {"x": f4["x"], "y": f4["y"], "w": f4["w"], "h": f4["h"]}
     g_closed = {k: base_frames[2][k] for k in ("x", "y", "w", "h")}
+    g_closed["x"] = round(g_closed["x"] + FRONT_PLUMB_SHIFT_X, 2)
     g_sleep = {k: base_frames[11][k] for k in ("x", "y", "w", "h")}
+    g_sleep["x"] = round(g_sleep["x"] + FRONT_PLUMB_SHIFT_X, 2)
 
     # Extended DST character face frames (15..41) referenced by vanilla clips such as
     # idle_groggy (face-20) and emotes, which base anim/wili.zip omits (rendering eyeless).
@@ -287,6 +295,8 @@ def build_face_variants():
                 fr.update(g_front)
                 fr["png"] = "f_lunacy"
             else:
+                if idx in (2, 8, 9, 10, 11, 13, 14):
+                    fr["x"] = round(fr["x"] + FRONT_PLUMB_SHIFT_X, 2)
                 fr["png"] = f"orig_{idx}"
             frames.append(fr)
 

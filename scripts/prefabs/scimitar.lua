@@ -8,18 +8,27 @@ local EDGE_FX_AWAKENED = "wili_eclipse_shiv_awakened_edge_fx"
 local HIT_FX = "wili_eclipse_hit_fx"
 local UPGRADED_HIT_FLAG = 16
 local UPGRADED_HIT_TINT = { 0.06, 0.14, 0.17, 0 }
+
 -- Mod asset registration resolves file paths in place. Give each prefab its own Asset.
 local edge_assets = {Asset("ANIM", "anim/wili_eclipse_shiv.zip")}
 local edge_awakened_assets = {Asset("ANIM", "anim/wili_eclipse_shiv_awakened.zip")}
 local hit_assets = {Asset("ANIM", "anim/wili_eclipse_hit_fx.zip")}
-local assets = {Asset("ANIM", "anim/wili_eclipse_shiv.zip"), Asset("ANIM", "anim/scimitar.zip"), Asset("ANIM", "anim/swap_scimitar.zip"),
-                Asset("ATLAS", "images/inventoryimages/scimitar.xml"),
-                Asset("IMAGE", "images/inventoryimages/scimitar.tex")}
-local awakened_assets = {Asset("ANIM", "anim/wili_eclipse_shiv_awakened.zip"), Asset("ANIM", "anim/scimitar.zip"), Asset("ANIM", "anim/swap_scimitar.zip"),
-                Asset("ATLAS", "images/inventoryimages/scimitar.xml"),
-                Asset("IMAGE", "images/inventoryimages/scimitar.tex")}
+local assets = {
+    Asset("ANIM", "anim/wili_eclipse_shiv.zip"),
+    Asset("ANIM", "anim/scimitar.zip"),
+    Asset("ANIM", "anim/swap_scimitar.zip"),
+    Asset("ATLAS", "images/inventoryimages/scimitar.xml"),
+    Asset("IMAGE", "images/inventoryimages/scimitar.tex"),
+}
+local awakened_assets = {
+    Asset("ANIM", "anim/wili_eclipse_shiv_awakened.zip"),
+    Asset("ANIM", "anim/scimitar.zip"),
+    Asset("ANIM", "anim/swap_scimitar.zip"),
+    Asset("ATLAS", "images/inventoryimages/scimitar_upgraded.xml"),
+    Asset("IMAGE", "images/inventoryimages/scimitar_upgraded.tex"),
+}
 
--- FollowSymbol uses an exclusive end frame, as on the native lunar plant sword.
+-- FollowSymbol uses an exclusive end frame, as on official voidcloth_scythe and sword_lunarplant.
 local held_frames = {
     { clip = "held_a_", first = 0, stop = 3 },
     { clip = "held_b_", first = 5, stop = 8 },
@@ -36,11 +45,19 @@ local moonlight = {
     new = 0.12, waxing_quarter = 0.20, waxing_half = 0.30, waxing_threequarter = 0.38,
     full = 0.46, waning_threequarter = 0.34, waning_half = 0.24, waning_quarter = 0.16,
 }
--- Let the animated Phase Eye, opalescent crystal sheen and lunar stardust read crisply in dusk/night
--- while pitch-black dorsal shadow fire remains pure velvety black under any light override.
-local glint_light = {
-    new = 0.52, waxing_quarter = 0.62, waxing_half = 0.74, waxing_threequarter = 0.84,
-    full = 0.92, waning_threequarter = 0.78, waning_half = 0.66, waning_quarter = 0.54,
+-- Native GPU Bloom moonlight edge intensity & alpha per moon phase (0 on New Moon; flowing richest on Full Moon)
+local moon_edge_light = {
+    new = 0.00, waxing_quarter = 0.50, waxing_half = 0.68, waxing_threequarter = 0.80,
+    full = 0.92, waning_threequarter = 0.74, waning_half = 0.60, waning_quarter = 0.44,
+}
+local moon_edge_alpha = {
+    new = 0.00, waxing_quarter = 0.56, waxing_half = 0.78, waxing_threequarter = 0.90,
+    full = 1.00, waning_threequarter = 0.84, waning_half = 0.68, waning_quarter = 0.48,
+}
+-- Crisp 2.0x lossless dorsal shadow flame intensity per moon phase (richest on New Moon, sleek & alive on Full Moon)
+local spine_flame_alpha = {
+    new = 1.00, waxing_quarter = 0.96, waxing_half = 0.93, waxing_threequarter = 0.90,
+    full = 0.86, waning_threequarter = 0.91, waning_half = 0.95, waning_quarter = 0.98,
 }
 -- Keep the blade-current hit slash readable in daylight, night and caves.
 local hit_light = {
@@ -53,9 +70,39 @@ local function blade_light_for(phase, upgraded)
     return upgraded and math.min(0.64, base + 0.16) or base
 end
 
-local function glint_light_for(phase, upgraded)
-    local base = glint_light[phase] or moonlight[phase] or 0.12
-    return upgraded and math.min(1.00, base + 0.18) or base
+local function moon_edge_light_for(phase, upgraded)
+    local base = moon_edge_light[phase] or 0.00
+    if base <= 0 then
+        return 0
+    end
+    return upgraded and math.min(1.00, base + 0.10) or base
+end
+
+local function eye_glow_light_for(phase, upgraded)
+    local base = moon_edge_light[phase] or 0.50
+    if base < 0.50 then
+        base = 0.50
+    end
+    return upgraded and math.min(1.00, base + 0.14) or base
+end
+
+local function apply_moon_edge_style(anim, symbol, phase, upgraded)
+    if anim == nil then return end
+    local light = moon_edge_light_for(phase, upgraded)
+    local alpha = moon_edge_alpha[phase] or 0
+    anim:SetSymbolLightOverride(symbol, light)
+    if anim.SetSymbolMultColour ~= nil then
+        anim:SetSymbolMultColour(symbol, 1, 1, 1, alpha)
+    end
+end
+
+local function apply_spine_flame_style(anim, symbol, phase, upgraded)
+    if anim == nil then return end
+    local alpha = spine_flame_alpha[phase] or 0.95
+    anim:SetSymbolLightOverride(symbol, upgraded and 0.16 or 0.08)
+    if anim.SetSymbolMultColour ~= nil then
+        anim:SetSymbolMultColour(symbol, 1, 1, 1, alpha)
+    end
 end
 
 -- Independent network proxy keeps playing even if the victim dies on the same frame.
@@ -86,7 +133,7 @@ local EYE_GAZE_POSES = { "up", "down", "left", "right", "center" }
 
 local function eye_light_for(phase, pose, upgraded)
     local base = blade_light_for(phase, upgraded)
-    local glow = glint_light_for(phase, upgraded)
+    local glow = eye_glow_light_for(phase, upgraded)
     if pose == "closed" then
         return base
     elseif pose == "half_blink" then
@@ -224,14 +271,16 @@ local function start_eye_ai(inst)
 end
 
 local function play_edge(fx, slot, phase, eye_pose, upgraded)
-    fx.AnimState:SetSymbolLightOverride("shiv_glint_" .. phase, glint_light_for(phase, upgraded))
+    apply_moon_edge_style(fx.AnimState, "shiv_moon_edge", phase, upgraded)
+    apply_spine_flame_style(fx.AnimState, "shiv_spine_flame", phase, upgraded)
     fx.AnimState:PlayAnimation(slot.clip .. phase, true)
     apply_eye_to_fx(fx, phase, eye_pose or "center", upgraded)
 end
 
 local function show_weapon(owner, phase, upgraded)
-    -- The ring, wrapped grip, guard, eye and point are one owner-drawn sprite.
-    -- The two native follower slots carry changing light, loose crystals and the living Phase Eye.
+    -- The ring, wrapped grip, guard, blade and spine are one owner-drawn 2.0x lossless RGBA sprite.
+    -- The two native FollowSymbol slots (matching official voidcloth_scythe / sword_lunarplant) carry
+    -- lossless dorsal shadow flames, SetSymbolBloom moonlight edge, Shadow Atrium vein pulse, and living Phase Eye.
     owner.AnimState:OverrideSymbol("swap_object", bank_for(upgraded), "shiv_weapon_" .. phase)
     owner.AnimState:SetSymbolLightOverride("swap_object", blade_light_for(phase, upgraded))
 end
@@ -246,7 +295,8 @@ local function update_moon(inst)
     if inst._moon == phase then return end
     inst._moon = phase
     inst.AnimState:SetSymbolLightOverride("shiv_planted_" .. phase, blade_light_for(phase, inst._upgraded))
-    inst.AnimState:SetSymbolLightOverride("shiv_ground_glint_" .. phase, glint_light_for(phase, inst._upgraded))
+    apply_moon_edge_style(inst.AnimState, "shiv_ground_moon_edge", phase, inst._upgraded)
+    apply_spine_flame_style(inst.AnimState, "shiv_ground_spine_flame", phase, inst._upgraded)
     inst.AnimState:PlayAnimation("ground_" .. phase, true)
     if inst._edge_owner ~= nil then
         show_weapon(inst._edge_owner, phase, inst._upgraded)
@@ -412,6 +462,9 @@ local function make_scimitar(upgraded)
     inst.AnimState:SetBank(bank)
     inst.AnimState:SetBuild(bank)
     inst.AnimState:PlayAnimation("ground_new", true)
+    if inst.AnimState.SetSymbolBloom ~= nil then
+        inst.AnimState:SetSymbolBloom("shiv_ground_moon_edge")
+    end
 
     inst:AddTag("sharp")
     inst:AddTag("wili_scimitar")
@@ -429,9 +482,11 @@ local function make_scimitar(upgraded)
     inst:AddComponent("inspectable")
 
     inst:AddComponent("inventoryitem")
-    inst.components.inventoryitem.atlasname = "images/inventoryimages/scimitar.xml"
     if upgraded then
-        inst.components.inventoryitem.imagename = "scimitar"
+        inst.components.inventoryitem.atlasname = "images/inventoryimages/scimitar_upgraded.xml"
+        inst.components.inventoryitem.imagename = "scimitar_upgraded"
+    else
+        inst.components.inventoryitem.atlasname = "images/inventoryimages/scimitar.xml"
     end
 
     inst:AddComponent("equippable")
@@ -495,7 +550,9 @@ local function make_scimitar(upgraded)
         end
     end
     inst.OnEntityWake = function(ent)
-        if ent._edge_owner ~= nil or (ent.components.inventoryitem ~= nil and not ent.components.inventoryitem:IsHeld()) then
+        if ent._edge_owner ~= nil then
+            start_eye_ai(ent)
+        elseif ent.components.inventoryitem ~= nil and not ent.components.inventoryitem:IsHeld() then
             start_eye_ai(ent)
         end
     end
@@ -520,6 +577,9 @@ local function make_edge(bank)
     inst:AddTag("NOCLICK")
     inst.AnimState:SetBank(bank)
     inst.AnimState:SetBuild(bank)
+    if inst.AnimState.SetSymbolBloom ~= nil then
+        inst.AnimState:SetSymbolBloom("shiv_moon_edge")
+    end
     inst:AddComponent("highlightchild")
     inst.entity:SetPristine()
     if TheWorld.ismastersim then

@@ -2,7 +2,8 @@
 
 The body is 1.10x; head artwork and held objects retain their dimensions.
 Normal held idle/running closes the elbow five degrees and shortens its forearm 6%.
-Worn hats (swap_hat frames 0-2) are seated +22 local-Y units lower to match Wili's head proportions.
+Worn hats (swap_hat frames 0-2) are seated +22 local-Y units lower to match Wili's head proportions,
+and frontal worn hats (swap_hat frame 0) are centered +7.5 local-X units onto Wili's feet plumb line.
 Frontal lunacy idle clips keep the face anchored inside Wili's skin opening between bangs and mask.
 """
 from pathlib import Path
@@ -20,6 +21,7 @@ CARRY_ANGLE=5.
 CARRY_FOREARM_SCALE=.94
 FRONT_HEAD_OFFSET=-3.5
 HAT_LOCAL_Y_OFFSET=22.
+HAT_FRONT_LOCAL_X_OFFSET=7.5
 REST_CLIPS={'idle_loop','run_pre','run_loop','run_pst'}
 LUNACY_FACE_CLIPS={'idle_lunacy_pre','idle_lunacy_loop','idle_inaction_lunacy'}
 LUNACY_FACE_ANCHOR=np.array((5.45,-63.20))
@@ -82,10 +84,11 @@ def head_symbol(name):
     return name in HEAD or name.startswith(('swap_hat_','swap_face_','beard_','hair_'))
 
 
-def hat_offset(element,symbol_name,offset=HAT_LOCAL_Y_OFFSET):
-    """Seat worn hats lower onto Wili's head without shifting ground bush-hat hides."""
+def hat_offset(element,symbol_name,offset_y=HAT_LOCAL_Y_OFFSET,offset_x=HAT_FRONT_LOCAL_X_OFFSET):
+    """Seat worn hats onto Wili's head: +22 local-Y (frames 0-2) and +7.5 local-X on frontal frame 0."""
     if symbol_name=='swap_hat' and element['frame'] in (0,1,2):
-        return basis(element)@np.array((0.,offset))
+        dx=offset_x if element['frame']==0 else 0.
+        return basis(element)@np.array((dx,offset_y))
     return np.zeros(2)
 
 
@@ -275,6 +278,7 @@ def build(out):
               'held_elbow_degrees':CARRY_ANGLE,'held_forearm_scale':CARRY_FOREARM_SCALE,
               'frontal_head_local_x_offset':FRONT_HEAD_OFFSET,
               'hat_local_y_offset':HAT_LOCAL_Y_OFFSET,
+              'hat_front_local_x_offset':HAT_FRONT_LOCAL_X_OFFSET,
               'lunacy_face_anchor':LUNACY_FACE_ANCHOR.tolist(),
               'lunacy_face_clips':sorted(LUNACY_FACE_CLIPS),
               'elbow_clips':sorted(REST_CLIPS),'ground_planes':planes,
@@ -283,21 +287,25 @@ def build(out):
     print(BANK,num_anims,'clips',num_frames,'frames',len(payload),'bytes',flush=True)
 
 
-def patch_hat_offset(source_zip,out_zip,offset=HAT_LOCAL_Y_OFFSET):
-    """Apply worn swap_hat local-Y offset directly to an existing wili_body_fit.zip."""
+def patch_hat_offset(source_zip,out_zip,offset_y=HAT_LOCAL_Y_OFFSET,offset_x=0.):
+    """Apply worn swap_hat local-Y (frames 0-2) and/or frontal local-X (frame 0) offset directly to wili_body_fit.zip."""
     source_zip=Path(source_zip);out_zip=Path(out_zip)
     with ZipFile(source_zip) as z:raw=z.read('anim.bin')
     bank=rig.parse_anim(raw)
     names=bank['names']
-    patched=0;skipped_ground=0
+    patched=0;patched_front_x=0;skipped_ground=0
     for clip in bank['anims']:
         for frame in clip['frames']:
             for e in frame['elements']:
                 sym=names[e['symbol']].lower()
                 if sym!='swap_hat':continue
                 if e['frame'] in (0,1,2):
-                    store(e,basis(e),xy(e)+hat_offset(e,sym,offset))
-                    patched+=1
+                    delta=hat_offset(e,sym,offset_y,offset_x)
+                    if np.any(delta!=0.):
+                        store(e,basis(e),xy(e)+delta)
+                        patched+=1
+                        if e['frame']==0 and offset_x!=0.:
+                            patched_front_x+=1
                 else:
                     skipped_ground+=1
     payload=serialize(bank['anims'],names)
@@ -309,6 +317,7 @@ def patch_hat_offset(source_zip,out_zip,offset=HAT_LOCAL_Y_OFFSET):
         'clips':len(bank['anims']),
         'frames':sum(len(c['frames']) for c in bank['anims']),
         'patched_swap_hat':patched,
+        'patched_front_swap_hat_x':patched_front_x,
         'skipped_non_worn_swap_hat':skipped_ground,
         'anim_bin_bytes':len(payload),
         'anim_bin_sha256':hashlib.sha256(payload).hexdigest(),
@@ -349,8 +358,9 @@ if __name__=='__main__':
     parser=argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--out',type=Path,default=ROOT/'art/.work/body-scale-fit/build')
     parser.add_argument('--patch-hat-from',type=Path,default=None,
-                        help='Patch an existing wili_body_fit.zip with --hat-offset instead of rebuilding from DST.')
+                        help='Patch an existing wili_body_fit.zip with --hat-offset / --hat-x-offset instead of rebuilding from DST.')
     parser.add_argument('--hat-offset',type=float,default=HAT_LOCAL_Y_OFFSET)
+    parser.add_argument('--hat-x-offset',type=float,default=0.)
     parser.add_argument('--patch-lunacy-face-from',type=Path,default=None,
                         help='Stabilize frontal lunacy face placement on an existing wili_body_fit.zip.')
     parser.add_argument('--export-clips',type=Path,default=None,
@@ -365,7 +375,7 @@ if __name__=='__main__':
         print(json.dumps(report,indent=2),flush=True)
     elif args.patch_hat_from is not None:
         target=args.out if args.out.suffix=='.zip' else args.out/(BANK+'.zip')
-        report=patch_hat_offset(args.patch_hat_from,target,args.hat_offset)
+        report=patch_hat_offset(args.patch_hat_from,target,args.hat_offset,args.hat_x_offset)
         print(json.dumps(report,indent=2),flush=True)
     else:
         build(args.out)

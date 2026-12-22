@@ -83,7 +83,12 @@
     {
       "target": "images/inventoryimages/scimitar.tex",
       "source": "ui/images/inventoryimages/scimitar.png",
-      "format": "bc3"
+      "format": "argb"
+    },
+    {
+      "target": "images/inventoryimages/scimitar_upgraded.tex",
+      "source": "ui/images/inventoryimages/scimitar_upgraded.png",
+      "format": "argb"
     },
     {
       "target": "images/names_wili.tex",
@@ -102,13 +107,13 @@
     }
   ],
   "notes": "Release 1.2.4 character, UI and attack choreography with approved body/held-arm proportions and frontal head alignment; Eclipse Shiv lunar visuals and impact effects for final 1.2.5.",
-  "previous_revision_game_test_confirmed_by_user": "2026-10-20",
+  "previous_revision_game_test_confirmed_by_user": "2026-12-20",
   "previous_game_test_confirmed_by_user": {
     "date": "2026-10-20",
     "scope": "Character/ghost art and previous weapon design"
   },
   "weapon_update": {
-    "date": "2026-11-26",
+    "date": "2026-12-22",
     "design": "illustrations/weapon/eclipse-shiv/design.json",
     "prefab": "scimitar",
     "lunar_bank": "wili_eclipse_shiv",
@@ -131,7 +136,8 @@
     "compiled_resources_verified": true,
     "unique_frames_per_phase": 30,
     "fps": 25,
-    "effect_texture_density": 4,
+    "effect_texture_density": 2,
+    "atlas_format": "argb",
     "approved_gif_sha256": "eebfa46596cf824f649c2be36b9111fd3a4a9d210fb0a564f99a2f82186b39c3",
     "reference_low_carry_palm_to_tip_fraction": 0.4302,
     "held_scale_adjustment": 1.05,
@@ -152,16 +158,16 @@
       ],
       "individual_size_multiplier": 1.45,
       "original_centres_directions_opacity_retained": true,
-      "additional_symbol_bloom": false,
+      "additional_symbol_bloom": true,
       "single_atlas": [
-        4096,
-        4096
+        2048,
+        1024
       ]
     },
-    "visual_polish": "Plan 1 DST jet-black 2.15px outer ink + reinforced interior ink + cool lunar crystal/indigo spine contrast + living 8-phase spherical lunar Phase Eye (5 gaze poses + 2 blink poses, held & ground)",
+    "visual_polish": "Native DST 2.0x lossless RGBA (comp=4) dual banks + official voidcloth_scythe FollowSymbol lossless dorsal shadow flames + native GPU SetSymbolBloom moonlight edge + 64x64 lossless ARGB Base/Awakened inventory icons",
     "swap_object_carry_scale": 0.9486,
     "ground_burial_fraction": 0.165,
-    "dorsal_flame_perspective": "full_cover_3slot_compact_fin_occluded"
+    "dorsal_flame_perspective": "official_followsymbol_2x_lossless_rgba_3_slots"
   },
   "previous_weapon_in_game_feedback": {
     "date": "2026-10-24",
@@ -184,7 +190,7 @@
   "eclipse_shiv": {
     "archive": "anim/wili_eclipse_shiv.zip",
     "builder": "art/tools/build_eclipse_shiv.py",
-    "runtime_sha256": "87898838e743971a19e95f7d79a1d930b4437eada6e322fd715ec4f478539af8"
+    "runtime_sha256": "155d3684bdf4fe844475a4c0663748c4080015f0e2a34b8f39bcc94c26bc9352"
   },
   "eclipse_hit_fx": {
     "archive": "anim/wili_eclipse_hit_fx.zip",
@@ -203,7 +209,7 @@
     "archive": "anim/wili_body_fit.zip",
     "builder": "art/tools/build_wili_body_fit.py",
     "recipe": "anim/wili_body_fit/recipe.json",
-    "runtime_sha256": "9a837fd6ca08bcffbc4ea1c07203dce32f4b85a8a9ec09a4a865b95c031463f4",
+    "runtime_sha256": "18ba56d905c2d790198bcbdcc9624d25903eb016191487910ab52a0298bdd8f2",
     "body_scale": 1.1,
     "head_scale": 1.0,
     "weapon_scale": 1.0,
@@ -215,14 +221,15 @@
       5.45,
       -63.2
     ],
-    "clip_manifest": "scripts/wili_body_fit_clips.lua"
+    "clip_manifest": "scripts/wili_body_fit_clips.lua",
+    "hat_front_local_x_offset": 7.5
   },
   "release_date": "2026-12-11",
   "eye_anim": {
     "archive": "anim/wili_eye_anim.zip",
     "builder": "art/tools/build_wili_eye_anim.py",
     "source": "anim/wili/eye_anim",
-    "runtime_sha256": "f608ca4a908566276596a65f2ef6c8abaa54afdd273a6190658ea2cdd2befe7e",
+    "runtime_sha256": "951618ef38839ded42e72855cfb8f6c90843b008e36995e125dd51e7778b1c83",
     "symbols": 8,
     "gaze_steps": 5,
     "blink_stages": 3,
@@ -230,12 +237,14 @@
       2048,
       1024
     ],
-    "lunacy_face_12": "front_lunacy.png"
+    "lunacy_face_12": "front_lunacy.png",
+    "frontal_face_x_offset": -3.49,
+    "mirror_symmetric_front_eyes": true
   },
   "eclipse_shiv_awakened": {
     "archive": "anim/wili_eclipse_shiv_awakened.zip",
     "builder": "art/tools/build_eclipse_shiv.py",
     "variant": "awakened",
-    "runtime_sha256": "1aba830b6d5bae68b72fb2b1ce2095a3f3b7c9a76371c4e618b48cae81dee133"
+    "runtime_sha256": "1ce21259e6d02176840b6a51a195a784b028a197a24de84ceb881c8db261f1b8"
   }
 }
