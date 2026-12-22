@@ -20,13 +20,13 @@
       "archive": "anim/scimitar.zip",
       "source": "anim/scimitar",
       "frames": 2,
-      "runtime_sha256": "b2fbb59ae0109666dfde9eeee23a4c0783c29657f22cb5362458f4906ded74dd"
+      "runtime_sha256": "42e09b19f4426085348fa09bb1f5a183872cf8a3c2a92ccff07226fc60907eb1"
     },
     {
       "archive": "anim/swap_scimitar.zip",
       "source": "anim/swap_scimitar",
       "frames": 2,
-      "runtime_sha256": "1a3fc0b1e1d279a86fad85561ba664fe4ede7541589d955d0e08f6bfd02a55f0"
+      "runtime_sha256": "552d009ded348dd21c4007068cf60ded17630d0835c6c2dff9ff15b6ec461d38"
     }
   ],
   "ui_textures": [
@@ -134,8 +134,8 @@
     "effect_texture_density": 4,
     "approved_gif_sha256": "eebfa46596cf824f649c2be36b9111fd3a4a9d210fb0a564f99a2f82186b39c3",
     "reference_low_carry_palm_to_tip_fraction": 0.4302,
-    "held_scale_adjustment": 1.2,
-    "ground_scale_adjustment": 1.15,
+    "held_scale_adjustment": 1.05,
+    "ground_scale_adjustment": 1.0431,
     "extra_outline_radius": 2.15,
     "base_release": "1.2.4",
     "hit_fx": "wili_eclipse_hit_fx (8-phase Style-A arc blade-current slash + artist-cut shards)",
@@ -158,7 +158,10 @@
         4096
       ]
     },
-    "visual_polish": "Plan 1 DST jet-black 2.15px outer ink + reinforced interior ink + cool lunar crystal/indigo spine contrast + living 8-phase spherical lunar Phase Eye (5 gaze poses + 2 blink poses, held & ground)"
+    "visual_polish": "Plan 1 DST jet-black 2.15px outer ink + reinforced interior ink + cool lunar crystal/indigo spine contrast + living 8-phase spherical lunar Phase Eye (5 gaze poses + 2 blink poses, held & ground)",
+    "swap_object_carry_scale": 0.9486,
+    "ground_burial_fraction": 0.165,
+    "tip_unbend_degrees": -15.0
   },
   "previous_weapon_in_game_feedback": {
     "date": "2026-10-24",
@@ -181,7 +184,7 @@
   "eclipse_shiv": {
     "archive": "anim/wili_eclipse_shiv.zip",
     "builder": "art/tools/build_eclipse_shiv.py",
-    "runtime_sha256": "799cfc81537d144912a2e2ab9467d542cb35131b80bdb01359c260f4538bef5a"
+    "runtime_sha256": "262bd42697d5cb1b70f9aebc053cf563ea1cdb7c8003b30c5470de44c3f3054f"
   },
   "eclipse_hit_fx": {
     "archive": "anim/wili_eclipse_hit_fx.zip",
@@ -233,6 +236,6 @@
     "archive": "anim/wili_eclipse_shiv_awakened.zip",
     "builder": "art/tools/build_eclipse_shiv.py",
     "variant": "awakened",
-    "runtime_sha256": "92e85e7e48664d19f273d0a309f8ee12404f5c292d6944073f9c869af20a281d"
+    "runtime_sha256": "d0fb680f47f0229c7b9010c15e7be717a1a2e48cec85313965448c9ec65fe341"
   }
 }

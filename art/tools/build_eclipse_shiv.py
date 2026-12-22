@@ -28,8 +28,11 @@ PIVOT = np.array([138., 83.])
 EDGE_RESOLUTION = 2
 WEAPON_RESOLUTION = 4.0
 GLINT_DENSITY_CANDIDATES = (3.6, 3.4, 3.2, 3.0, 2.8, 2.6, 2.4, 2.2, 2.0)
-HELD_SCALE = 1.20
-GROUND_SCALE = 1.15
+HELD_SCALE = 1.05
+# Exact world scale applied to swap_object inside anim/wili_body_fit.zip (idle_loop / run_loop across all facings).
+# Matching ground_unit = held_unit * SWAP_OBJECT_CARRY_SCALE ensures exact 1:1 held vs ground physical size in-game.
+SWAP_OBJECT_CARRY_SCALE = 0.9486
+GROUND_BURIAL_FRACTION = 0.165
 OUTLINE_RADIUS = 2.15
 OUTLINE_TAPER_MIN = 0.62
 OUTLINE_INK_RGB = (6, 7, 10)
@@ -38,7 +41,7 @@ R = Image.Resampling
 PLACEMENT = json.loads((DESIGN.parent / "placement.json").read_text(encoding="utf8"))
 REGISTER = json.loads((DESIGN / "registration.json").read_text(encoding="utf8"))
 SOURCE_GRIP = np.array(REGISTER["grip"], dtype=float)
-SOURCE_TIP = np.array(REGISTER["tip"], dtype=float)
+SOURCE_TIP = np.array(REGISTER.get("alignment_tip", REGISTER["tip"]), dtype=float)
 SWAP = json.loads((SOURCE / "anim/swap_scimitar/build.json").read_text(encoding="utf8"))
 PROP = json.loads((SOURCE / "anim/scimitar/build.json").read_text(encoding="utf8"))
 
@@ -134,17 +137,31 @@ def ground_layout():
     solid = np.asarray(art.getchannel("A")) > 127
     rows = np.where(solid)[0]
     binding = PLACEMENT["ground"]
-    scale = GROUND_SCALE * binding["full_pixel_height_target"] / (rows.max() - rows.min() + 1)
+    # Exact 1:1 physical scale match between in-game held weapon (including wili_body_fit's
+    # swap_object carry matrix scale) and the planted ground prop.
+    _, base_held_unit = world_at(
+        SWAP["symbols"][0]["frames"][0],
+        np.array(PLACEMENT["held"][0]["canvas_size"], dtype=float),
+        np.array(PLACEMENT["held"][0]["target_grip_anchor_png"], dtype=float),
+    )
+    _, base_ground_unit = world_at(
+        PROP["symbols"][0]["frames"][0],
+        np.array(binding["canvas_size"], dtype=float),
+        np.zeros(2, dtype=float),
+    )
+    target_ground_unit = base_held_unit * HELD_SCALE * SWAP_OBJECT_CARRY_SCALE
+    scale = float(target_ground_unit[0] / base_ground_unit[0])
     floor = binding["ground_line_png"]
-    gy = binding["target_tip_png"][1] - REACH[1]*scale
-    cut = round(PIVOT[1] + (floor-gy)/scale)
-    xs = np.flatnonzero(solid[cut-1])
+    # Bury a consistent fraction of the sharp tip into the soil while keeping both cutting-edge
+    # barbs and both black dorsal hooks cleanly above the front grass tuft.
+    cut = round(rows.max() - GROUND_BURIAL_FRACTION * (rows.max() - rows.min() + 1))
+    xs = np.flatnonzero(solid[cut - 1])
     if not len(xs):
         raise ValueError("The planted knife does not cross the soil plane.")
-    gx = binding["contact_center_png"][0] - ((xs[0]+xs[-1])/2 - PIVOT[0])*scale
+    gx = binding["contact_center_png"][0] - ((xs[0] + xs[-1]) / 2 - PIVOT[0]) * scale
     # Match the native soil line exactly at the clipped atlas row.
-    gy = floor - (cut-PIVOT[1])*scale
-    return scale, np.array((gx,gy)), cut
+    gy = floor - (cut - PIVOT[1]) * scale
+    return scale, np.array((gx, gy)), cut
 
 
 def editable_sprites():

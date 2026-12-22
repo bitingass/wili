@@ -12,8 +12,8 @@ from PIL import Image, ImageDraw, ImageFilter
 ROOT = Path(__file__).resolve().parent
 PERIOD, FRAMES = 1.2, 30
 SIZE = (1536,1024)
-METAL = (192,78,735,750)
-CROP = (0,45,744,950)
+METAL = (192,78,800,750)
+CROP = (0,45,800,950)
 PREVIEW = (372,453)
 
 PHASES = ("new","waxing_quarter","waxing_half","waxing_threequarter","full","waning_threequarter","waning_half","waning_quarter")
@@ -26,9 +26,9 @@ LIGHT = (.03,.28,.56,.8,1.,.73,.42,.20)
 # Crown, tip, cutting-side notches, shadow-spine hooks, phase eye and grip.
 # Matching landmarks map large master pixels back to the small painted blades.
 LARGE = np.array([
- (710,91),(718,256),(692,343),(585,513),(403,639),(375,744),
+ (764.5,131.1),(725.6,276.1),(690.8,347.7),(585,513),(403,639),(375,744),
  (313,616),(268,647),(360,587),(257,560),(294,477),(376,418),
- (384,449),(394,373),(505,306),(519,346),(595,287),(658,225),
+ (384,449),(394,373),(505,306),(519,346),(596.1,287.4),(670.6,236.5),
  (72,916),(195,679),(260,719),(501,483),(590,354),
 ],dtype=np.float64)
 NEW = np.array([
@@ -487,12 +487,12 @@ def arc_polyline(points,u):
     result=p[j]+tangent*(ratio-distance[j])
     return result,tangent
 
-SPINE=((230,593),(263,540),(308,491),(364,428),(412,379),(484,322),(540,291),(588,267),(641,225),(683,171),(710,101))
-EDGE=((368,646),(417,606),(468,558),(521,527),(581,508),(622,442),(660,360),(690,330),(712,251),(720,180),(711,101))
+SPINE=((230,593),(263,540),(308,491),(364,428),(412,379),(484,322),(540.2,290.7),(590.4,267.2),(652.8,233.2),(712.5,195.7),(761.9,140.7))
+EDGE=((368,646),(417,606),(468,558),(521,527),(581,508),(622,442),(659.3,361.3),(689.2,335.6),(720.5,270.5),(747.4,213.6),(762.9,141.0))
 OFF=(.07,.61,.31,.84,.46,.95,.17,.70)
 SEA=(167,201,179); IVORY=(242,240,209)
 VIOLET=(111,102,122); VOID=(42,37,41)
-FXBOX=(72,12,852,800)
+FXBOX=(72,12,864,800)
 FXOR=np.array(FXBOX[:2],dtype=float)
 PARTICLE_SCALE=1.45
 
@@ -774,7 +774,7 @@ SCREEN_LEFT_MASTER = np.array((-0.5880, -0.8089), dtype=np.float64)
 
 # Tight sub-crops inside FXBOX covering the black dorsal spine flames and the cutting-edge moonlight aura
 FLAME_SUB = (38, 128, 608, 688)  # relative to FXBOX[:2] -> master x in [110, 680], y in [140, 700]
-EDGE_SUB = (218, 28, 738, 728)   # relative to FXBOX[:2] -> master x in [290, 810], y in [40, 740]
+EDGE_SUB = (218, 28, 780, 728)   # relative to FXBOX[:2] -> master x in [290, 852], y in [40, 740]
 
 def _exact_edt_2d(mask_bool, max_r=64):
     """Fast separable exact 2D Euclidean Distance Transform outside mask_bool (pure NumPy)."""
@@ -1100,7 +1100,7 @@ def atmosphere(phase_id, n, variant="base"):
 def pulse_geometry(phase_id):
     _,_,_,facet,_,eye,_,u,norm,x,y=geometry()
     gu=np.array((.0,.12,.22,.37,.53,.69,.84,1.))
-    center=np.interp(u,gu,(-9,4,7,-2,0,1,-5,0))
+    center=np.interp(u,gu,(-9,4,7,-2,0,2,16,42))
     lane=norm-center
     widths=(4.8,5.8,4.2)
     mid=(17+12*np.sin(u*5.2),55-18*u,-19+8*np.sin(5.5*u+.5))

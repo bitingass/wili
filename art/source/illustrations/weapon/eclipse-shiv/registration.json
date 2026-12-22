@@ -11,6 +11,10 @@
     758
   ],
   "tip": [
+    764,
+    131
+  ],
+  "alignment_tip": [
     710,
     91
   ],
@@ -42,6 +46,15 @@
     373,
     643
   ],
+  "tip_unbend": {
+    "angle_deg": -15.0,
+    "hinge": [
+      585.0,
+      318.0
+    ],
+    "u0": 0.56,
+    "u1": 0.98
+  },
   "source_sha256": "d947fc7722592355298d6d4f563daee58cc834ea9519f68a0cbc64e99048a99c",
   "handle_axis_toward_blade": [
     0.628809,
