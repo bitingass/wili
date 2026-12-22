@@ -269,17 +269,17 @@ EYE_PALETTES = (
     ((134, 134, 136), (10, 10, 12),  (214, 214, 218), (186, 186, 190)), # waning_quarter
 )
 
-# Awakened obsidian-with-faint-Nightmare-crimson <-> opalescent pearl-white + very pale Pure Brilliance cyan-blue eye:
-# (dark_socket_sclera, obsidian_dark_iris, faint_crimson_glint, opalescent_white_iris, lit_brilliance)
+# Awakened Phase Eye: same clean white sclera as Base, with obsidian-crimson <-> opalescent pearl-white + pale Pure Brilliance cyan-blue iris:
+# (white_sclera, obsidian_dark_iris, faint_crimson_glint, opalescent_white_iris, lit_brilliance)
 AWAKENED_EYE_PALETTES = (
-    ((14, 14, 16), (14, 10, 11), (68, 18, 20), (228, 244, 248), 0.00), # new: pitch-black + whisper of dark Nightmare crimson
-    ((18, 19, 22), (16, 11, 12), (72, 19, 21), (234, 246, 250), 0.86), # waxing_quarter
-    ((22, 24, 28), (16, 11, 12), (72, 19, 21), (242, 249, 252), 0.93), # waxing_half
-    ((28, 32, 36), (15, 11, 12), (66, 18, 20), (246, 252, 254), 0.98), # waxing_threequarter
-    ((34, 40, 44), (14, 11, 12), (58, 17, 19), (250, 254, 255), 1.00), # full: opalescent pearl-white + very pale cyan rim
-    ((26, 30, 34), (15, 11, 12), (66, 18, 20), (244, 250, 253), 0.96), # waning_threequarter
-    ((20, 22, 26), (16, 11, 12), (72, 19, 21), (238, 247, 251), 0.90), # waning_half
-    ((16, 17, 20), (14, 10, 11), (68, 18, 20), (226, 240, 246), 0.78), # waning_quarter
+    ((98, 98, 100),   (14, 10, 11), (68, 18, 20), (228, 244, 248), 0.00), # new: white sclera + pitch-black/dark-crimson iris
+    ((152, 152, 154), (16, 11, 12), (72, 19, 21), (234, 246, 250), 0.86), # waxing_quarter
+    ((188, 188, 190), (16, 11, 12), (72, 19, 21), (242, 249, 252), 0.93), # waxing_half
+    ((216, 216, 218), (15, 11, 12), (66, 18, 20), (246, 252, 254), 0.98), # waxing_threequarter
+    ((236, 236, 238), (14, 11, 12), (58, 17, 19), (250, 254, 255), 1.00), # full: white sclera + opalescent pearl-white/pale-cyan iris
+    ((204, 204, 206), (15, 11, 12), (66, 18, 20), (244, 250, 253), 0.96), # waning_threequarter
+    ((172, 172, 174), (16, 11, 12), (72, 19, 21), (238, 247, 251), 0.90), # waning_half
+    ((134, 134, 136), (14, 10, 11), (68, 18, 20), (226, 240, 246), 0.78), # waning_quarter
 )
 
 def _paint_phase_eye(metal_rgb, j, m_metal_lum, pose="center", variant="base"):
@@ -291,14 +291,14 @@ def _paint_phase_eye(metal_rgb, j, m_metal_lum, pose="center", variant="base"):
     rim_shadow = ease((np.abs(sv) - sock_h0 * 0.55) / np.maximum(sock_h0 * 0.45, 2.0))[..., None]
 
     if variant == "awakened":
-        # Awakened: obsidian-black with whisper of dark crimson <-> opalescent pearl-white + very pale cyan-blue rim
+        # Awakened: white sclera (same as Base) + obsidian-crimson <-> opalescent pearl-white/pale-cyan iris
         sclera_c, obs_dark_c, ember_c, opal_c, lit_bril = AWAKENED_EYE_PALETTES[j]
         sclera_c = np.array(sclera_c, dtype=np.float32)
         obs_dark_c = np.array(obs_dark_c, dtype=np.float32)
         ember_c = np.array(ember_c, dtype=np.float32)
         opal_c = np.array(opal_c, dtype=np.float32)
 
-        eye_rgb = sclera_c * (1.0 - 0.32 * rim_shadow)
+        eye_rgb = sclera_c * (1.0 - 0.14 * rim_shadow)
         r_iris = 20.5
         eu = (su - du) / r_iris
         ev = (sv - dv) / r_iris
