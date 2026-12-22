@@ -161,7 +161,7 @@
     "visual_polish": "Plan 1 DST jet-black 2.15px outer ink + reinforced interior ink + cool lunar crystal/indigo spine contrast + living 8-phase spherical lunar Phase Eye (5 gaze poses + 2 blink poses, held & ground)",
     "swap_object_carry_scale": 0.9486,
     "ground_burial_fraction": 0.165,
-    "dorsal_flame_perspective": "widened_3slot_recessed_channels_fin_occluded"
+    "dorsal_flame_perspective": "full_cover_3slot_compact_fin_occluded"
   },
   "previous_weapon_in_game_feedback": {
     "date": "2026-10-24",
@@ -184,7 +184,7 @@
   "eclipse_shiv": {
     "archive": "anim/wili_eclipse_shiv.zip",
     "builder": "art/tools/build_eclipse_shiv.py",
-    "runtime_sha256": "eaad9a0c40b7c08e31b235382f246c29a4974d88b2146158ce85e1d14f065b27"
+    "runtime_sha256": "87898838e743971a19e95f7d79a1d930b4437eada6e322fd715ec4f478539af8"
   },
   "eclipse_hit_fx": {
     "archive": "anim/wili_eclipse_hit_fx.zip",
@@ -236,6 +236,6 @@
     "archive": "anim/wili_eclipse_shiv_awakened.zip",
     "builder": "art/tools/build_eclipse_shiv.py",
     "variant": "awakened",
-    "runtime_sha256": "ab2127cee5ee584f834b72d34466cf254861a3caa8352e6b029c1a364823f9dc"
+    "runtime_sha256": "1aba830b6d5bae68b72fb2b1ce2095a3f3b7c9a76371c4e618b48cae81dee133"
   }
 }

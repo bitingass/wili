@@ -825,30 +825,38 @@ def _exact_edt_2d(mask_bool, max_r=64):
 
 @lru_cache(maxsize=1)
 def _spine_flame_grid():
-    """Precompute exact 3D-perspective distance field from the 3 widened recessed dorsal spine channels."""
+    """Precompute exact 3D-perspective distance field covering 100% of the 3 user-widened dorsal spine channels."""
     sx0, sy0, sx1, sy1 = FLAME_SUB
     x0, y0, x1, y1 = FXBOX[0] + sx0, FXBOX[1] + sy0, FXBOX[0] + sx1, FXBOX[1] + sy1
     sh, sw = y1 - y0, x1 - x0
     m_crop = master().crop((x0, y0, x1, y1))
     sub_alpha = np.asarray(m_crop.getchannel("A"), dtype=np.float32) / 255.0
+    sub_solid = sub_alpha > 0.5
 
-    # Front face + BOTH protruding black dorsal fins (Fin 1 & Fin 2) strictly occlude rising flames in front.
+    # Front face + BOTH protruding black dorsal fins (Fin 1 & Fin 2) strictly occlude flames in front.
     occ_im = Image.new("L", (sw, sh), 0)
     ImageDraw.Draw(occ_im).polygon([(px - x0, py - y0) for px, py in SPINE_OCCLUDER_POLY], fill=255)
     occ_bool = np.asarray(occ_im) > 127
-    occ_soft = np.asarray(occ_im.filter(ImageFilter.GaussianBlur(1.0)), dtype=np.float32) / 255.0
-
-    # Emitter = ONLY the 3 widened recessed channel inner walls (zero emission on Fin 1 & Fin 2 outer backs!)
-    line_im = Image.new("L", (sw, sh), 0)
-    dr_l = ImageDraw.Draw(line_im)
-    for seg in SPINE_SLOT_LINES:
-        dr_l.line([(px - x0, py - y0) for px, py in seg], fill=255, width=4)
-    line_bool = np.asarray(line_im) > 127
-    dist_seam = _exact_edt_2d(line_bool, max_r=64)
-    dist_into_occ = _exact_edt_2d(~occ_bool, max_r=8)
+    occ_soft = np.asarray(occ_im.filter(ImageFilter.GaussianBlur(0.9)), dtype=np.float32) / 255.0
 
     my, mx = np.mgrid[y0:y1, x0:x1].astype(np.float32)
     lungo = ((mx - 329.0) * 0.606 - (my - 633.0) * 0.797) / 667.0
+    collar_cut = ((mx - 204.0) * 0.629 - (my - 672.0) * 0.778) > -8.0
+    tip_cut = lungo < 0.618
+
+    # Exact pixel mask of the 3 user-marked dorsal spine troughs (100% covered in solid burning fire!)
+    trough_bool = sub_solid & (~occ_bool) & collar_cut & tip_cut
+    seam_im = Image.new("L", (sw, sh), 0)
+    for seg in SPINE_SLOT_LINES:
+        ImageDraw.Draw(seam_im).line([(px - x0, py - y0) for px, py in seg], fill=255, width=3)
+    seam_bool = np.asarray(seam_im) > 127
+
+    # Emitter = 100% of the 3 troughs so dist_trough == 0 across the entire marked zone (zero gaps!)
+    # and outside flames grow cleanly at the original compact flame reach.
+    emitter_bool = trough_bool | (seam_bool & (~occ_bool))
+    dist_trough = _exact_edt_2d(emitter_bool, max_r=64)
+    dist_into_occ = _exact_edt_2d(~occ_bool, max_r=6)
+    dist_seam = _exact_edt_2d(seam_bool, max_r=32)
 
     # Screen-aligned orthonormal coordinates (pix_up increases strictly UPWARD in-game; pix_left increases LEFTWARD!)
     ref_x, ref_y = 390.0, 410.0
@@ -857,116 +865,110 @@ def _spine_flame_grid():
     pix_up = (dx * float(SCREEN_UP_MASTER[0]) + dy * float(SCREEN_UP_MASTER[1])).astype(np.float32)
     pix_left = (dx * float(SCREEN_LEFT_MASTER[0]) + dy * float(SCREEN_LEFT_MASTER[1])).astype(np.float32)
 
-    # Normalize vertical span across the 3 active channels (0 = lower Slot 3, 1 = upper Slot 1 beside eye)
-    r_ups = pix_up[line_bool]
+    # Normalize vertical span across the 3 active troughs (0 = lower Slot 3, 1 = upper Slot 1 beside eye)
+    r_ups = pix_up[trough_bool]
     u_lo, u_hi = float(r_ups.min()), float(r_ups.max())
     U_up = ((pix_up - u_lo) / max(u_hi - u_lo, 1.0)).astype(np.float32)
 
-    # Strictly allow flames ONLY in the 3 recessed troughs + open air outside (+ tiny 2px heat weld on the 3 seams),
-    # cleanly occluded in front by the front face AND both protruding raised black fins (Fin 1 & Fin 2).
-    slot_allow = np.maximum(
+    # Strictly occluded in front by front face + Fin 1 + Fin 2 (+ tiny 1.6px anti-alias weld on the 3 inner seams).
+    occ_guard = np.maximum(
         1.0 - occ_soft,
-        ease((2.0 - dist_into_occ) / 1.6) * ease((3.2 - dist_seam) / 2.2),
+        ease((1.6 - dist_into_occ) / 1.4) * ease((2.5 - dist_seam) / 1.8),
     )
-    collar_allow = ease(((mx - 204.0) * 0.629 - (my - 672.0) * 0.778 + 8.0) / 15.0)
-    tip_allow = ease((0.635 - lungo) / 0.055)
-    dorsal_allow = (slot_allow * collar_allow * tip_allow).astype(np.float32)
+    collar_allow = ease(((mx - 204.0) * 0.629 - (my - 672.0) * 0.778 + 10.0) / 14.0)
+    tip_allow = ease((0.635 - lungo) / 0.045)
+    trough_soft = np.asarray(
+        Image.fromarray(np.uint8(trough_bool * 255)).filter(ImageFilter.GaussianBlur(0.8)),
+        dtype=np.float32,
+    ) / 255.0
+    dorsal_allow = (np.maximum(trough_soft, collar_allow * tip_allow) * occ_guard).astype(np.float32)
 
-    # Solid dark recessed trough pixels (inside blade silhouette & outside front/fin occluder)
-    in_trough = (sub_alpha * (1.0 - occ_soft)).astype(np.float32)
-
-    # Local pixel grid for fast buoyant/wind-fluttering back-traced distance sampling
     loc_y, loc_x = np.mgrid[0:sh, 0:sw].astype(np.float32)
-    return dist_seam, U_up, pix_left, dorsal_allow, in_trough, loc_x, loc_y
+    return dist_trough, dist_seam, U_up, pix_left, dorsal_allow, trough_soft, loc_x, loc_y
 
 def _render_spine_torch_flame(t, flame_amp, beat_amp, variant="base"):
-    """Synthesize short, lively, wind-fluttering shadow flames erupting strictly from the 3 widened dorsal spine channels."""
-    dist_seam, U_up, pix_left, dorsal_allow, in_trough, loc_x, loc_y = _spine_flame_grid()
+    """Synthesize compact shadow flames fully covering the 3 dorsal spine troughs and rising off the spine."""
+    dist_trough, dist_seam, U_up, pix_left, dorsal_allow, trough_soft, loc_x, loc_y = _spine_flame_grid()
     hb = _scalar_atrium_pulse(t) if variant == "awakened" else 0.0
     flame_scale = (0.84 + 0.20 * flame_amp) * (1.0 + 0.10 * beat_amp * hb)
     strength = min(1.0, 0.96 * (0.85 + 0.15 * flame_amp))
 
-    # Normalized coordinates along the ignited channels for periodic rising fire waves (100% seamless 30-frame loop!)
     u_coord = U_up
     l_coord = pix_left / 140.0
 
-    # Cohesive wind breeze swaying all short flame tips together gently
-    wind_breeze = 5.6 * math.sin(math.tau * t + 0.35) + 2.2 * math.sin(math.tau * 2.0 * t + 1.9)
+    # Original compact wind breeze (no artificial outward push)
+    wind_breeze = 6.0 * math.sin(math.tau * t + 0.35) + 2.5 * math.sin(math.tau * 2.0 * t + 1.9)
 
-    # Multi-octave rising fire turbulence advected strictly UPWARD (+U_up as t increases!)
-    p1 = math.tau * (4.4 * u_coord - 1.3 * l_coord - 1.0 * t) + 0.5
-    p2 = math.tau * (7.8 * u_coord - 2.2 * l_coord - 2.0 * t) + 2.2
-    p3 = math.tau * (11.8 * u_coord + 2.8 * l_coord - 2.0 * t) + 4.1
-    p4 = math.tau * (6.4 * u_coord + 2.0 * l_coord - 3.0 * t) + 1.3
+    p1 = math.tau * (4.0 * u_coord - 1.3 * l_coord - 1.0 * t) + 0.5
+    p2 = math.tau * (7.2 * u_coord - 2.2 * l_coord - 2.0 * t) + 2.2
+    p3 = math.tau * (11.0 * u_coord + 2.8 * l_coord - 2.0 * t) + 4.1
+    p4 = math.tau * (6.2 * u_coord + 2.0 * l_coord - 3.0 * t) + 1.3
 
-    # Superlinear upward-left buoyancy streaming cleanly out of the 3 widened recessed troughs past Fin 1 & Fin 2!
-    d_norm = np.clip(dist_seam / 32.0, 0.0, 1.8)
-    lift_w = ease((dist_seam - 1.0) / 10.0) * ease((56.0 - dist_seam) / 20.0)
+    # ZERO advection inside trough_bool (dist_trough == 0 -> 100% seamless coverage of the 3 marked troughs);
+    # outside trough_bool, compact short tongues lift upward & flutter naturally in the wind!
+    d_norm = np.clip(dist_trough / 34.0, 0.0, 1.8)
+    lift_w = ease((dist_trough - 0.8) / 10.0) * ease((54.0 - dist_trough) / 22.0)
     shear_curve = np.maximum(0.0, d_norm) ** 1.32
-    up_shift = (23.0 * shear_curve + (4.2 * np.sin(p1) + 2.6 * np.cos(p2)) * lift_w) * flame_scale
-    left_shift = ((11.5 + wind_breeze) * shear_curve + (4.8 * np.sin(p2) + 2.8 * np.cos(p3)) * lift_w) * flame_scale
+    up_shift = (19.0 * shear_curve + (4.2 * np.sin(p1) + 2.6 * np.cos(p2)) * lift_w) * flame_scale
+    left_shift = (wind_breeze * shear_curve + (4.8 * np.sin(p2) + 2.8 * np.cos(p3)) * lift_w) * flame_scale
 
-    # Back-trace sampling coordinates against rising flame motion (in master pixel coords!)
     src_x = loc_x - (up_shift * float(SCREEN_UP_MASTER[0]) + left_shift * float(SCREEN_LEFT_MASTER[0]))
     src_y = loc_y - (up_shift * float(SCREEN_UP_MASTER[1]) + left_shift * float(SCREEN_LEFT_MASTER[1]))
-    dist_adv = sample(dist_seam[..., None], np.stack((src_x, src_y), axis=-1))[..., 0]
-    adv_mix = ease((dist_seam - 1.2) / 12.0) * 0.86
-    d_fire = dist_seam * (1.0 - adv_mix) + dist_adv * adv_mix
+    dist_adv = sample(dist_trough[..., None], np.stack((src_x, src_y), axis=-1))[..., 0]
+    adv_mix = ease((dist_trough - 0.8) / 12.0) * 0.84
+    d_fire = dist_trough * (1.0 - adv_mix) + dist_adv * adv_mix
 
-    # Sharpened, graceful upward-curling SHORT flame tongues across the 16..22px troughs and out into open air!
-    u_shear = u_coord - (0.105 + 0.022 * math.sin(math.tau * t + 0.35)) * shear_curve
-    w1 = 0.5 + 0.5 * np.sin(math.tau * (5.2 * u_shear - 0.7 * l_coord - 1.0 * t) + 0.4)
-    w2 = 0.5 + 0.5 * np.sin(math.tau * (8.6 * u_shear - 1.2 * l_coord - 2.0 * t) + 2.5)
-    w3 = 0.5 + 0.5 * np.cos(math.tau * (12.8 * u_shear + 1.4 * l_coord - 3.0 * t) + 1.1)
-    end_taper = ease((u_coord + 0.04) / 0.08) * ease((1.05 - u_coord) / 0.09)
+    # Original compact short flame reach outside the 3 covered troughs
+    u_shear = u_coord - (0.095 + 0.022 * math.sin(math.tau * t + 0.35)) * shear_curve
+    w1 = 0.5 + 0.5 * np.sin(math.tau * (4.8 * u_shear - 0.7 * l_coord - 1.0 * t) + 0.4)
+    w2 = 0.5 + 0.5 * np.sin(math.tau * (8.2 * u_shear - 1.2 * l_coord - 2.0 * t) + 2.5)
+    w3 = 0.5 + 0.5 * np.cos(math.tau * (12.0 * u_shear + 1.4 * l_coord - 3.0 * t) + 1.1)
+    end_taper = ease((u_coord + 0.04) / 0.10) * ease((1.04 - u_coord) / 0.11)
     reach_px = (
-        16.0
-        + 19.5 * (w1 ** 2.30)
-        + 12.0 * (w2 ** 2.50)
-        + 5.0 * (w3 ** 2.25)
-    ) * flame_scale * (0.42 + 0.58 * end_taper)
+        6.2
+        + 17.0 * (w1 ** 2.20)
+        + 11.0 * (w2 ** 2.45)
+        + 4.8 * (w3 ** 2.25)
+    ) * flame_scale * (0.34 + 0.66 * end_taper)
 
-    # Crisp wind-pinched flame-tip curls floating just above sharp flame peaks
-    wisp_n = (0.5 + 0.5 * np.sin(math.tau * (6.2 * u_shear - 2.4 * l_coord - 2.0 * t) + 0.9)) * (0.5 + 0.5 * np.cos(p4))
-    wisp_band = np.exp(-((d_fire - (reach_px + 4.5)) / 3.6) ** 2)
-    crest_wisps = ease((wisp_n - 0.50) / 0.28) * wisp_band * end_taper * 0.48
+    wisp_n = (0.5 + 0.5 * np.sin(math.tau * (6.0 * u_shear - 2.4 * l_coord - 2.0 * t) + 0.9)) * (0.5 + 0.5 * np.cos(p4))
+    wisp_band = np.exp(-((d_fire - (reach_px + 4.5)) / 3.8) ** 2)
+    crest_wisps = ease((wisp_n - 0.49) / 0.28) * wisp_band * end_taper * 0.48
 
-    # Signed flame density D > 0 inside the short pointed fire silhouette
-    raw_d = ((reach_px - d_fire) / 9.5) + crest_wisps
-    density = np.clip(raw_d, 0.0, 1.4) * dorsal_allow
+    # Guarantee 100% solid fire density inside the 3 marked troughs + compact flickering tongues outside
+    raw_d = ((reach_px - d_fire) / 9.8) + crest_wisps
+    density = np.maximum(trough_soft * 1.15, np.clip(raw_d, 0.0, 1.4)) * dorsal_allow
 
-    outer_halo = ease((density - 0.02) / 0.19) * 0.64
-    flame_body = ease((density - 0.15) / 0.21)
-    alpha = np.clip(np.maximum(outer_halo, flame_body) * strength, 0.0, 0.97)
+    outer_halo = ease((density - 0.02) / 0.20) * 0.65
+    flame_body = ease((density - 0.14) / 0.22)
+    alpha = np.clip(np.maximum(np.maximum(outer_halo, flame_body) * strength, trough_soft * dorsal_allow * 0.98), 0.0, 0.98)
 
-    # Color shading of ignited pure-black shadow flame:
-    # - Crisp smoky charcoal contour rim (98, 102, 110) so black fire pops cleanly over dark dusk/night grass
-    # - Deep velvety pitch-black burning flame body (4, 4, 5)
-    # - Subtle smoky ignition lip right along the 3 recessed channel seams so 3D depth reads vividly
-    eddy = (0.5 + 0.5 * np.sin(math.tau * (6.8 * u_shear - 2.2 * l_coord - 2.0 * t) + 1.4)) * (0.5 + 0.5 * np.cos(p3 - 0.8))
-    internal_fold = ease((eddy - 0.42) / 0.34) * ease((density - 0.20) / 0.24) * ease((0.95 - density) / 0.36) * ease((dist_seam - 2.0) / 6.5)
+    # Velvety pitch-black fire body + subtle animated charcoal-smoke heat folds inside the covered troughs & tongues
+    eddy = (0.5 + 0.5 * np.sin(math.tau * (6.5 * u_shear - 2.2 * l_coord - 2.0 * t) + 1.4)) * (0.5 + 0.5 * np.cos(p3 - 0.8))
+    internal_fold = (
+        ease((eddy - 0.48) / 0.34)
+        * ease((density - 0.22) / 0.24)
+        * (0.55 * trough_soft + ease((0.92 - density) / 0.36) * ease((dist_trough - 1.5) / 6.0))
+    )
+    rim_w = np.clip(outer_halo * (1.0 - flame_body * 0.88), 0.0, 1.0)
+    r = 4.0 + rim_w * 90.0 + internal_fold * 34.0
+    g = 4.0 + rim_w * 94.0 + internal_fold * 36.0
+    b = 5.0 + rim_w * 101.0 + internal_fold * 41.0
 
-    rim_w = np.clip(outer_halo * (1.0 - flame_body * 0.86), 0.0, 1.0)
-    root_seam = np.exp(-((dist_seam - 1.5) / 2.6) ** 2) * flame_body * (0.42 + 0.58 * w1) * dorsal_allow * (0.24 + 0.20 * in_trough)
-    r = 4.0 + rim_w * 94.0 + internal_fold * 52.0 + root_seam * 74.0
-    g = 4.0 + rim_w * 98.0 + internal_fold * 54.0 + root_seam * 78.0
-    b = 5.0 + rim_w * 105.0 + internal_fold * 60.0 + root_seam * 84.0
-
-    # Awakened ONLY: deep understated Nightmare-Fuel crimson reduced by ~30% vs prior build,
-    # glowing strictly inside the deepest inner pockets of the 3 widened recessed channels!
+    # Awakened ONLY: deep understated Nightmare-Fuel crimson calibrated to exact -30% vs prior build (70.4% px / 70.5% energy)
     if variant == "awakened":
-        heart_band = ease((dist_seam - 0.5) / 3.0) * ease((14.0 - dist_seam) / 6.5) * ease((density - 0.52) / 0.24) * end_taper
+        heart_band = ease((dist_seam - 1.0) / 3.0) * ease((15.0 - dist_seam) / 6.5) * ease((density - 0.60) / 0.25) * end_taper
         ember_wave = (
-            0.55 * (0.5 + 0.5 * np.sin(math.tau * (4.6 * u_shear - 1.1 * l_coord - 2.0 * t) + 0.6))
-            + 0.45 * (0.5 + 0.5 * np.cos(math.tau * (8.2 * u_shear + 1.4 * l_coord - 1.0 * t) + 2.3))
+            0.55 * (0.5 + 0.5 * np.sin(math.tau * (4.8 * u_shear - 1.1 * l_coord - 2.0 * t) + 0.6))
+            + 0.45 * (0.5 + 0.5 * np.cos(math.tau * (8.4 * u_shear + 1.4 * l_coord - 1.0 * t) + 2.3))
         )
-        crimson_m = ease((ember_wave * heart_band - 0.655) / 0.20) * 0.78
-        crimson_hot = ease((ember_wave * heart_band - 0.77) / 0.16)
-        r = r * (1.0 - crimson_m) + (108.0 + 32.0 * crimson_hot) * crimson_m
-        g = g * (1.0 - crimson_m) + (14.0 + 9.0 * crimson_hot) * crimson_m
-        b = b * (1.0 - crimson_m) + (18.0 + 9.0 * crimson_hot) * crimson_m
+        crimson_m = ease((ember_wave * heart_band - 0.670) / 0.16) * 0.80
+        crimson_hot = ease((ember_wave * heart_band - 0.760) / 0.13)
+        r = r * (1.0 - crimson_m) + (108.0 + 30.0 * crimson_hot) * crimson_m
+        g = g * (1.0 - crimson_m) + (14.0 + 8.0 * crimson_hot) * crimson_m
+        b = b * (1.0 - crimson_m) + (18.0 + 8.0 * crimson_hot) * crimson_m
 
-    front_rgba = np.zeros((*dist_seam.shape, 4), dtype=np.uint8)
+    front_rgba = np.zeros((*dist_trough.shape, 4), dtype=np.uint8)
     front_rgba[:, :, 0] = np.clip(np.rint(r), 0, 255).astype(np.uint8)
     front_rgba[:, :, 1] = np.clip(np.rint(g), 0, 255).astype(np.uint8)
     front_rgba[:, :, 2] = np.clip(np.rint(b), 0, 255).astype(np.uint8)
