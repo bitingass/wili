@@ -50,5 +50,6 @@
       "appearance": "暗影从刀背侵入，碎光向刀根回流。"
     }
   ],
-  "effect_revision": "Original particle counts, paths, opacity and lighting; individual flakes scaled 1.45x. One atlas prevents native shader page mis-sampling."
+  "blade_geometry_revision": "Original source-registered Eclipse Shiv silhouette preserved intact; unified exact 1:1 in-game held vs ground physical scale (HELD_SCALE=1.05, ground_unit = held_unit * 0.9486 matching wili_body_fit swap_object carry matrix, clean 16.5% tip burial).",
+  "effect_revision": "Dual-bank HD KTEX VFX with clear Base vs Awakened living-weapon progression: dorsal shadow flames erupt strictly from the 3 widened recessed spine channels (collar+Bay 1, Bay 2, Bay 3), cleanly separated and front-occluded in 3D perspective by the two raised black dorsal fins (Fin 1 & Fin 2, which spawn zero flames). Base (wili_eclipse_shiv) keeps static black veins, still centered 8-phase moon eye, 100% pure pitch-black fluttering short flames, and pure-white moonlight edge aura; Awakened (wili_eclipse_shiv_awakened) awakens pure-physical Shadow Atrium elastic tree-branch pulsation and living gaze/blink AI (white sclera, +10% richer dark-crimson <-> opalescent-cyan iris), subtle restrained deep Nightmare-Fuel crimson (-30% vs prior build) strictly inside the 3 recessed flame troughs, and luminous opalescent rainbow-white (+5%) + pale Pure Brilliance cyan-blue blade & moonlight edge aura. Each bank packs into one 4096x4096 HD KTEX atlas."
 }

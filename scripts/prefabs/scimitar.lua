@@ -2,16 +2,20 @@ local BlinkOnHit = require "wili_blink"
 local ScimitarUpgrade = require "wili_scimitar_upgrade"
 
 local BANK = "wili_eclipse_shiv"
+local BANK_AWAKENED = "wili_eclipse_shiv_awakened"
 local EDGE_FX = "wili_eclipse_shiv_edge_fx"
+local EDGE_FX_AWAKENED = "wili_eclipse_shiv_awakened_edge_fx"
 local HIT_FX = "wili_eclipse_hit_fx"
 local UPGRADED_HIT_FLAG = 16
-local UPGRADED_GROUND_TINT = { 0.05, 0.03, 0.11, 0 }
-local UPGRADED_EDGE_TINT = { 0.08, 0.05, 0.16, 0 }
-local UPGRADED_HIT_TINT = { 0.14, 0.08, 0.24, 0 }
+local UPGRADED_HIT_TINT = { 0.06, 0.14, 0.17, 0 }
 -- Mod asset registration resolves file paths in place. Give each prefab its own Asset.
 local edge_assets = {Asset("ANIM", "anim/wili_eclipse_shiv.zip")}
+local edge_awakened_assets = {Asset("ANIM", "anim/wili_eclipse_shiv_awakened.zip")}
 local hit_assets = {Asset("ANIM", "anim/wili_eclipse_hit_fx.zip")}
 local assets = {Asset("ANIM", "anim/wili_eclipse_shiv.zip"), Asset("ANIM", "anim/scimitar.zip"), Asset("ANIM", "anim/swap_scimitar.zip"),
+                Asset("ATLAS", "images/inventoryimages/scimitar.xml"),
+                Asset("IMAGE", "images/inventoryimages/scimitar.tex")}
+local awakened_assets = {Asset("ANIM", "anim/wili_eclipse_shiv_awakened.zip"), Asset("ANIM", "anim/scimitar.zip"), Asset("ANIM", "anim/swap_scimitar.zip"),
                 Asset("ATLAS", "images/inventoryimages/scimitar.xml"),
                 Asset("IMAGE", "images/inventoryimages/scimitar.tex")}
 
@@ -29,14 +33,14 @@ for i, phase in ipairs(MOON_PHASES) do
     MOON_PHASE_ID[phase] = i
 end
 local moonlight = {
-    new = 0.03, waxing_quarter = 0.10, waxing_half = 0.18, waxing_threequarter = 0.24,
-    full = 0.32, waning_threequarter = 0.20, waning_half = 0.13, waning_quarter = 0.07,
+    new = 0.12, waxing_quarter = 0.20, waxing_half = 0.30, waxing_threequarter = 0.38,
+    full = 0.46, waning_threequarter = 0.34, waning_half = 0.24, waning_quarter = 0.16,
 }
--- Let the animated Phase Eye pulse, blade veins and moon shards read clearly in dusk/night
--- while keeping the solid blade grounded in ambient world lighting.
+-- Let the animated Phase Eye, opalescent crystal sheen and lunar stardust read crisply in dusk/night
+-- while pitch-black dorsal shadow fire remains pure velvety black under any light override.
 local glint_light = {
-    new = 0.26, waxing_quarter = 0.34, waxing_half = 0.46, waxing_threequarter = 0.56,
-    full = 0.68, waning_threequarter = 0.50, waning_half = 0.38, waning_quarter = 0.28,
+    new = 0.52, waxing_quarter = 0.62, waxing_half = 0.74, waxing_threequarter = 0.84,
+    full = 0.92, waning_threequarter = 0.78, waning_half = 0.66, waning_quarter = 0.54,
 }
 -- Keep the blade-current hit slash readable in daylight, night and caves.
 local hit_light = {
@@ -45,13 +49,13 @@ local hit_light = {
 }
 
 local function blade_light_for(phase, upgraded)
-    local base = moonlight[phase] or 0.03
-    return upgraded and math.min(0.50, base + 0.14) or base
+    local base = moonlight[phase] or 0.12
+    return upgraded and math.min(0.64, base + 0.16) or base
 end
 
 local function glint_light_for(phase, upgraded)
-    local base = glint_light[phase] or moonlight[phase] or 0.03
-    return upgraded and math.min(0.95, base + 0.22) or base
+    local base = glint_light[phase] or moonlight[phase] or 0.12
+    return upgraded and math.min(1.00, base + 0.18) or base
 end
 
 -- Independent network proxy keeps playing even if the victim dies on the same frame.
@@ -91,9 +95,13 @@ local function eye_light_for(phase, pose, upgraded)
     return glow
 end
 
+local function bank_for(upgraded)
+    return upgraded and BANK_AWAKENED or BANK
+end
+
 local function apply_eye_to_fx(fx, phase, pose, upgraded)
     if fx == nil or not fx:IsValid() then return end
-    fx.AnimState:OverrideSymbol("shiv_eye", BANK, "shiv_eye_" .. phase .. "_" .. pose)
+    fx.AnimState:OverrideSymbol("shiv_eye", bank_for(upgraded), "shiv_eye_" .. phase .. "_" .. pose)
     fx.AnimState:SetSymbolLightOverride("shiv_eye", eye_light_for(phase, pose, upgraded))
 end
 
@@ -101,7 +109,7 @@ local function apply_eye_pose(inst, pose)
     local phase = inst._moon or "new"
     pose = pose or inst._eye_gaze or "center"
     inst._eye_pose = pose
-    inst.AnimState:OverrideSymbol("shiv_ground_eye", BANK, "shiv_ground_eye_" .. phase .. "_" .. pose)
+    inst.AnimState:OverrideSymbol("shiv_ground_eye", bank_for(inst._upgraded), "shiv_ground_eye_" .. phase .. "_" .. pose)
     inst.AnimState:SetSymbolLightOverride("shiv_ground_eye", eye_light_for(phase, pose, inst._upgraded))
     if inst._edges ~= nil then
         for _, fx in ipairs(inst._edges) do
@@ -202,6 +210,13 @@ end
 local function start_eye_ai(inst)
     if not inst:IsValid() then return end
     stop_eye_ai(inst)
+    -- Only the Awakened Eclipse Shiv has living eye gaze movement & blinking;
+    -- Base scimitar keeps a still, centered 8-phase moon eye.
+    if not inst._upgraded then
+        inst._eye_gaze = "center"
+        apply_eye_pose(inst, "center")
+        return
+    end
     inst._eye_gaze = inst._eye_gaze or "center"
     apply_eye_pose(inst, inst._eye_gaze)
     schedule_eye_gaze(inst)
@@ -217,7 +232,7 @@ end
 local function show_weapon(owner, phase, upgraded)
     -- The ring, wrapped grip, guard, eye and point are one owner-drawn sprite.
     -- The two native follower slots carry changing light, loose crystals and the living Phase Eye.
-    owner.AnimState:OverrideSymbol("swap_object", BANK, "shiv_weapon_" .. phase)
+    owner.AnimState:OverrideSymbol("swap_object", bank_for(upgraded), "shiv_weapon_" .. phase)
     owner.AnimState:SetSymbolLightOverride("swap_object", blade_light_for(phase, upgraded))
 end
 
@@ -284,8 +299,9 @@ local function attach_edges(inst, owner)
     -- destruction of the victim and Wili's existing weapon blink callback.
     inst:ListenForEvent("onattackother", inst._on_owner_hit, owner)
     show_weapon(owner, inst._moon, inst._upgraded)
+    local edge_prefab = inst._upgraded and EDGE_FX_AWAKENED or EDGE_FX
     for i, slot in ipairs(held_frames) do
-        local fx = SpawnPrefab(EDGE_FX)
+        local fx = SpawnPrefab(edge_prefab)
         if fx == nil then
             clear_followers(inst)
             return
@@ -296,10 +312,6 @@ local function attach_edges(inst, owner)
         fx.components.highlightchild:SetOwner(owner)
         if owner.components.colouradder ~= nil then
             owner.components.colouradder:AttachChild(fx)
-        end
-        if inst._upgraded and fx.components.colouradder ~= nil then
-            fx.components.colouradder:PushColour("wili_scimitar_upgraded",
-                UPGRADED_EDGE_TINT[1], UPGRADED_EDGE_TINT[2], UPGRADED_EDGE_TINT[3], UPGRADED_EDGE_TINT[4])
         end
         play_edge(fx, slot, inst._moon, inst._eye_pose, inst._upgraded)
     end
@@ -396,15 +408,15 @@ local function make_scimitar(upgraded)
     inst.entity:AddNetwork()
     MakeInventoryPhysics(inst)
 
-    inst.AnimState:SetBank(BANK)
-    inst.AnimState:SetBuild(BANK)
+    local bank = bank_for(upgraded)
+    inst.AnimState:SetBank(bank)
+    inst.AnimState:SetBuild(bank)
     inst.AnimState:PlayAnimation("ground_new", true)
 
     inst:AddTag("sharp")
     inst:AddTag("wili_scimitar")
     if upgraded then
         inst:AddTag("wili_scimitar_upgraded")
-        inst.AnimState:SetAddColour(UPGRADED_GROUND_TINT[1], UPGRADED_GROUND_TINT[2], UPGRADED_GROUND_TINT[3], UPGRADED_GROUND_TINT[4])
     end
     inst.entity:SetPristine()
 
@@ -498,7 +510,7 @@ local function upgraded_fn()
     return make_scimitar(true)
 end
 
-local function edge_fn()
+local function make_edge(bank)
     local inst = CreateEntity()
     inst.entity:AddTransform()
     inst.entity:AddAnimState()
@@ -506,8 +518,8 @@ local function edge_fn()
     inst.entity:AddNetwork()
     inst:AddTag("FX")
     inst:AddTag("NOCLICK")
-    inst.AnimState:SetBank(BANK)
-    inst.AnimState:SetBuild(BANK)
+    inst.AnimState:SetBank(bank)
+    inst.AnimState:SetBuild(bank)
     inst:AddComponent("highlightchild")
     inst.entity:SetPristine()
     if TheWorld.ismastersim then
@@ -515,6 +527,14 @@ local function edge_fn()
         inst.persists = false
     end
     return inst
+end
+
+local function edge_fn()
+    return make_edge(BANK)
+end
+
+local function edge_awakened_fn()
+    return make_edge(BANK_AWAKENED)
 end
 
 -- Client-side one-shot slash FX; only the impact position, direction, scale and phase are networked.
@@ -610,6 +630,7 @@ local function hit_fn()
 end
 
 return Prefab("common/inventory/scimitar", fn, assets, { EDGE_FX, HIT_FX }),
-       Prefab("common/inventory/scimitar_upgraded", upgraded_fn, assets, { EDGE_FX, HIT_FX, "shadow_puff_large_front", "moonpulse_fx" }),
+       Prefab("common/inventory/scimitar_upgraded", upgraded_fn, awakened_assets, { EDGE_FX_AWAKENED, HIT_FX, "shadow_puff_large_front", "moonpulse_fx" }),
        Prefab(EDGE_FX, edge_fn, edge_assets),
+       Prefab(EDGE_FX_AWAKENED, edge_awakened_fn, edge_awakened_assets),
        Prefab(HIT_FX, hit_fn, hit_assets)
