@@ -767,68 +767,14 @@ def _offset_ribbon_pts(pts, widths, shift_ratio):
             out[i] = pts[i] + nm * (widths[i] * shift_ratio)
     return out
 
-# Delicate opalescent rainbow-white ("淡淡的五彩斑斓白") + very pale Pure Brilliance cyan-blue stardust palette for Awakened
-OPAL_STARDUST_PALETTE = (
-    ((255, 242, 248), (242, 214, 228)),  # whisper pearl-blush white
-    ((224, 248, 255), (168, 232, 248)),  # very pale Pure Brilliance cyan-blue
-    ((244, 240, 255), (218, 210, 246)),  # whisper pearl-lavender white
-    ((236, 254, 246), (196, 242, 226)),  # whisper pearl-mint white
-    ((255, 250, 238), (242, 232, 204)),  # whisper warm-ivory pearl white
-    ((216, 246, 254), (158, 226, 246)),  # very pale Pure Brilliance ice-cyan
-)
-
-def _draw_brilliance_star(core_img, glow_img, center_fx, radius, strength, tilt=0.0, variant="base", palette_idx=0):
-    """Render a crisp miniature 4-point lunar star sparkle (pure white on Base; opalescent white / pale cyan on Awakened)."""
-    if strength < 0.05 or radius < 1.6:
-        return
-    cx, cy = float(center_fx[0]), float(center_fx[1])
-    gr = radius * 1.38
-    if variant == "awakened":
-        body_rgb, glow_rgb = OPAL_STARDUST_PALETTE[palette_idx % len(OPAL_STARDUST_PALETTE)]
-        core_rgb = (255, 255, 255)
-    else:
-        glow_rgb, body_rgb, core_rgb = (228, 230, 234), (248, 249, 252), (255, 255, 255)
-    ImageDraw.Draw(glow_img).ellipse(
-        (cx - gr, cy - gr, cx + gr, cy + gr),
-        fill=(*glow_rgb, int(round(min(255.0, 186.0 * strength)))),
-    )
-    pts = []
-    waist = radius * 0.21
-    for k in range(8):
-        ang = tilt + k * (math.pi / 4.0)
-        r = radius if (k % 2 == 0) else waist
-        pts.append((cx + math.cos(ang) * r, cy + math.sin(ang) * r))
-    dr = ImageDraw.Draw(core_img)
-    dr.polygon(pts, fill=(*body_rgb, int(round(min(255.0, 252.0 * strength)))))
-    cr = max(1.4, radius * 0.30)
-    dr.ellipse((cx - cr, cy - cr, cx + cr, cy + cr), fill=(*core_rgb, int(round(min(255.0, 255.0 * strength)))))
-
-def _draw_brilliance_mote(core_img, glow_img, center_fx, radius, strength, variant="base", palette_idx=0):
-    """Render a crisp glowing stardust pinpoint (pure white on Base; opalescent white / very pale Pure Brilliance cyan on Awakened)."""
-    if strength < 0.05 or radius < 0.8:
-        return
-    cx, cy = float(center_fx[0]), float(center_fx[1])
-    gr = radius * 2.40
-    if variant == "awakened":
-        core_rgb, glow_rgb = OPAL_STARDUST_PALETTE[palette_idx % len(OPAL_STARDUST_PALETTE)]
-    else:
-        core_rgb, glow_rgb = (255, 255, 255), (228, 230, 234)
-    ImageDraw.Draw(glow_img).ellipse(
-        (cx - gr, cy - gr, cx + gr, cy + gr),
-        fill=(*glow_rgb, int(round(min(255.0, 178.0 * strength)))),
-    )
-    ImageDraw.Draw(core_img).ellipse(
-        (cx - radius, cy - radius, cx + radius, cy + radius),
-        fill=(*core_rgb, int(round(min(255.0, 254.0 * strength)))),
-    )
-
 # Exact orthonormal DST held-screen basis in 1536x1024 master coords (verified against build_eclipse_shiv.MATRIX):
 # SCREEN_UP_MASTER -> (0, -1) screen UP; SCREEN_LEFT_MASTER -> (-1, 0) screen LEFT (outward from black dorsal spine)
 SCREEN_UP_MASTER = np.array((-0.8089, 0.5880), dtype=np.float64)
 SCREEN_LEFT_MASTER = np.array((-0.5880, -0.8089), dtype=np.float64)
 
-# Tight sub-crop inside FXBOX covering the red-circled black dorsal spine & its compact burning torch flame
+# Tight sub-crops inside FXBOX covering the black dorsal spine flames and the cutting-edge moonlight aura
 FLAME_SUB = (38, 128, 608, 688)  # relative to FXBOX[:2] -> master x in [110, 680], y in [140, 700]
+EDGE_SUB = (218, 28, 738, 728)   # relative to FXBOX[:2] -> master x in [290, 810], y in [40, 740]
 
 def _exact_edt_2d(mask_bool, max_r=64):
     """Fast separable exact 2D Euclidean Distance Transform outside mask_bool (pure NumPy)."""
@@ -1001,95 +947,139 @@ def _render_spine_torch_flame(t, flame_amp, beat_amp, variant="base"):
 
     return back_flame, front_flame
 
-# Per-phase cohesive spine shadow-flame & minimalist lunar stardust profiles across all 8 moon phases:
-# (flow_dir, flame_amp, lunar_amp, ember_count, star_count, dust_count, nerve_beat_amp, is_full)
+@lru_cache(maxsize=1)
+def _edge_moonlight_grid():
+    """Precompute exact pixel-true 2D distance field along the curved cutting-edge blade & tip for soft moonlight aura."""
+    sx0, sy0, sx1, sy1 = EDGE_SUB
+    x0, y0, x1, y1 = FXBOX[0] + sx0, FXBOX[1] + sy0, FXBOX[0] + sx1, FXBOX[1] + sy1
+    m_crop = master().crop((x0, y0, x1, y1))
+    sub_alpha = np.asarray(m_crop.getchannel("A"), dtype=np.float32) / 255.0
+    solid = sub_alpha > 0.5
+
+    my, mx = np.mgrid[y0:y1, x0:x1].astype(np.float32)
+    lungo = ((mx - 329.0) * 0.606 - (my - 633.0) * 0.797) / 667.0
+    transverse = (mx - 329.0) * 0.797 + (my - 633.0) * 0.606
+    guard_m = ease(((mx - 235.0) * 0.70 - (my - 657.0) * 0.72 + 38.0) / 41.0)
+
+    # Exact pixel-true cutting-edge crystal blade mask (excludes handle, eye & black dorsal spine hooks)
+    edge_solid = solid & (guard_m > 0.42) & (lungo >= 0.06) & ((transverse > -4.0) | (lungo > 0.73))
+    dist_out = _exact_edt_2d(edge_solid, max_r=44)
+    dist_in = _exact_edt_2d(~solid, max_r=12)
+
+    # Strictly keep moonlight aura radiating along the cutting edge & curved white tip (ZERO leak onto black dorsal spine!)
+    edge_side = np.maximum(
+        ease((transverse + 2.0) / 18.0),
+        ease((lungo - 0.72) / 0.11),
+    )
+    edge_allow = (
+        edge_side
+        * ease((guard_m - 0.28) / 0.20)
+        * ease((lungo - 0.04) / 0.12)
+    ).astype(np.float32)
+    return dist_out, dist_in, lungo.astype(np.float32), transverse.astype(np.float32), edge_allow, sub_alpha
+
+def _render_edge_moonlight_aura(t, flow_dir, lunar_amp, variant="base"):
+    """Render a soft, serene moonlight glow radiating gently from the cutting blade edge (pure white on Base; opalescent rainbow-white on Awakened)."""
+    dist_out, dist_in, lungo, transverse, edge_allow, sub_alpha = _edge_moonlight_grid()
+
+    # Smooth living moonlight breath & silk-like phase wave (continuous on full moon too — never frozen!)
+    breath = 0.88 + 0.12 * math.sin(math.tau * t + 0.5)
+    flow_w1 = 0.5 + 0.5 * np.sin(math.tau * (1.8 * lungo - flow_dir * 1.0 * t) + 0.3)
+    flow_w2 = 0.5 + 0.5 * np.sin(math.tau * (3.2 * lungo - flow_dir * 2.0 * t) + 2.1)
+    shimmer = 0.74 + 0.26 * (0.65 * flow_w1 + 0.35 * flow_w2)
+
+    # Subtle, refined moonlight reach: ~16-24px soft halo on 1536x1024 (~6-9px soft glow in-game — ethereal & restrained!)
+    reach = (15.5 + 4.5 * flow_w1) * (0.82 + 0.22 * lunar_amp) * breath
+    # Combine crisp near-edge moonlight bloom + smooth airy moonbeam halo falloff
+    inner_bloom = np.exp(-((dist_out / 5.2) ** 1.15)) * 0.56
+    outer_veil = np.exp(-((dist_out / np.maximum(reach, 4.0)) ** 1.40)) * 0.44
+    # Fade smoothly to clean zero before the 44px EDT border so no hard cutoff exists
+    far_fade = ease((38.0 - dist_out) / 14.0)
+    halo_a = np.clip((inner_bloom + outer_veil) * far_fade * edge_allow * shimmer * lunar_amp * 0.86, 0.0, 0.80)
+
+    # Color of radiating moonlight:
+    if variant == "awakened":
+        # Luminous opalescent rainbow-white ("刀身五彩斑斓白的白光") + whisper of pale Pure Brilliance ice-cyan
+        opal_ang = lungo * 8.4 - flow_dir * math.tau * t + (transverse / 90.0) * 1.4 + dist_out * 0.032
+        core_w = np.exp(-((dist_out / 4.2) ** 1.25))
+        r = 232.0 + 24.0 * np.cos(opal_ang) + 8.0 * np.cos(opal_ang * 1.65 + 1.0)
+        g = 236.0 + 20.0 * np.cos(opal_ang - 2.12) + 8.0 * np.cos(opal_ang * 1.65 - 0.9)
+        b = 244.0 + 20.0 * np.cos(opal_ang - 4.18) + 7.0 * np.cos(opal_ang * 1.65 + 2.3)
+        # Whisper of pale Pure Brilliance cyan-white in the soft outer moonlight veil
+        cyan_k = ease((dist_out - 5.0) / 15.0) * 0.24
+        r = r * (1.0 - cyan_k) + 210.0 * cyan_k
+        g = g * (1.0 - cyan_k) + 246.0 * cyan_k
+        b = b * (1.0 - cyan_k) + 255.0 * cyan_k
+        # Crisp pearlescent white kiss right along the immediate razor bevel
+        r = r + (255.0 - r) * (core_w * 0.26)
+        g = g + (255.0 - g) * (core_w * 0.26)
+        b = b + (255.0 - b) * (core_w * 0.26)
+    else:
+        # Base (non-awakened): 100% pure clean moonlight white ("纯白的白光")
+        core_w = np.exp(-((dist_out / 5.5) ** 1.2))
+        r = 244.0 + 11.0 * core_w
+        g = 246.0 + 9.0 * core_w
+        b = 250.0 + 5.0 * core_w
+
+    back_rgba = np.zeros((*dist_out.shape, 4), dtype=np.uint8)
+    back_rgba[:, :, 0] = np.clip(np.rint(r), 0, 255).astype(np.uint8)
+    back_rgba[:, :, 1] = np.clip(np.rint(g), 0, 255).astype(np.uint8)
+    back_rgba[:, :, 2] = np.clip(np.rint(b), 0, 255).astype(np.uint8)
+    back_rgba[:, :, 3] = np.clip(np.rint(halo_a * 255.0), 0, 255).astype(np.uint8)
+    back_glow = Image.fromarray(back_rgba, "RGBA")
+
+    # Delicate luminous moonlight rim sheen softly kissing the outer ~5px bevel of the cutting blade itself
+    rim_a = np.clip(sub_alpha * ease((6.0 - dist_in) / 4.2) * edge_allow * shimmer * lunar_amp * 0.26, 0.0, 0.30)
+    front_rgba = np.zeros((*dist_out.shape, 4), dtype=np.uint8)
+    front_rgba[:, :, 0] = back_rgba[:, :, 0]
+    front_rgba[:, :, 1] = back_rgba[:, :, 1]
+    front_rgba[:, :, 2] = back_rgba[:, :, 2]
+    front_rgba[:, :, 3] = np.clip(np.rint(rim_a * 255.0), 0, 255).astype(np.uint8)
+    front_glow = Image.fromarray(front_rgba, "RGBA")
+
+    return back_glow, front_glow
+
+# Per-phase ignited dorsal shadow-flame & soft cutting-edge moonlight aura profiles across all 8 moon phases:
+# (flow_dir, flame_amp, lunar_amp, unused_a, unused_b, unused_c, nerve_beat_amp, is_full)
 PHASE_VFX = (
-    # new: richest compact burning torch flame strictly on the black dorsal spine; ZERO lunar stardust
-    (+1, 1.00, 0.00, 0, 0,  0, 1.00, False),
-    # waxing_quarter: strong burning spine flame + minimal emerging lunar stardust
-    (+1, 0.92, 0.48, 0, 2,  7, 0.92, False),
-    # waxing_half: balanced burning spine flame + delicate sparse lunar stardust
-    (+1, 0.86, 0.80, 0, 3, 10, 0.86, False),
-    # waxing_threequarter: sleek burning spine flame + airy lunar stardust streaming guard -> tip
-    (+1, 0.76, 0.92, 0, 4, 12, 0.78, False),
-    # full: lively continuous lunar stardust drift (NEVER static!) + sleek wind-flickering shadow flame on spine
-    (+1, 0.68, 1.00, 0, 5, 14, 0.72, True),
-    # waning_threequarter: receding stardust tip -> guard as spine flame deepens
-    (-1, 0.82, 0.80, 0, 3, 10, 0.84, False),
-    # waning_half: rich burning spine flame + soft fading stardust
-    (-1, 0.90, 0.58, 0, 2,  8, 0.90, False),
-    # waning_quarter: intense burning spine flame + last faint stardust specks
-    (-1, 0.96, 0.34, 0, 1,  5, 0.96, False),
+    # new: richest ignited short shadow flames on black dorsal spine; ZERO cutting-edge moonlight glow
+    (+1, 1.00, 0.00, 0, 0, 0, 1.00, False),
+    # waxing_quarter: strong ignited spine flames + whisper-soft emerging moonlight along cutting edge
+    (+1, 0.92, 0.44, 0, 0, 0, 0.92, False),
+    # waxing_half: balanced ignited spine flames + gentle serene moonlight aura along cutting edge
+    (+1, 0.86, 0.72, 0, 0, 0, 0.86, False),
+    # waxing_threequarter: sleek ignited spine flames + luminous flowing moonlight glow guard -> tip
+    (+1, 0.76, 0.88, 0, 0, 0, 0.78, False),
+    # full: serene, breathing & continuously flowing moonlight aura (NEVER static!) + sleek dorsal shadow flame
+    (+1, 0.68, 1.00, 0, 0, 0, 0.72, True),
+    # waning_threequarter: receding moonlight glow tip -> guard as spine flame deepens
+    (-1, 0.82, 0.76, 0, 0, 0, 0.84, False),
+    # waning_half: rich ignited spine flames + soft fading moonlight glow
+    (-1, 0.90, 0.54, 0, 0, 0, 0.90, False),
+    # waning_quarter: intense ignited spine flames + faint dying moonlight rim
+    (-1, 0.96, 0.30, 0, 0, 0, 0.96, False),
 )
 
-def _contour_point(u, side, offset):
-    """Sample a clean point hugging SPINE (side=-1) or EDGE (side=+1) at outward offset."""
-    u_clamped = min(max(u, 0.0), 1.0)
-    p_sp, p_ed, _, tan, n_edge = blade_frame(u_clamped)
-    if u > 1.0:
-        over = (u - 1.0) * 620.0
-        p_sp = p_sp + tan * over
-        p_ed = p_ed + tan * over
-    if side < 0:
-        pos = p_sp - n_edge * offset
-        out_n = -n_edge
-    else:
-        pos = p_ed + n_edge * offset
-        out_n = n_edge
-    return pos, tan, out_n
-
 def _build_tai_chi_layers(phase_id, n, variant="base"):
-    """Render cohesive fluid torch-like shadow flame strictly on the black dorsal spine + restrained lunar stardust."""
+    """Render exact-contour ignited dorsal spine flames + soft moonlight cutting-edge aura (no scattered particles)."""
     j = PHASES.index(phase_id)
     t = n / FRAMES
-    (flow_dir, flame_amp, lunar_amp, _, n_star, n_dust, beat_amp, is_full) = PHASE_VFX[j]
+    (flow_dir, flame_amp, lunar_amp, _, _, _, beat_amp, is_full) = PHASE_VFX[j]
 
     size = (FXBOX[2] - FXBOX[0], FXBOX[3] - FXBOX[1])
-    back_core = Image.new("RGBA", size, (0, 0, 0, 0))
-    back_glow = Image.new("RGBA", size, (0, 0, 0, 0))
-    front_core = Image.new("RGBA", size, (0, 0, 0, 0))
-    front_glow = Image.new("RGBA", size, (0, 0, 0, 0))
+    back_layer = Image.new("RGBA", size, (0, 0, 0, 0))
+    front_layer = Image.new("RGBA", size, (0, 0, 0, 0))
 
-    # 1. COHESIVE FLUID TORCH-LIKE SHADOW FLAME strictly on the red-circled black dorsal spine
+    # 1. Exact-contour ignited short shadow flames along the black dorsal spine
     back_flame, front_flame = _render_spine_torch_flame(t, flame_amp, beat_amp, variant=variant)
-
-    # 2. Minimalist Restrained Drifting Lunar Stardust along cutting EDGE (刀周极少量细微流光星尘, ZERO on New Moon)
-    if lunar_amp > 0.01:
-        for k in range(n_star):
-            seed_o = (k * 0.618034 + 0.07) % 1.0
-            prog = (t + seed_o) % 1.0
-            u = (0.10 + 0.86 * prog) if flow_dir > 0 else (0.94 - 0.84 * prog)
-            spread = (15.0 + 12.0 * (k % 3)) * (0.28 + 0.72 * ((1.0 - prog) ** 0.68)) + math.cos(math.tau * prog + k) * 3.8
-            spread *= 0.64 + 0.36 * (1.0 - u)
-            pos, _, _ = _contour_point(u, +1, max(5.5, spread))
-            twinkle = 0.42 + 0.58 * (0.5 + 0.5 * math.sin(math.tau * (t * 2.0 + k * 0.41))) ** 1.5
-            env = (math.sin(math.pi * prog) ** 0.52) * lunar_amp * twinkle * 0.96
-            s_rad = (5.8 + 3.2 * (k % 3) / 2.0) * (0.78 + 0.22 * twinkle)
-            c_dst = front_core if (k % 2 == 0) else back_core
-            g_dst = front_glow if (k % 2 == 0) else back_glow
-            _draw_brilliance_star(c_dst, g_dst, pos - FXOR, s_rad, env, tilt=0.22 * (k % 3), variant=variant, palette_idx=k)
-
-        for k in range(n_dust):
-            seed_o = (k * 0.271828 + 0.15) % 1.0
-            prog = (t + seed_o) % 1.0
-            u = (0.08 + 0.90 * prog) if flow_dir > 0 else (0.95 - 0.88 * prog)
-            spread = (10.0 + 16.0 * ((k * 5) % 4) / 3.0) * (0.24 + 0.76 * ((1.0 - prog) ** 0.68)) + math.sin(math.tau * (prog * 1.5 + k * 0.27)) * 4.2
-            spread *= 0.66 + 0.34 * (1.0 - u)
-            pos, _, _ = _contour_point(u, +1, max(4.5, spread))
-            twinkle = 0.46 + 0.54 * (0.5 + 0.5 * math.sin(math.tau * (t * 3.0 + k * 0.33)))
-            env = (math.sin(math.pi * prog) ** 0.50) * lunar_amp * twinkle * 0.94
-            d_rad = 2.0 + 1.5 * ((k * 5) % 4) / 3.0
-            c_dst = front_core if (k % 2 == 0) else back_core
-            g_dst = front_glow if (k % 2 == 0) else back_glow
-            _draw_brilliance_mote(c_dst, g_dst, pos - FXOR, d_rad, env, variant=variant, palette_idx=k)
-
-    # Composite fluid spine torch flame + crisp lunar stardust layers
-    back_layer = back_glow.filter(ImageFilter.GaussianBlur(2.6))
     back_layer.alpha_composite(back_flame, FLAME_SUB[:2])
-    back_layer.alpha_composite(back_core)
-    front_layer = front_glow.filter(ImageFilter.GaussianBlur(2.4))
     front_layer.alpha_composite(front_flame, FLAME_SUB[:2])
-    front_layer.alpha_composite(front_core)
+
+    # 2. Soft radiating moonlight aura strictly along the cutting blade edge (ZERO on New Moon)
+    if lunar_amp > 0.01:
+        back_moon, front_moon = _render_edge_moonlight_aura(t, flow_dir, lunar_amp, variant=variant)
+        back_layer.alpha_composite(back_moon, EDGE_SUB[:2])
+        front_layer.alpha_composite(front_moon, EDGE_SUB[:2])
 
     # Keep front-layer glows cleanly clear of the living eye socket
     eye_fx = _nerve_anatomy()[8]
