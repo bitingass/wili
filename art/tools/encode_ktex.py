@@ -42,16 +42,42 @@ from PIL import Image
 HEADER = struct.Struct("<4sI")
 MIP_HEADER = struct.Struct("<HHHI")
 MIP_COUNT_MASK = 31 << 13
+COMPRESSION_MASK = 31 << 4
 # Preserve the two flags and twelve reserved bits found in current game assets.
-BASE_FLAGS = 0xFFFC0000 | (2 << 4) | (1 << 9)
+COMMON_FLAGS = 0xFFFC0000 | (1 << 9)
+BASE_FLAGS = COMMON_FLAGS | (2 << 4)
+FORMAT_TO_COMP = {
+    "bc3": 2,
+    "dxt5": 2,
+    "argb": 4,
+    "rgba": 4,
+}
 
 
-def mip_sizes(width: int, height: int):
-    """Yield the complete mip chain, including levels smaller than a BC3 block."""
+def _normalize_format(texture_format: str) -> int:
+    key = texture_format.lower()
+    if key not in FORMAT_TO_COMP:
+        raise ValueError(f"Unsupported KTEX texture format: {texture_format!r}")
+    return FORMAT_TO_COMP[key]
+
+
+def _mip_pitch_size(width: int, height: int, compression: int) -> tuple[int, int]:
+    if compression == 2:
+        pitch = ((width + 3) // 4) * 16
+        return pitch, pitch * ((height + 3) // 4)
+    if compression == 4:
+        pitch = width * 4
+        return pitch, pitch * height
+    raise ValueError(f"Unsupported KTEX compression id: {compression}")
+
+
+def mip_sizes(width: int, height: int, compression: int = 2):
+    """Yield the complete mip chain through 1x1."""
     if not (1 <= width <= 65535 and 1 <= height <= 65535):
         raise ValueError("KTEX width and height must fit nonzero uint16 fields")
-    if ((width + 3) // 4) * 16 > 65535:
-        raise ValueError("BC3 row pitch exceeds KTEX's uint16 field")
+    pitch, _ = _mip_pitch_size(width, height, compression)
+    if pitch > 65535:
+        raise ValueError("KTEX row pitch exceeds uint16 field")
     while True:
         yield width, height
         if (width, height) == (1, 1):
@@ -60,28 +86,29 @@ def mip_sizes(width: int, height: int):
 
 
 def tex_info(data: bytes) -> dict:
-    """Strictly validate this encoder's KTEX layout, including all mip payloads."""
+    """Strictly validate this encoder's KTEX layout (BC3 or RGBA), including all mip payloads."""
     if len(data) < HEADER.size:
         raise ValueError("Truncated KTEX header")
     magic, flags = HEADER.unpack_from(data)
-    if magic != b"KTEX" or flags & ~MIP_COUNT_MASK != BASE_FLAGS:
-        raise ValueError("Expected current OpenGL/2D/BC3 KTEX header")
+    compression = (flags >> 4) & 31
+    if magic != b"KTEX" or compression not in (2, 4) or (flags & ~(MIP_COUNT_MASK | COMPRESSION_MASK)) != COMMON_FLAGS:
+        raise ValueError("Expected current OpenGL/2D BC3 or RGBA KTEX header")
     count = (flags >> 13) & 31
     offset = HEADER.size + count * MIP_HEADER.size
     if not count or len(data) < offset:
         raise ValueError("Missing or truncated mip descriptors")
     mips = [MIP_HEADER.unpack_from(data, HEADER.size + i * MIP_HEADER.size)
             for i in range(count)]
-    expected_sizes = list(mip_sizes(*mips[0][:2]))
+    expected_sizes = list(mip_sizes(*mips[0][:2], compression=compression))
     if [m[:2] for m in mips] != expected_sizes:
         raise ValueError("Expected a complete, ordered mip chain through 1x1")
     for width, height, pitch, size in mips:
-        expected_pitch = ((width + 3) // 4) * 16
-        if pitch != expected_pitch or size != pitch * ((height + 3) // 4):
-            raise ValueError("Incorrect BC3 mip pitch or payload size")
+        expected_pitch, expected_size = _mip_pitch_size(width, height, compression)
+        if pitch != expected_pitch or size != expected_size:
+            raise ValueError("Incorrect KTEX mip pitch or payload size")
     if offset + sum(m[3] for m in mips) != len(data):
         raise ValueError("KTEX payload is truncated or has trailing bytes")
-    return {"flags": flags, "compression": 2, "mips": mips}
+    return {"flags": flags, "compression": compression, "mips": mips}
 
 
 def _bc3_payload(image: Image.Image) -> bytes:
@@ -103,9 +130,14 @@ def _bc3_payload(image: Image.Image) -> bytes:
     return dds[128:]
 
 
-def encode_image(image: Image.Image) -> bytes:
-    """Encode straight-alpha artwork; never resize the base level or edit the input."""
-    sizes = list(mip_sizes(*image.size))
+def _rgba_payload(image: Image.Image) -> bytes:
+    return image.convert("RGBA").tobytes()
+
+
+def encode_image(image: Image.Image, texture_format: str = "bc3") -> bytes:
+    """Encode straight-alpha artwork into KTEX (BC3/DXT5 or lossless uncompressed ARGB/RGBA)."""
+    compression = _normalize_format(texture_format)
+    sizes = list(mip_sizes(*image.size, compression=compression))
     original = image.convert("RGBA")
     # Premultiply once at full resolution before generating mips so transparent
     # neighbors do not double-darken fine bright particles/edges at mip levels >= 1.
@@ -123,25 +155,25 @@ def encode_image(image: Image.Image) -> bytes:
             g = ImageChops.darker(g, a)
             b = ImageChops.darker(b, a)
             premultiplied = Image.merge("RGBA", (r, g, b, a))
-        payload = _bc3_payload(premultiplied.transpose(Image.Transpose.FLIP_TOP_BOTTOM))
-        pitch = ((size[0] + 3) // 4) * 16
+        flipped = premultiplied.transpose(Image.Transpose.FLIP_TOP_BOTTOM)
+        payload = _bc3_payload(flipped) if compression == 2 else _rgba_payload(flipped)
+        pitch, _ = _mip_pitch_size(size[0], size[1], compression)
         descriptors.append(MIP_HEADER.pack(*size, pitch, len(payload)))
         payloads.append(payload)
-    data = (HEADER.pack(b"KTEX", BASE_FLAGS | (len(sizes) << 13))
-            + b"".join(descriptors) + b"".join(payloads))
+    flags = COMMON_FLAGS | (compression << 4) | (len(sizes) << 13)
+    data = HEADER.pack(b"KTEX", flags) + b"".join(descriptors) + b"".join(payloads)
     tex_info(data)
     return data
 
 
 def encode_tex(png, output, texture_format="bc3"):
-    """Drop-in explicit callable for the pipeline's BC3 conversion step."""
-    if texture_format.lower() not in ("bc3", "dxt5"):
-        raise ValueError("This portable encoder supports only BC3/DXT5")
+    """Drop-in explicit callable for BC3 or lossless ARGB/RGBA KTEX conversion."""
+    _normalize_format(texture_format)
     source, destination = Path(png), Path(output)
     if source.resolve() == destination.resolve():
         raise ValueError("Input and output must be different files")
     with Image.open(source) as image:
-        data = encode_image(image)
+        data = encode_image(image, texture_format=texture_format)
     destination.parent.mkdir(parents=True, exist_ok=True)
     destination.write_bytes(data)
     return tex_info(data)
@@ -155,7 +187,11 @@ def decode_mip(data: bytes, level: int = 0, *, unpremultiply: bool = True):
         raise ValueError("Mip level is outside the chain")
     width, height, _, size = mips[level]
     offset = HEADER.size + MIP_HEADER.size * len(mips) + sum(m[3] for m in mips[:level])
-    image = Image.frombytes("RGBA", (width, height), data[offset:offset + size], "bcn", (3,))
+    raw = data[offset:offset + size]
+    if info["compression"] == 2:
+        image = Image.frombytes("RGBA", (width, height), raw, "bcn", (3,))
+    else:
+        image = Image.frombytes("RGBA", (width, height), raw)
     image = image.transpose(Image.Transpose.FLIP_TOP_BOTTOM)
     if unpremultiply:
         image = Image.frombytes("RGBa", image.size, image.tobytes()).convert("RGBA")
@@ -163,14 +199,14 @@ def decode_mip(data: bytes, level: int = 0, *, unpremultiply: bool = True):
 
 
 def self_test() -> dict:
-    """Exercise header, transparency, orientation, small/NPOT mips and file I/O."""
+    """Exercise header, transparency, orientation, small/NPOT mips, lossless RGBA, and file I/O."""
     image = Image.new("RGBA", (16, 16))
     swatches = [(255, 0, 0, 255), (0, 255, 0, 128),
                 (0, 0, 255, 0), (255, 255, 0, 255)]
     for color, box in zip(swatches, [(0, 0, 8, 8), (8, 0, 16, 8),
                                       (0, 8, 8, 16), (8, 8, 16, 16)]):
         image.paste(color, box)
-    data = encode_image(image)
+    data = encode_image(image, "bc3")
     info = tex_info(data)
     # Literal expected header, independent of the writer's shifts/constants.
     assert data[:8] == bytes.fromhex("4b54455820a2fcff")
@@ -183,14 +219,30 @@ def self_test() -> dict:
         assert max(abs(a - b) for a, b in zip(raw.getpixel(xy), color)) <= 4
     restored = decode_mip(data)
     assert restored.getpixel((10, 2))[1] >= 250  # no double premultiplication
-    assert encode_image(image) == data
+    assert encode_image(image, "bc3") == data
+
+    # Lossless uncompressed ARGB/RGBA round-trip (comp=4)
+    rgba_data = encode_image(image, "argb")
+    rgba_info = tex_info(rgba_data)
+    assert rgba_info["compression"] == 4
+    assert rgba_data[:8] == bytes.fromhex("4b54455840a2fcff")
+    assert rgba_info["mips"] == [(16, 16, 64, 1024), (8, 8, 32, 256),
+                                 (4, 4, 16, 64), (2, 2, 8, 16), (1, 1, 4, 4)]
+    rgba_raw = decode_mip(rgba_data, unpremultiply=False)
+    for xy, color in zip([(2, 2), (10, 2), (2, 10), (10, 10)], expected):
+        assert rgba_raw.getpixel(xy) == color
+    # Verify 128x128 ARGB header matches Klei's images/modicon.tex (0xfffd0240)
+    modicon_like = encode_image(Image.new("RGBA", (128, 128), (12, 34, 56, 255)), "argb")
+    assert tex_info(modicon_like)["flags"] == 0xFFFD0240
+
     tested_sizes = [(1, 1), (2, 2), (3, 5), (7, 9), (1, 16), (16, 1), (32, 8)]
-    for size in tested_sizes:
-        candidate = encode_image(Image.new("RGBA", size, (64, 128, 192, 128)))
-        mip_info = tex_info(candidate)["mips"]
-        for index, mip in enumerate(mip_info):
-            assert decode_mip(candidate, index).size == mip[:2]
-        assert mip_info[-1] == (1, 1, 16, 16)
+    for fmt in ("bc3", "argb"):
+        for size in tested_sizes:
+            candidate = encode_image(Image.new("RGBA", size, (64, 128, 192, 128)), fmt)
+            mip_info = tex_info(candidate)["mips"]
+            for index, mip in enumerate(mip_info):
+                assert decode_mip(candidate, index).size == mip[:2]
+            assert mip_info[-1][:2] == (1, 1)
     for invalid in [data[:7], data[:-1], data + b"\0"]:
         try:
             tex_info(invalid)
@@ -201,12 +253,14 @@ def self_test() -> dict:
     with tempfile.TemporaryDirectory(prefix="wili_ktex_test_") as temp:
         source, output = Path(temp) / "input.png", Path(temp) / "output.tex"
         image.save(source)
-        assert encode_tex(source, output) == info
+        assert encode_tex(source, output, "bc3") == info
         assert output.read_bytes() == data
+        assert encode_tex(source, output, "argb") == rgba_info
+        assert output.read_bytes() == rgba_data
     return {"passed": True, "swatch_size": image.size, "mips": len(info["mips"]),
             "additional_sizes": tested_sizes, "checked": ["header", "pitch", "mip chain",
-            "BC3 decode", "vertical orientation", "premultiplied alpha", "determinism",
-            "truncated input rejection", "file round trip"]}
+            "BC3 decode", "lossless RGBA/ARGB", "vertical orientation", "premultiplied alpha",
+            "determinism", "truncated input rejection", "file round trip"]}
 
 
 def main():
@@ -214,7 +268,7 @@ def main():
                                      formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("--input", type=Path)
     parser.add_argument("--out", type=Path)
-    parser.add_argument("--format", choices=["bc3", "dxt5"], default="bc3")
+    parser.add_argument("--format", choices=["bc3", "dxt5", "argb", "rgba"], default="bc3")
     parser.add_argument("--self-test", action="store_true")
     args = parser.parse_args()
     if args.self_test:

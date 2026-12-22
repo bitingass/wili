@@ -1213,3 +1213,83 @@ def weapon(phase_id, state="balanced", time=0.0, variant="base"):
     return _weapon(phase_id, cel_index(time), variant=variant).copy()
 
 
+MOON_EDGE_FRAMES = 15
+
+
+@lru_cache(maxsize=64)
+def moon_edge_bloom_cel(n, flow_dir=+1, variant="base"):
+    """Direct straight-alpha cutting-edge moonlight cel tailored for DST native GPU SetSymbolBloom (zero light_overlay noise)."""
+    dist_out, dist_in, lungo, transverse, edge_allow, sub_alpha = _edge_moonlight_grid()
+    t = (n % MOON_EDGE_FRAMES) / float(MOON_EDGE_FRAMES)
+
+    breath = 0.86 + 0.14 * math.sin(math.tau * t + 0.4)
+    flow_w1 = 0.5 + 0.5 * np.sin(math.tau * (1.7 * lungo - flow_dir * 1.0 * t) + 0.3)
+    flow_w2 = 0.5 + 0.5 * np.sin(math.tau * (3.1 * lungo - flow_dir * 2.0 * t) + 2.0)
+    shimmer = 0.72 + 0.28 * (0.65 * flow_w1 + 0.35 * flow_w2)
+
+    # Crisp clean luminous ribbon hugging the cutting bevel + tight soft outer veil;
+    # DST's native GPU SetSymbolBloom shader expands this smoothly at native screen resolution!
+    reach = (11.5 + 3.5 * flow_w1) * breath
+    outer_a = (
+        np.exp(-((dist_out / 3.8) ** 1.15)) * 0.62
+        + np.exp(-((dist_out / np.maximum(reach, 3.5)) ** 1.45)) * 0.38
+    ) * ease((26.0 - dist_out) / 10.0) * (1.0 - sub_alpha * 0.65)
+    inner_a = sub_alpha * ease((6.5 - dist_in) / 4.2) * 0.44
+    alpha = np.clip(np.maximum(outer_a, inner_a) * edge_allow * shimmer * 0.90, 0.0, 0.88)
+
+    if variant == "awakened":
+        opal_ang = lungo * 8.2 - flow_dir * math.tau * t + (transverse / 90.0) * 1.3 + dist_out * 0.03
+        core_w = np.exp(-((dist_out / 3.8) ** 1.25))
+        r = 228.0 + 26.0 * np.cos(opal_ang) + 8.0 * np.cos(opal_ang * 1.6 + 1.0)
+        g = 236.0 + 19.0 * np.cos(opal_ang - 2.12) + 7.0 * np.cos(opal_ang * 1.6 - 0.9)
+        b = 246.0 + 18.0 * np.cos(opal_ang - 4.18) + 6.0 * np.cos(opal_ang * 1.6 + 2.3)
+        cyan_k = ease((dist_out - 3.5) / 12.0) * 0.28
+        r = r * (1.0 - cyan_k) + 198.0 * cyan_k
+        g = g * (1.0 - cyan_k) + 245.0 * cyan_k
+        b = b * (1.0 - cyan_k) + 255.0 * cyan_k
+        r = r + (255.0 - r) * (core_w * 0.28)
+        g = g + (255.0 - g) * (core_w * 0.28)
+        b = b + (255.0 - b) * (core_w * 0.28)
+    else:
+        core_w = np.exp(-((dist_out / 4.5) ** 1.2))
+        r = 246.0 + 9.0 * core_w
+        g = 248.0 + 7.0 * core_w
+        b = 252.0 + 3.0 * core_w
+
+    rgba = np.zeros((*dist_out.shape, 4), dtype=np.uint8)
+    rgba[:, :, 0] = np.clip(np.rint(r), 0, 255).astype(np.uint8)
+    rgba[:, :, 1] = np.clip(np.rint(g), 0, 255).astype(np.uint8)
+    rgba[:, :, 2] = np.clip(np.rint(b), 0, 255).astype(np.uint8)
+    rgba[:, :, 3] = np.clip(np.rint(alpha * 255.0), 0, 255).astype(np.uint8)
+
+    full = Image.new("RGBA", SIZE, (0, 0, 0, 0))
+    full.paste(Image.fromarray(rgba, "RGBA"), (FXBOX[0] + EDGE_SUB[0], FXBOX[1] + EDGE_SUB[1]))
+    return full
+
+
+@lru_cache(maxsize=32)
+def nerve_pulse_cel(n):
+    """Direct straight-alpha Shadow Atrium pure matte-black tree-branch pulsation overlay (Awakened only, zero noise)."""
+    dist_out, _, _, _, branch_travel, swell_allow, _, _, _ = _nerve_anatomy()
+    t = (n % FRAMES) / float(FRAMES)
+    beat = _atrium_pulse(t - 0.24 * branch_travel)
+
+    # Pure matte-black capillary wall swell expanding smoothly outward along every crystal-embedded nerve fork
+    swell_radius = 4.6 * beat
+    swell_alpha = ease((swell_radius - dist_out) / 2.15) * (dist_out > 0.0) * swell_allow
+    # Keep gentle living tone on existing black branch cores at diastolic rest so every frame has a clean stable bbox
+    core_pulse = ease((1.8 - dist_out) / 1.4) * swell_allow * (0.08 + 0.35 * beat)
+    alpha = np.clip(np.maximum(swell_alpha, core_pulse), 0.0, 0.96)
+
+    rgba = np.zeros((*dist_out.shape, 4), dtype=np.uint8)
+    rgba[:, :, 0] = 7
+    rgba[:, :, 1] = 7
+    rgba[:, :, 2] = 9
+    rgba[:, :, 3] = np.clip(np.rint(alpha * 255.0), 0, 255).astype(np.uint8)
+
+    full = Image.new("RGBA", SIZE, (0, 0, 0, 0))
+    full.paste(Image.fromarray(rgba, "RGBA"), METAL[:2])
+    return full
+
+
+

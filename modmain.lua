@@ -14,6 +14,8 @@ Assets = {Asset("ANIM", "anim/wili_scimitar_attack.zip"), Asset("ANIM", "anim/wi
           Asset("IMAGE", "images/avatars/self_inspect_wili.tex"),
           Asset("ATLAS", "images/avatars/self_inspect_wili.xml"), Asset("IMAGE", "images/inventoryimages/scimitar.tex"),
           Asset("ATLAS", "images/inventoryimages/scimitar.xml"),
+          Asset("IMAGE", "images/inventoryimages/scimitar_upgraded.tex"),
+          Asset("ATLAS", "images/inventoryimages/scimitar_upgraded.xml"),
           Asset("IMAGE", "images/names_wili.tex"),
           Asset("ATLAS", "images/names_wili.xml"),
           Asset("IMAGE", "images/names_gold_wili.tex"),
@@ -35,6 +37,7 @@ AddMinimapAtlas("images/map_icons/wili.xml")
 local register_inv_atlas = RegisterInventoryItemAtlas or GLOBAL.RegisterInventoryItemAtlas
 if register_inv_atlas ~= nil then
     register_inv_atlas(GLOBAL.resolvefilepath("images/inventoryimages/scimitar.xml"), "scimitar.tex")
+    register_inv_atlas(GLOBAL.resolvefilepath("images/inventoryimages/scimitar_upgraded.xml"), "scimitar_upgraded.tex")
 end
 
 -- Change Wili's attack speed on both the server and the predicting client.
@@ -653,7 +656,7 @@ local scimitar_upgraded_recipe = AddRecipe("scimitar_upgraded", {
 }, wilitab, GLOBAL.TECH.NONE, {
     canbuild = ScimitarUpgrade.CanBuild,
     no_deconstruction = true,
-}, nil, nil, nil, "wili_builder", "images/inventoryimages/scimitar.xml", "scimitar.tex")
+}, nil, nil, nil, "wili_builder", "images/inventoryimages/scimitar_upgraded.xml", "scimitar_upgraded.tex")
 
 local livinglog_recipe = AddRecipe("livinglog", {Ingredient("nightmarefuel", 1), Ingredient("log", 1)}, wilitab,
     GLOBAL.TECH.NONE, nil, nil, nil, 1, "wili_builder")
