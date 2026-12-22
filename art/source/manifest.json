@@ -164,7 +164,7 @@
         1024
       ]
     },
-    "visual_polish": "Native DST 2.0x lossless RGBA (comp=4) dual banks + native GPU SetSymbolBloom moonlight edge + native 60fps GPU VFXEffect dorsal shadow smoke & Awakened crimson embers + 128x128 lossless ARGB Base/Awakened inventory icons",
+    "visual_polish": "Native DST 2.0x lossless RGBA (comp=4) dual banks + native GPU SetSymbolBloom moonlight edge + native 60fps GPU VFXEffect compact dorsal shadow flames & Awakened crimson embers + 64x64 lossless ARGB Base/Awakened inventory icons",
     "swap_object_carry_scale": 0.9486,
     "ground_burial_fraction": 0.165,
     "dorsal_flame_perspective": "native_dst_vfx_effect_behind_lossless_blade"

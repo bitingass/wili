@@ -17,9 +17,9 @@ local EMBER_TEXTURE = "fx/pixel.tex"
 local REVEAL_SHADER = "shaders/vfx_particle_reveal.ksh"
 local ADD_SHADER = "shaders/vfx_particle_add.ksh"
 
--- Exact dorsal spine center in swap_object local coordinates (computed from build_eclipse_shiv.py projection)
-local SPINE_HELD_X = -21
-local SPINE_HELD_Y = 60
+-- Exact outer dorsal spine ridge center in swap_object local coordinates (projected from SPINE_SLOT_LINES)
+local SPINE_HELD_X = -24
+local SPINE_HELD_Y = 64
 
 -- Mod asset registration resolves file paths in place. Give each prefab its own Asset.
 local edge_assets = {Asset("ANIM", "anim/wili_eclipse_shiv.zip")}
@@ -668,9 +668,9 @@ local CRIMSON_SCALE_ENVELOPE = "wili_eclipse_shiv_crimson_scale"
 local EMBER_COLOUR_ENVELOPE = "wili_eclipse_shiv_ember_col"
 local EMBER_SCALE_ENVELOPE = "wili_eclipse_shiv_ember_scale"
 
-local SMOKE_MAX_LIFETIME = 0.68
-local CRIMSON_MAX_LIFETIME = 0.48
-local EMBER_MAX_LIFETIME = 0.46
+local SMOKE_MAX_LIFETIME = 0.28
+local CRIMSON_MAX_LIFETIME = 0.22
+local EMBER_MAX_LIFETIME = 0.26
 
 local vfx_envelopes_initialized = false
 
@@ -684,46 +684,49 @@ local function InitVfxEnvelopes()
     end
     vfx_envelopes_initialized = true
 
-    -- Pure velvety Nightmare-Fuel black smoke (sleek & crisp behind the lossless blade)
+    -- Compact velvety pitch-black dorsal shadow flames (short tapered tongues hugging the spine, zero giant smoke cloud)
     EnvelopeManager:AddColourEnvelope(SMOKE_COLOUR_ENVELOPE, {
-        { 0.00, IntColour(10, 10, 12, 0) },
-        { 0.18, IntColour(8, 8, 10, 212) },
-        { 0.65, IntColour(6, 6, 8, 175) },
+        { 0.00, IntColour(8, 8, 10, 0) },
+        { 0.16, IntColour(6, 6, 8, 225) },
+        { 0.58, IntColour(5, 5, 7, 195) },
+        { 0.85, IntColour(4, 4, 6, 85) },
         { 1.00, IntColour(4, 4, 6, 0) },
     })
-    local smoke_max = 0.165
+    local smoke_w = 0.044
+    local smoke_h = 0.056
     EnvelopeManager:AddVector2Envelope(SMOKE_SCALE_ENVELOPE, {
-        { 0.00, { smoke_max * 0.34, smoke_max * 0.34 } },
-        { 0.30, { smoke_max * 0.76, smoke_max * 0.76 } },
-        { 0.68, { smoke_max * 0.94, smoke_max * 0.94 } },
-        { 1.00, { smoke_max * 1.06, smoke_max * 1.06 } },
+        { 0.00, { smoke_w * 0.55, smoke_h * 0.55 } },
+        { 0.24, { smoke_w * 1.00, smoke_h * 1.00 } },
+        { 0.62, { smoke_w * 0.86, smoke_h * 0.92 } },
+        { 1.00, { smoke_w * 0.34, smoke_h * 0.44 } },
     })
 
-    -- Awakened ONLY: restrained deep Nightmare-Fuel dark crimson heart tucked inside the black smoke
+    -- Awakened ONLY: restrained deep Nightmare-Fuel dark crimson heart tucked strictly inside the compact black flames
     EnvelopeManager:AddColourEnvelope(CRIMSON_COLOUR_ENVELOPE, {
-        { 0.00, IntColour(105, 14, 20, 0) },
-        { 0.22, IntColour(132, 18, 24, 152) },
-        { 0.65, IntColour(92, 12, 16, 105) },
-        { 1.00, IntColour(55, 6, 10, 0) },
+        { 0.00, IntColour(96, 12, 18, 0) },
+        { 0.24, IntColour(122, 16, 22, 130) },
+        { 0.65, IntColour(84, 10, 14, 85) },
+        { 1.00, IntColour(48, 5, 8, 0) },
     })
-    local crimson_max = 0.072
+    local crimson_w = 0.024
+    local crimson_h = 0.032
     EnvelopeManager:AddVector2Envelope(CRIMSON_SCALE_ENVELOPE, {
-        { 0.00, { crimson_max * 0.45, crimson_max * 0.45 } },
-        { 0.35, { crimson_max * 0.94, crimson_max * 0.94 } },
-        { 0.75, { crimson_max * 1.00, crimson_max * 1.00 } },
-        { 1.00, { crimson_max * 0.68, crimson_max * 0.68 } },
+        { 0.00, { crimson_w * 0.55, crimson_h * 0.55 } },
+        { 0.30, { crimson_w * 1.00, crimson_h * 1.00 } },
+        { 0.72, { crimson_w * 0.82, crimson_h * 0.88 } },
+        { 1.00, { crimson_w * 0.35, crimson_h * 0.45 } },
     })
 
-    -- Awakened ONLY: delicate pinpoint Nightmare-Fuel crimson micro-embers with native GPU Bloom
+    -- Awakened ONLY: ultra-delicate pinpoint Nightmare-Fuel crimson micro-embers with native GPU Bloom
     EnvelopeManager:AddColourEnvelope(EMBER_COLOUR_ENVELOPE, {
-        { 0.00, IntColour(185, 36, 44, 172) },
-        { 0.45, IntColour(140, 20, 26, 112) },
-        { 1.00, IntColour(60, 8, 12, 0) },
+        { 0.00, IntColour(175, 32, 40, 155) },
+        { 0.45, IntColour(130, 18, 24, 96) },
+        { 1.00, IntColour(52, 6, 10, 0) },
     })
     EnvelopeManager:AddVector2Envelope(EMBER_SCALE_ENVELOPE, {
-        { 0.00, { 0.022, 0.022 } },
-        { 0.50, { 0.017, 0.017 } },
-        { 1.00, { 0.008, 0.008 } },
+        { 0.00, { 0.013, 0.013 } },
+        { 0.50, { 0.010, 0.010 } },
+        { 1.00, { 0.005, 0.005 } },
     })
 end
 
@@ -750,9 +753,9 @@ local function make_spine_vfx(upgraded)
         local effect = inst.entity:AddVFXEffect()
         effect:InitEmitters(upgraded and 3 or 1)
 
-        -- Emitter 0: Velvety pitch-black dorsal shadow smoke wisps (renders cleanly behind the lossless blade)
+        -- Emitter 0: Compact velvety pitch-black dorsal shadow flames (strictly behind blade & Phase Eye)
         effect:SetRenderResources(0, ANIM_SMOKE_TEXTURE, REVEAL_SHADER)
-        effect:SetMaxNumParticles(0, 64)
+        effect:SetMaxNumParticles(0, 96)
         effect:SetRotationStatus(0, true)
         effect:SetMaxLifetime(0, SMOKE_MAX_LIFETIME)
         effect:SetColourEnvelope(0, SMOKE_COLOUR_ENVELOPE)
@@ -761,14 +764,17 @@ local function make_spine_vfx(upgraded)
         effect:EnableBloomPass(0, false)
         effect:SetUVFrameSize(0, 1, 1)
         effect:SetSortOrder(0, 0)
-        effect:SetSortOffset(0, -1)
-        effect:SetRadius(0, 2.5)
-        effect:SetDragCoefficient(0, 0.06)
+        effect:SetSortOffset(0, -3)
+        effect:SetRadius(0, 2.0)
+        effect:SetDragCoefficient(0, 0.14)
+        if effect.SetKillOnEntityDeath ~= nil then
+            effect:SetKillOnEntityDeath(0, true)
+        end
 
         if upgraded then
             -- Emitter 1: Subtle deep Nightmare-Fuel dark-crimson inner heart wisps
             effect:SetRenderResources(1, ANIM_SMOKE_TEXTURE, REVEAL_SHADER)
-            effect:SetMaxNumParticles(1, 32)
+            effect:SetMaxNumParticles(1, 48)
             effect:SetRotationStatus(1, true)
             effect:SetMaxLifetime(1, CRIMSON_MAX_LIFETIME)
             effect:SetColourEnvelope(1, CRIMSON_COLOUR_ENVELOPE)
@@ -777,20 +783,26 @@ local function make_spine_vfx(upgraded)
             effect:EnableBloomPass(1, false)
             effect:SetUVFrameSize(1, 1, 1)
             effect:SetSortOrder(1, 0)
-            effect:SetSortOffset(1, -1)
-            effect:SetDragCoefficient(1, 0.08)
+            effect:SetSortOffset(1, -2)
+            effect:SetDragCoefficient(1, 0.16)
+            if effect.SetKillOnEntityDeath ~= nil then
+                effect:SetKillOnEntityDeath(1, true)
+            end
 
-            -- Emitter 2: Delicate pinpoint crimson micro-embers with native GPU Bloom
+            -- Emitter 2: Ultra-delicate pinpoint crimson micro-embers with native GPU Bloom
             effect:SetRenderResources(2, EMBER_TEXTURE, ADD_SHADER)
-            effect:SetMaxNumParticles(2, 36)
+            effect:SetMaxNumParticles(2, 32)
             effect:SetMaxLifetime(2, EMBER_MAX_LIFETIME)
             effect:SetColourEnvelope(2, EMBER_COLOUR_ENVELOPE)
             effect:SetScaleEnvelope(2, EMBER_SCALE_ENVELOPE)
             effect:SetBlendMode(2, BLENDMODE.Additive)
             effect:EnableBloomPass(2, true)
             effect:SetSortOrder(2, 0)
-            effect:SetSortOffset(2, 1)
-            effect:SetDragCoefficient(2, 0.10)
+            effect:SetSortOffset(2, -1)
+            effect:SetDragCoefficient(2, 0.14)
+            if effect.SetKillOnEntityDeath ~= nil then
+                effect:SetKillOnEntityDeath(2, true)
+            end
         end
 
         local tick_time = TheSim ~= nil and TheSim:GetTickTime() or (1 / 30)
@@ -833,52 +845,72 @@ local function make_spine_vfx(upgraded)
                 inst._last_px = nil
             end
 
-            -- Spine emitter span: held FollowSymbol anchor is already at spine center (-21, +60);
-            -- ground item parent sits at soil y = 0, with planted dorsal spine spanning y in [0.16, 0.44].
-            local base_y = is_held and 0.0 or 0.30
-            local span_y = is_held and 0.14 or 0.13
-            local base_x = is_held and 0.0 or -0.04
+            -- Camera-aligned screen basis so flames ALWAYS stay strictly on the dorsal spine & behind the blade
+            -- regardless of camera rotation (exact technique used by nightsword_lightsbane_fx).
+            local right = TheCamera ~= nil and TheCamera.GetRightVec ~= nil and TheCamera:GetRightVec() or nil
+            local down = TheCamera ~= nil and TheCamera.GetDownVec ~= nil and TheCamera:GetDownVec() or nil
+            local rx, rz = right ~= nil and right.x or 1, right ~= nil and right.z or 0
+            local dx_cam, dz_cam = down ~= nil and down.x or 0, down ~= nil and down.z or 1
 
-            local smoke_pps = (11.0 + 7.0 * phase_rate) * (1.0 + 0.50 * move_boost)
+            local function spine_pos(u, jitter)
+                -- u in [-1, 1]: -1 = lower Slot 3, 0 = middle Slot 2, +1 = upper Slot 1 beside Eye
+                local py, side_shift, depth_shift
+                if is_held then
+                    -- Held FollowSymbol(-24, 64) sits on the outer dorsal spine & auto-mirrors left/right!
+                    py = 0.14 * u
+                    side_shift = 0.0
+                    depth_shift = -0.035
+                else
+                    -- Planted ground dagger: exact outer dorsal spine from Slot 3 (-0.098, y=0.11) to Slot 1 (-0.042, y=0.43)
+                    py = 0.27 + 0.16 * u
+                    side_shift = -0.070 + 0.028 * u
+                    depth_shift = -0.035
+                end
+                local jx = jitter * rand_unit()
+                local jz = jitter * rand_unit()
+                local px = rx * side_shift + dx_cam * depth_shift + jx
+                local pz = rz * side_shift + dz_cam * depth_shift + jz
+                return px, py, pz
+            end
+
+            -- Subtle outward-left wind lick on planted ground dagger so flames drift off the left spine, never behind the right edge
+            local wind_side = is_held and 0.0 or -0.0032
+            local flutter = is_held and 0.0025 or 0.0022
+
+            local smoke_pps = (18.0 + 10.0 * phase_rate) * (1.0 + 0.45 * move_boost)
             smoke_accum = smoke_accum + smoke_pps * tick_time
             while smoke_accum >= 1.0 do
                 smoke_accum = smoke_accum - 1.0
-                local px = base_x + 0.035 * rand_unit()
-                local py = base_y + span_y * rand_unit()
-                local pz = 0.035 * rand_unit()
-                local vx = 0.008 * rand_unit()
-                local vy = 0.034 + 0.014 * math.random()
-                local vz = 0.008 * rand_unit()
-                local lt = SMOKE_MAX_LIFETIME * (0.82 + 0.22 * math.random())
-                effect:AddRotatingParticleUV(0, lt, px, py, pz, vx, vy, vz, math.random() * 360, rand_unit() * 1.8, 0, 0)
+                local px, py, pz = spine_pos(rand_unit(), 0.010)
+                local vx = rx * wind_side + flutter * rand_unit()
+                local vy = 0.015 + 0.007 * math.random()
+                local vz = rz * wind_side + flutter * rand_unit()
+                local lt = SMOKE_MAX_LIFETIME * (0.80 + 0.25 * math.random())
+                effect:AddRotatingParticleUV(0, lt, px, py, pz, vx, vy, vz, math.random() * 360, rand_unit() * 2.0, 0, 0)
             end
 
             if upgraded then
-                local crimson_pps = (4.2 + 2.4 * phase_rate) * (1.0 + 0.35 * move_boost)
+                local crimson_pps = (6.0 + 3.5 * phase_rate) * (1.0 + 0.30 * move_boost)
                 crimson_accum = crimson_accum + crimson_pps * tick_time
                 while crimson_accum >= 1.0 do
                     crimson_accum = crimson_accum - 1.0
-                    local px = base_x + 0.020 * rand_unit()
-                    local py = base_y + (span_y * 0.85) * rand_unit()
-                    local pz = 0.020 * rand_unit()
-                    local vx = 0.005 * rand_unit()
-                    local vy = 0.028 + 0.010 * math.random()
-                    local vz = 0.005 * rand_unit()
-                    local lt = CRIMSON_MAX_LIFETIME * (0.82 + 0.22 * math.random())
+                    local px, py, pz = spine_pos(rand_unit() * 0.85, 0.007)
+                    local vx = rx * (wind_side * 0.8) + 0.0020 * rand_unit()
+                    local vy = 0.012 + 0.006 * math.random()
+                    local vz = rz * (wind_side * 0.8) + 0.0020 * rand_unit()
+                    local lt = CRIMSON_MAX_LIFETIME * (0.80 + 0.25 * math.random())
                     effect:AddRotatingParticleUV(1, lt, px, py, pz, vx, vy, vz, math.random() * 360, rand_unit() * 1.4, 0, 0)
                 end
 
-                local ember_pps = (3.2 + 2.0 * phase_rate) * (1.0 + 0.55 * move_boost)
+                local ember_pps = (2.5 + 1.5 * phase_rate) * (1.0 + 0.45 * move_boost)
                 ember_accum = ember_accum + ember_pps * tick_time
                 while ember_accum >= 1.0 do
                     ember_accum = ember_accum - 1.0
-                    local px = base_x + 0.040 * rand_unit()
-                    local py = base_y + span_y * rand_unit()
-                    local pz = 0.040 * rand_unit()
-                    local vx = 0.014 * rand_unit()
-                    local vy = 0.042 + 0.020 * math.random()
-                    local vz = 0.014 * rand_unit()
-                    local lt = EMBER_MAX_LIFETIME * (0.75 + 0.28 * math.random())
+                    local px, py, pz = spine_pos(rand_unit(), 0.012)
+                    local vx = rx * (wind_side * 1.1) + 0.0040 * rand_unit()
+                    local vy = 0.022 + 0.011 * math.random()
+                    local vz = rz * (wind_side * 1.1) + 0.0040 * rand_unit()
+                    local lt = EMBER_MAX_LIFETIME * (0.75 + 0.30 * math.random())
                     effect:AddParticle(2, lt, px, py, pz, vx, vy, vz)
                 end
             end

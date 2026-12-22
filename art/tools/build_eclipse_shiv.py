@@ -268,17 +268,24 @@ def render_hd_inventory_icon(variant="base", size=128):
         ImageFilter.UnsharpMask(radius=1.1, percent=68, threshold=2)
     )
     out_hi = Image.merge("RGBA", (*rgb_sharp.split(), out_hi.getchannel("A")))
-    return out_hi.convert("RGBa").resize((size, size), R.LANCZOS).convert("RGBA")
+    # Two-stage premultiplied Lanczos downscale (256 -> 128 -> size) with delicate RGB micro-sharpen
+    # produces razor-sharp 64x64 icons that fit DST's native 64x64 ItemTile hotbar slot 1:1 with zero overflow!
+    mid = out_hi.convert("RGBa").resize((128, 128), R.LANCZOS).convert("RGBA")
+    if size == 128:
+        return mid
+    final = mid.convert("RGBa").resize((size, size), R.LANCZOS).convert("RGBA")
+    rgb_f = final.convert("RGB").filter(ImageFilter.UnsharpMask(radius=0.85, percent=45, threshold=3))
+    return Image.merge("RGBA", (*rgb_f.split(), final.getchannel("A")))
 
 
 def build_inventory_icons():
-    """Save 128x128 source PNGs and lossless uncompressed ARGB (comp=4) .tex/.xml icons for Base & Awakened."""
+    """Save exact native DST 64x64 source PNGs and lossless uncompressed ARGB (comp=4) .tex/.xml icons for Base & Awakened."""
     icon_specs = (
         ("base", "scimitar"),
         ("awakened", "scimitar_upgraded"),
     )
     for variant, stem in icon_specs:
-        icon = render_hd_inventory_icon(variant=variant, size=128)
+        icon = render_hd_inventory_icon(variant=variant, size=64)
         png_path = SOURCE / f"ui/images/inventoryimages/{stem}.png"
         png_path.parent.mkdir(parents=True, exist_ok=True)
         icon.save(png_path)
@@ -295,7 +302,7 @@ def build_inventory_icons():
             f'</Elements></Atlas>\n',
             encoding="utf-8",
         )
-        print(f"  Icon ({variant}): {tex_path.relative_to(ROOT)} (128x128 lossless ARGB, {len(tex_bytes):,} bytes)")
+        print(f"  Icon ({variant}): {tex_path.relative_to(ROOT)} (64x64 lossless ARGB, {len(tex_bytes):,} bytes)")
 
 
 def editable_sprites():
