@@ -210,6 +210,13 @@ end
 local function start_eye_ai(inst)
     if not inst:IsValid() then return end
     stop_eye_ai(inst)
+    -- Only the Awakened Eclipse Shiv has living eye gaze movement & blinking;
+    -- Base scimitar keeps a still, centered 8-phase moon eye.
+    if not inst._upgraded then
+        inst._eye_gaze = "center"
+        apply_eye_pose(inst, "center")
+        return
+    end
     inst._eye_gaze = inst._eye_gaze or "center"
     apply_eye_pose(inst, inst._eye_gaze)
     schedule_eye_gaze(inst)

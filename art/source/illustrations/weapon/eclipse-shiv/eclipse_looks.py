@@ -270,16 +270,16 @@ EYE_PALETTES = (
 )
 
 # Awakened Phase Eye: same clean white sclera as Base, with obsidian-crimson <-> opalescent pearl-white + pale Pure Brilliance cyan-blue iris:
-# (white_sclera, obsidian_dark_iris, faint_crimson_glint, opalescent_white_iris, lit_brilliance)
+# (white_sclera, obsidian_dark_iris, crimson_ember_ring, opalescent_white_iris, lit_brilliance)
 AWAKENED_EYE_PALETTES = (
-    ((98, 98, 100),   (14, 10, 11), (68, 18, 20), (228, 244, 248), 0.00), # new: white sclera + pitch-black/dark-crimson iris
-    ((152, 152, 154), (16, 11, 12), (72, 19, 21), (234, 246, 250), 0.86), # waxing_quarter
-    ((188, 188, 190), (16, 11, 12), (72, 19, 21), (242, 249, 252), 0.93), # waxing_half
-    ((216, 216, 218), (15, 11, 12), (66, 18, 20), (246, 252, 254), 0.98), # waxing_threequarter
-    ((236, 236, 238), (14, 11, 12), (58, 17, 19), (250, 254, 255), 1.00), # full: white sclera + opalescent pearl-white/pale-cyan iris
-    ((204, 204, 206), (15, 11, 12), (66, 18, 20), (244, 250, 253), 0.96), # waning_threequarter
-    ((172, 172, 174), (16, 11, 12), (72, 19, 21), (238, 247, 251), 0.90), # waning_half
-    ((134, 134, 136), (14, 10, 11), (68, 18, 20), (226, 240, 246), 0.78), # waning_quarter
+    ((98, 98, 100),   (22, 9, 11),  (98, 19, 22),  (228, 244, 248), 0.00), # new: white sclera + dark obsidian-crimson iris
+    ((152, 152, 154), (25, 10, 12), (104, 20, 23), (234, 246, 250), 0.86), # waxing_quarter
+    ((188, 188, 190), (25, 10, 12), (104, 20, 23), (242, 249, 252), 0.93), # waxing_half
+    ((216, 216, 218), (23, 10, 12), (96, 19, 22),  (246, 252, 254), 0.98), # waxing_threequarter
+    ((236, 236, 238), (20, 10, 12), (86, 18, 20),  (250, 254, 255), 1.00), # full: white sclera + opalescent pearl-white/pale-cyan iris
+    ((204, 204, 206), (23, 10, 12), (96, 19, 22),  (244, 250, 253), 0.96), # waning_threequarter
+    ((172, 172, 174), (25, 10, 12), (104, 20, 23), (238, 247, 251), 0.90), # waning_half
+    ((134, 134, 136), (22, 9, 11),  (98, 19, 22),  (226, 240, 246), 0.78), # waning_quarter
 )
 
 def _paint_phase_eye(metal_rgb, j, m_metal_lum, pose="center", variant="base"):
@@ -303,19 +303,19 @@ def _paint_phase_eye(metal_rgb, j, m_metal_lum, pose="center", variant="base"):
         eu = (su - du) / r_iris
         ev = (sv - dv) / r_iris
         r = np.sqrt(np.maximum(eu * eu + ev * ev, 1e-8))
-        inner_ring = np.exp(-((r - 0.62) / 0.20) ** 2) * iris_disc
+        inner_ring = np.exp(-((r - 0.60) / 0.22) ** 2) * iris_disc
         outer_dark = ease((r - 0.68) / 0.32) * iris_disc
 
-        # Dark-moon half: jet pitch-black with only a whisper-faint ~5% Nightmare-Fuel crimson inner thread
+        # Dark-moon half: deep pitch-black obsidian with +10% richer Nightmare-Fuel dark crimson inner glow
         dark_iris = obs_dark_c * (0.72 + 0.28 * nz[..., None])
-        dark_iris = dark_iris + (ember_c - dark_iris) * np.clip(inner_ring * 0.46, 0.0, 1.0)[..., None]
-        dark_iris = dark_iris * (1.0 - 0.68 * outer_dark[..., None]) + np.array((6.0, 5.0, 6.0), dtype=np.float32) * (0.68 * outer_dark[..., None])
+        dark_iris = dark_iris + (ember_c - dark_iris) * np.clip(inner_ring * 0.56, 0.0, 1.0)[..., None]
+        dark_iris = dark_iris * (1.0 - 0.66 * outer_dark[..., None]) + np.array((6.0, 5.0, 6.0), dtype=np.float32) * (0.66 * outer_dark[..., None])
 
         # Lit-moon half: luminous opalescent pearl-white with a whisper-pale Pure Brilliance cyan-blue rim
         moon_iris = (opal_c * lit_bril) * (0.88 + 0.14 * nz[..., None])
         # Subtle pastel pearl-iridescent kiss across the lit iris
         opal_ang = eu * 2.6 - ev * 1.8
-        opal_tint = np.stack((np.cos(opal_ang) * 8.0, np.cos(opal_ang - 2.1) * 7.0, np.cos(opal_ang - 4.2) * 9.0), axis=-1)
+        opal_tint = np.stack((np.cos(opal_ang) * 9.5, np.cos(opal_ang - 2.1) * 8.5, np.cos(opal_ang - 4.2) * 10.5), axis=-1)
         moon_iris = np.clip(moon_iris + opal_tint * lit_bril, 0.0, 255.0)
         moon_iris = moon_iris * (1.0 - 0.30 * outer_dark[..., None]) + np.array((172.0, 224.0, 238.0), dtype=np.float32) * (0.30 * outer_dark[..., None])
 
@@ -329,8 +329,8 @@ def _paint_phase_eye(metal_rgb, j, m_metal_lum, pose="center", variant="base"):
             iris_rgb = dark_iris * (1.0 - lit_frac[..., None]) + moon_iris * lit_frac[..., None]
             iris_rgb = iris_rgb * (1.0 - 0.36 * term_dark[..., None]) + np.array((14.0, 16.0, 18.0), dtype=np.float32) * (0.36 * term_dark[..., None])
 
-        glint_c = np.array((102.0, 48.0, 50.0), dtype=np.float32) if j == 0 else np.array((246.0, 252.0, 255.0), dtype=np.float32)
-        iris_rgb += (glint_c - iris_rgb) * np.clip(catch_spot * 0.48, 0.0, 0.58)[..., None]
+        glint_c = np.array((128.0, 46.0, 50.0), dtype=np.float32) if j == 0 else np.array((246.0, 252.0, 255.0), dtype=np.float32)
+        iris_rgb += (glint_c - iris_rgb) * np.clip(catch_spot * 0.50, 0.0, 0.60)[..., None]
 
         eye_rgb = eye_rgb + (iris_rgb - eye_rgb) * iris_disc[..., None]
         eye_rgb = eye_rgb * (1.0 - iris_rim_dark[..., None] * 0.84) + np.array((6.0, 6.0, 7.0), dtype=np.float32) * (iris_rim_dark[..., None] * 0.84)
@@ -427,14 +427,14 @@ def surface(phase_id, variant="base"):
     c_rgb = np.repeat(c_val[..., None], 3, axis=2)
 
     if variant == "awakened":
-        # Awakened lunar crystal: "淡淡的五彩斑斓白 + 一点纯粹辉煌的非常淡的青蓝色"
+        # Awakened lunar crystal: "淡淡的五彩斑斓白 (+5%) + 一点纯粹辉煌的非常淡的青蓝色"
         # 1. Delicate mother-of-pearl / Opal Precious Gem iridescent shimmer across the luminous white facets
         opal_theta = lungo * 8.6 + (transverse / 82.0) * 3.1 + (m_metal_lum / 128.0) * 1.9
-        opal_env = ease((c_val - 92.0) / 86.0) * (0.56 + 0.44 * phase_lum)
+        opal_env = ease((c_val - 88.0) / 84.0) * (0.64 + 0.36 * phase_lum)
         opal_shift = np.stack((
-            np.cos(opal_theta) * 15.0 + np.cos(opal_theta * 1.65 + 1.0) * 6.0,
-            np.cos(opal_theta - 2.12) * 14.0 + np.cos(opal_theta * 1.65 - 0.9) * 6.0,
-            np.cos(opal_theta - 4.18) * 16.0 + np.cos(opal_theta * 1.65 + 2.3) * 6.0,
+            np.cos(opal_theta) * 23.0 + np.cos(opal_theta * 1.65 + 1.0) * 8.0,
+            np.cos(opal_theta - 2.12) * 21.0 + np.cos(opal_theta * 1.65 - 0.9) * 8.0,
+            np.cos(opal_theta - 4.18) * 24.0 + np.cos(opal_theta * 1.65 + 2.3) * 8.0,
         ), axis=-1)
         c_rgb = c_rgb + opal_shift * opal_env[..., None]
         # 2. Whisper-pale Pure Brilliance cyan-blue kiss on shadowed facet planes & razor cutting edge
@@ -837,7 +837,7 @@ def _spine_flame_grid():
 def _render_spine_torch_flame(t, flame_amp, beat_amp, variant="base"):
     """Synthesize short, lively, wind-fluttering pointed shadow flames ignited directly along the exact contoured black dorsal spine."""
     dist_out, dist_in, U_up, pix_left, dorsal_allow, sub_alpha, loc_x, loc_y = _spine_flame_grid()
-    hb = _scalar_atrium_pulse(t)
+    hb = _scalar_atrium_pulse(t) if variant == "awakened" else 0.0
     flame_scale = (0.84 + 0.20 * flame_amp) * (1.0 + 0.10 * beat_amp * hb)
     strength = min(1.0, 0.96 * (0.85 + 0.15 * flame_amp))
 
@@ -1124,37 +1124,38 @@ def _apply_blade_living_surface(patch_rgb, phase_id, n, variant="base"):
             band = np.exp(-((u - center) / (0.095 if is_full else 0.072)) ** 2)
             beam += band * ink_lane * (math.sin(math.pi * p) ** 0.35)
         if variant == "awakened":
-            # Subtle living pearl-opal rainbow shift + whisper of very pale Pure Brilliance cyan-blue
+            # Subtle living pearl-opal rainbow shift (+5%) + whisper of very pale Pure Brilliance cyan-blue
             ang = u * 7.2 - math.tau * t * (1.0 if j <= 4 else -1.0)
             shimmer_rgb = np.stack((
-                238.0 + 16.0 * np.cos(ang),
-                244.0 + 12.0 * np.cos(ang - 2.15),
-                250.0 + 12.0 * np.cos(ang - 4.10),
+                235.0 + 21.0 * np.cos(ang),
+                241.0 + 16.0 * np.cos(ang - 2.15),
+                248.0 + 16.0 * np.cos(ang - 4.10),
             ), axis=-1)
-            strength = 0.56 * lunar_amp
+            strength = 0.58 * lunar_amp
             col += (np.clip(shimmer_rgb, 0.0, 255.0) - col) * np.clip(beam * strength, 0.0, 0.78)[..., None]
         else:
             white_tint = np.array((252.0, 252.0, 254.0), dtype=np.float32) if j <= 4 else np.array((240.0, 241.0, 243.0), dtype=np.float32)
             strength = 0.50 * lunar_amp
             col += (white_tint - col) * np.clip(beam * strength, 0.0, 0.78)[..., None]
 
-    # 2. Pure physical Shadow Atrium (附身暗影心房) elastic pulsation on tree-branch black nerves!
-    # ZERO red glow, ZERO color flashing — pure physical elastic vein bulging + peristaltic thickening!
-    dist_out, nx, ny, warp_ring, branch_travel, swell_allow, local_x, local_y, _ = _nerve_anatomy()
-    beat = _atrium_pulse(t - 0.24 * branch_travel) * beat_amp
+    # 2. Pure physical Shadow Atrium (附身暗影心房) elastic pulsation on tree-branch black nerves — Awakened ONLY!
+    # Base (non-awakened) keeps still static black veins; Awakening brings the shadow nerves to life!
+    if variant == "awakened":
+        dist_out, nx, ny, warp_ring, branch_travel, swell_allow, local_x, local_y, _ = _nerve_anatomy()
+        beat = _atrium_pulse(t - 0.24 * branch_travel) * beat_amp
 
-    # (a) True 2D inverse elastic warp: physically expands the drawn black branch walls & flexes adjacent crystal
-    disp = 4.8 * beat * warp_ring
-    coord = np.stack((local_x - nx * disp, local_y - ny * disp), axis=-1)
-    warped = sample(col, coord)
-    # Blend smoothly strictly inside swell_allow so outer blade outline, spine plate & eye stay pixel-locked
-    col = col + (warped - col) * swell_allow[..., None]
+        # (a) True 2D inverse elastic warp: physically expands the drawn black branch walls & flexes adjacent crystal
+        disp = 4.8 * beat * warp_ring
+        coord = np.stack((local_x - nx * disp, local_y - ny * disp), axis=-1)
+        warped = sample(col, coord)
+        # Blend smoothly strictly inside swell_allow so outer blade outline, spine plate & eye stay pixel-locked
+        col = col + (warped - col) * swell_allow[..., None]
 
-    # (b) Pure matte-black capillary reinforcement so razor-thin tree-branch twigs visibly thicken smoothly too
-    swell_radius = 3.1 * beat
-    swell_alpha = ease((swell_radius - dist_out) / 1.85) * (dist_out > 0.0) * swell_allow
-    vessel_black = np.array((7.0, 7.0, 8.0), dtype=np.float32)
-    col = col * (1.0 - swell_alpha[..., None]) + vessel_black * swell_alpha[..., None]
+        # (b) Pure matte-black capillary reinforcement so razor-thin tree-branch twigs visibly thicken smoothly too
+        swell_radius = 3.1 * beat
+        swell_alpha = ease((swell_radius - dist_out) / 1.85) * (dist_out > 0.0) * swell_allow
+        vessel_black = np.array((7.0, 7.0, 8.0), dtype=np.float32)
+        col = col * (1.0 - swell_alpha[..., None]) + vessel_black * swell_alpha[..., None]
 
     return np.uint8(np.rint(np.clip(col, 0.0, 255.0)))
 
