@@ -5,36 +5,14 @@ local BANK = "wili_eclipse_shiv"
 local BANK_AWAKENED = "wili_eclipse_shiv_awakened"
 local EDGE_FX = "wili_eclipse_shiv_edge_fx"
 local EDGE_FX_AWAKENED = "wili_eclipse_shiv_awakened_edge_fx"
-local SPINE_VFX = "wili_eclipse_shiv_vfx"
-local SPINE_VFX_AWAKENED = "wili_eclipse_shiv_awakened_vfx"
 local HIT_FX = "wili_eclipse_hit_fx"
 local UPGRADED_HIT_FLAG = 16
 local UPGRADED_HIT_TINT = { 0.06, 0.14, 0.17, 0 }
-
--- Native DST GPU particle textures & shaders (identical rendering path to torchfire_shadow / thurible_smoke / nightsword_lightsbane_fx)
-local ANIM_SMOKE_TEXTURE = "fx/animsmoke.tex"
-local EMBER_TEXTURE = "fx/pixel.tex"
-local REVEAL_SHADER = "shaders/vfx_particle_reveal.ksh"
-local ADD_SHADER = "shaders/vfx_particle_add.ksh"
-
--- Exact outer dorsal spine ridge center in swap_object local coordinates (projected from SPINE_SLOT_LINES)
-local SPINE_HELD_X = -24
-local SPINE_HELD_Y = 64
 
 -- Mod asset registration resolves file paths in place. Give each prefab its own Asset.
 local edge_assets = {Asset("ANIM", "anim/wili_eclipse_shiv.zip")}
 local edge_awakened_assets = {Asset("ANIM", "anim/wili_eclipse_shiv_awakened.zip")}
 local hit_assets = {Asset("ANIM", "anim/wili_eclipse_hit_fx.zip")}
-local vfx_assets = {
-    Asset("IMAGE", ANIM_SMOKE_TEXTURE),
-    Asset("SHADER", REVEAL_SHADER),
-}
-local vfx_awakened_assets = {
-    Asset("IMAGE", ANIM_SMOKE_TEXTURE),
-    Asset("IMAGE", EMBER_TEXTURE),
-    Asset("SHADER", REVEAL_SHADER),
-    Asset("SHADER", ADD_SHADER),
-}
 local assets = {
     Asset("ANIM", "anim/wili_eclipse_shiv.zip"),
     Asset("ANIM", "anim/scimitar.zip"),
@@ -50,7 +28,7 @@ local awakened_assets = {
     Asset("IMAGE", "images/inventoryimages/scimitar_upgraded.tex"),
 }
 
--- FollowSymbol uses an exclusive end frame, as on the native lunar plant sword.
+-- FollowSymbol uses an exclusive end frame, as on official voidcloth_scythe and sword_lunarplant.
 local held_frames = {
     { clip = "held_a_", first = 0, stop = 3 },
     { clip = "held_b_", first = 5, stop = 8 },
@@ -76,8 +54,11 @@ local moon_edge_alpha = {
     new = 0.00, waxing_quarter = 0.56, waxing_half = 0.78, waxing_threequarter = 0.90,
     full = 1.00, waning_threequarter = 0.84, waning_half = 0.68, waning_quarter = 0.48,
 }
--- Shadow smoke emission multiplier by moon phase index (richest on New Moon, sleek & alive on Full Moon)
-local VFX_SHADOW_RATE = { 1.00, 0.92, 0.85, 0.76, 0.66, 0.80, 0.88, 0.95 }
+-- Crisp 2.0x lossless dorsal shadow flame intensity per moon phase (richest on New Moon, sleek & alive on Full Moon)
+local spine_flame_alpha = {
+    new = 1.00, waxing_quarter = 0.96, waxing_half = 0.93, waxing_threequarter = 0.90,
+    full = 0.86, waning_threequarter = 0.91, waning_half = 0.95, waning_quarter = 0.98,
+}
 -- Keep the blade-current hit slash readable in daylight, night and caves.
 local hit_light = {
     new = 0.30, waxing_quarter = 0.45, waxing_half = 0.62, waxing_threequarter = 0.75,
@@ -110,6 +91,15 @@ local function apply_moon_edge_style(anim, symbol, phase, upgraded)
     local light = moon_edge_light_for(phase, upgraded)
     local alpha = moon_edge_alpha[phase] or 0
     anim:SetSymbolLightOverride(symbol, light)
+    if anim.SetSymbolMultColour ~= nil then
+        anim:SetSymbolMultColour(symbol, 1, 1, 1, alpha)
+    end
+end
+
+local function apply_spine_flame_style(anim, symbol, phase, upgraded)
+    if anim == nil then return end
+    local alpha = spine_flame_alpha[phase] or 0.95
+    anim:SetSymbolLightOverride(symbol, upgraded and 0.16 or 0.08)
     if anim.SetSymbolMultColour ~= nil then
         anim:SetSymbolMultColour(symbol, 1, 1, 1, alpha)
     end
@@ -154,10 +144,6 @@ end
 
 local function bank_for(upgraded)
     return upgraded and BANK_AWAKENED or BANK
-end
-
-local function vfx_prefab_for(upgraded)
-    return upgraded and SPINE_VFX_AWAKENED or SPINE_VFX
 end
 
 local function apply_eye_to_fx(fx, phase, pose, upgraded)
@@ -284,55 +270,17 @@ local function start_eye_ai(inst)
     schedule_eye_blink(inst)
 end
 
-local function clear_spine_vfx(inst)
-    local vfx = inst._spine_vfx
-    inst._spine_vfx = nil
-    if vfx ~= nil and vfx:IsValid() then
-        vfx:Remove()
-    end
-end
-
-local function sync_spine_vfx_phase(inst)
-    local vfx = inst._spine_vfx
-    if vfx ~= nil and vfx:IsValid() and vfx._phase ~= nil then
-        vfx._phase:set(MOON_PHASE_ID[inst._moon or "new"] or 1)
-    end
-end
-
-local function attach_spine_vfx(inst, owner)
-    clear_spine_vfx(inst)
-    local vfx = SpawnPrefab(vfx_prefab_for(inst._upgraded))
-    if vfx == nil then return end
-    inst._spine_vfx = vfx
-    if vfx._phase ~= nil then
-        vfx._phase:set(MOON_PHASE_ID[inst._moon or "new"] or 1)
-    end
-    if owner ~= nil and owner:IsValid() then
-        if vfx._is_held ~= nil then
-            vfx._is_held:set(true)
-        end
-        vfx.entity:SetParent(owner.entity)
-        if vfx.Follower ~= nil then
-            vfx.Follower:FollowSymbol(owner.GUID, "swap_object", SPINE_HELD_X, SPINE_HELD_Y, 0)
-        end
-    else
-        if vfx._is_held ~= nil then
-            vfx._is_held:set(false)
-        end
-        vfx.entity:SetParent(inst.entity)
-        vfx.Transform:SetPosition(0, 0, 0)
-    end
-end
-
 local function play_edge(fx, slot, phase, eye_pose, upgraded)
     apply_moon_edge_style(fx.AnimState, "shiv_moon_edge", phase, upgraded)
+    apply_spine_flame_style(fx.AnimState, "shiv_spine_flame", phase, upgraded)
     fx.AnimState:PlayAnimation(slot.clip .. phase, true)
     apply_eye_to_fx(fx, phase, eye_pose or "center", upgraded)
 end
 
 local function show_weapon(owner, phase, upgraded)
-    -- The ring, wrapped grip, guard, blade and spine are one owner-drawn lossless RGBA sprite.
-    -- The two native follower slots carry SetSymbolBloom moonlight edge, Shadow Atrium vein pulse, and living Phase Eye.
+    -- The ring, wrapped grip, guard, blade and spine are one owner-drawn 2.0x lossless RGBA sprite.
+    -- The two native FollowSymbol slots (matching official voidcloth_scythe / sword_lunarplant) carry
+    -- lossless dorsal shadow flames, SetSymbolBloom moonlight edge, Shadow Atrium vein pulse, and living Phase Eye.
     owner.AnimState:OverrideSymbol("swap_object", bank_for(upgraded), "shiv_weapon_" .. phase)
     owner.AnimState:SetSymbolLightOverride("swap_object", blade_light_for(phase, upgraded))
 end
@@ -348,6 +296,7 @@ local function update_moon(inst)
     inst._moon = phase
     inst.AnimState:SetSymbolLightOverride("shiv_planted_" .. phase, blade_light_for(phase, inst._upgraded))
     apply_moon_edge_style(inst.AnimState, "shiv_ground_moon_edge", phase, inst._upgraded)
+    apply_spine_flame_style(inst.AnimState, "shiv_ground_spine_flame", phase, inst._upgraded)
     inst.AnimState:PlayAnimation("ground_" .. phase, true)
     if inst._edge_owner ~= nil then
         show_weapon(inst._edge_owner, phase, inst._upgraded)
@@ -357,7 +306,6 @@ local function update_moon(inst)
             play_edge(fx, held_frames[i], phase, inst._eye_pose, inst._upgraded)
         end
     end
-    sync_spine_vfx_phase(inst)
     apply_eye_pose(inst, inst._eye_pose or inst._eye_gaze or "center")
 end
 
@@ -378,7 +326,6 @@ end
 
 local function remove_edges(inst)
     clear_followers(inst)
-    clear_spine_vfx(inst)
     local owner = inst._edge_owner
     if owner ~= nil then
         inst:RemoveEventCallback("onremove", inst._on_edge_owner_removed, owner)
@@ -418,7 +365,6 @@ local function attach_edges(inst, owner)
         end
         play_edge(fx, slot, inst._moon, inst._eye_pose, inst._upgraded)
     end
-    attach_spine_vfx(inst, owner)
 end
 
 local function onequip(inst, owner)
@@ -585,19 +531,14 @@ local function make_scimitar(upgraded)
     end
     update_moon(inst)
     start_eye_ai(inst)
-    if inst.components.inventoryitem == nil or not inst.components.inventoryitem:IsHeld() then
-        attach_spine_vfx(inst, nil)
-    end
     inst:ListenForEvent("onputininventory", function()
         if inst._edge_owner == nil then
             stop_eye_ai(inst)
-            clear_spine_vfx(inst)
         end
     end)
     inst:ListenForEvent("ondropped", function()
         remove_edges(inst)
         start_eye_ai(inst)
-        attach_spine_vfx(inst, nil)
     end)
     inst:ListenForEvent("onremove", function()
         stop_eye_ai(inst)
@@ -606,7 +547,6 @@ local function make_scimitar(upgraded)
     inst.OnEntitySleep = function(ent)
         if ent._edge_owner == nil then
             stop_eye_ai(ent)
-            clear_spine_vfx(ent)
         end
     end
     inst.OnEntityWake = function(ent)
@@ -614,7 +554,6 @@ local function make_scimitar(upgraded)
             start_eye_ai(ent)
         elseif ent.components.inventoryitem ~= nil and not ent.components.inventoryitem:IsHeld() then
             start_eye_ai(ent)
-            attach_spine_vfx(ent, nil)
         end
     end
     return inst
@@ -656,281 +595,6 @@ end
 
 local function edge_awakened_fn()
     return make_edge(BANK_AWAKENED)
-end
-
---------------------------------------------------------------------------
--- Native DST 60 FPS GPU Particle VFX (dorsal shadow smoke + Awakened subtle crimson embers)
---------------------------------------------------------------------------
-local SMOKE_COLOUR_ENVELOPE = "wili_eclipse_shiv_smoke_col"
-local SMOKE_SCALE_ENVELOPE = "wili_eclipse_shiv_smoke_scale"
-local CRIMSON_COLOUR_ENVELOPE = "wili_eclipse_shiv_crimson_col"
-local CRIMSON_SCALE_ENVELOPE = "wili_eclipse_shiv_crimson_scale"
-local EMBER_COLOUR_ENVELOPE = "wili_eclipse_shiv_ember_col"
-local EMBER_SCALE_ENVELOPE = "wili_eclipse_shiv_ember_scale"
-
-local SMOKE_MAX_LIFETIME = 0.28
-local CRIMSON_MAX_LIFETIME = 0.22
-local EMBER_MAX_LIFETIME = 0.26
-
-local vfx_envelopes_initialized = false
-
-local function IntColour(r, g, b, a)
-    return { r / 255, g / 255, b / 255, a / 255 }
-end
-
-local function InitVfxEnvelopes()
-    if vfx_envelopes_initialized or EnvelopeManager == nil then
-        return
-    end
-    vfx_envelopes_initialized = true
-
-    -- Compact velvety pitch-black dorsal shadow flames (short tapered tongues hugging the spine, zero giant smoke cloud)
-    EnvelopeManager:AddColourEnvelope(SMOKE_COLOUR_ENVELOPE, {
-        { 0.00, IntColour(8, 8, 10, 0) },
-        { 0.16, IntColour(6, 6, 8, 225) },
-        { 0.58, IntColour(5, 5, 7, 195) },
-        { 0.85, IntColour(4, 4, 6, 85) },
-        { 1.00, IntColour(4, 4, 6, 0) },
-    })
-    local smoke_w = 0.044
-    local smoke_h = 0.056
-    EnvelopeManager:AddVector2Envelope(SMOKE_SCALE_ENVELOPE, {
-        { 0.00, { smoke_w * 0.55, smoke_h * 0.55 } },
-        { 0.24, { smoke_w * 1.00, smoke_h * 1.00 } },
-        { 0.62, { smoke_w * 0.86, smoke_h * 0.92 } },
-        { 1.00, { smoke_w * 0.34, smoke_h * 0.44 } },
-    })
-
-    -- Awakened ONLY: restrained deep Nightmare-Fuel dark crimson heart tucked strictly inside the compact black flames
-    EnvelopeManager:AddColourEnvelope(CRIMSON_COLOUR_ENVELOPE, {
-        { 0.00, IntColour(96, 12, 18, 0) },
-        { 0.24, IntColour(122, 16, 22, 130) },
-        { 0.65, IntColour(84, 10, 14, 85) },
-        { 1.00, IntColour(48, 5, 8, 0) },
-    })
-    local crimson_w = 0.024
-    local crimson_h = 0.032
-    EnvelopeManager:AddVector2Envelope(CRIMSON_SCALE_ENVELOPE, {
-        { 0.00, { crimson_w * 0.55, crimson_h * 0.55 } },
-        { 0.30, { crimson_w * 1.00, crimson_h * 1.00 } },
-        { 0.72, { crimson_w * 0.82, crimson_h * 0.88 } },
-        { 1.00, { crimson_w * 0.35, crimson_h * 0.45 } },
-    })
-
-    -- Awakened ONLY: ultra-delicate pinpoint Nightmare-Fuel crimson micro-embers with native GPU Bloom
-    EnvelopeManager:AddColourEnvelope(EMBER_COLOUR_ENVELOPE, {
-        { 0.00, IntColour(175, 32, 40, 155) },
-        { 0.45, IntColour(130, 18, 24, 96) },
-        { 1.00, IntColour(52, 6, 10, 0) },
-    })
-    EnvelopeManager:AddVector2Envelope(EMBER_SCALE_ENVELOPE, {
-        { 0.00, { 0.013, 0.013 } },
-        { 0.50, { 0.010, 0.010 } },
-        { 1.00, { 0.005, 0.005 } },
-    })
-end
-
-local function make_spine_vfx(upgraded)
-    local inst = CreateEntity()
-    inst.entity:AddTransform()
-    inst.entity:AddFollower()
-    inst.entity:AddNetwork()
-    inst:AddTag("FX")
-    inst:AddTag("NOCLICK")
-
-    inst._phase = net_smallbyte(inst.GUID, "wili_eclipse_shiv_vfx.phase")
-    inst._phase:set(1)
-    inst._is_held = net_bool ~= nil and net_bool(inst.GUID, "wili_eclipse_shiv_vfx.is_held") or nil
-    if inst._is_held ~= nil then
-        inst._is_held:set(false)
-    end
-
-    inst.entity:SetPristine()
-
-    if not TheNet:IsDedicated() and inst.entity.AddVFXEffect ~= nil and EmitterManager ~= nil then
-        InitVfxEnvelopes()
-
-        local effect = inst.entity:AddVFXEffect()
-        effect:InitEmitters(upgraded and 3 or 1)
-
-        -- Emitter 0: Compact velvety pitch-black dorsal shadow flames (strictly behind blade & Phase Eye)
-        effect:SetRenderResources(0, ANIM_SMOKE_TEXTURE, REVEAL_SHADER)
-        effect:SetMaxNumParticles(0, 96)
-        effect:SetRotationStatus(0, true)
-        effect:SetMaxLifetime(0, SMOKE_MAX_LIFETIME)
-        effect:SetColourEnvelope(0, SMOKE_COLOUR_ENVELOPE)
-        effect:SetScaleEnvelope(0, SMOKE_SCALE_ENVELOPE)
-        effect:SetBlendMode(0, BLENDMODE.AlphaBlended)
-        effect:EnableBloomPass(0, false)
-        effect:SetUVFrameSize(0, 1, 1)
-        effect:SetSortOrder(0, 0)
-        effect:SetSortOffset(0, -3)
-        effect:SetRadius(0, 2.0)
-        effect:SetDragCoefficient(0, 0.14)
-        if effect.SetKillOnEntityDeath ~= nil then
-            effect:SetKillOnEntityDeath(0, true)
-        end
-
-        if upgraded then
-            -- Emitter 1: Subtle deep Nightmare-Fuel dark-crimson inner heart wisps
-            effect:SetRenderResources(1, ANIM_SMOKE_TEXTURE, REVEAL_SHADER)
-            effect:SetMaxNumParticles(1, 48)
-            effect:SetRotationStatus(1, true)
-            effect:SetMaxLifetime(1, CRIMSON_MAX_LIFETIME)
-            effect:SetColourEnvelope(1, CRIMSON_COLOUR_ENVELOPE)
-            effect:SetScaleEnvelope(1, CRIMSON_SCALE_ENVELOPE)
-            effect:SetBlendMode(1, BLENDMODE.AlphaBlended)
-            effect:EnableBloomPass(1, false)
-            effect:SetUVFrameSize(1, 1, 1)
-            effect:SetSortOrder(1, 0)
-            effect:SetSortOffset(1, -2)
-            effect:SetDragCoefficient(1, 0.16)
-            if effect.SetKillOnEntityDeath ~= nil then
-                effect:SetKillOnEntityDeath(1, true)
-            end
-
-            -- Emitter 2: Ultra-delicate pinpoint crimson micro-embers with native GPU Bloom
-            effect:SetRenderResources(2, EMBER_TEXTURE, ADD_SHADER)
-            effect:SetMaxNumParticles(2, 32)
-            effect:SetMaxLifetime(2, EMBER_MAX_LIFETIME)
-            effect:SetColourEnvelope(2, EMBER_COLOUR_ENVELOPE)
-            effect:SetScaleEnvelope(2, EMBER_SCALE_ENVELOPE)
-            effect:SetBlendMode(2, BLENDMODE.Additive)
-            effect:EnableBloomPass(2, true)
-            effect:SetSortOrder(2, 0)
-            effect:SetSortOffset(2, -1)
-            effect:SetDragCoefficient(2, 0.14)
-            if effect.SetKillOnEntityDeath ~= nil then
-                effect:SetKillOnEntityDeath(2, true)
-            end
-        end
-
-        local tick_time = TheSim ~= nil and TheSim:GetTickTime() or (1 / 30)
-        local smoke_accum = 0
-        local crimson_accum = 0
-        local ember_accum = 0
-        local rand_unit = UnitRand or function() return math.random() * 2 - 1 end
-
-        EmitterManager:AddEmitter(inst, nil, function()
-            local parent = inst.entity:GetParent()
-            if parent == nil or not parent:IsValid() then
-                return
-            end
-            if parent:HasTag("playerghost") then
-                return
-            end
-            local is_held = inst._is_held ~= nil and inst._is_held:value()
-            if is_held and parent.AnimState ~= nil then
-                if parent.AnimState:IsCurrentAnimation("sleep_loop")
-                    or parent.AnimState:IsCurrentAnimation("bedroll_sleep_loop") then
-                    return
-                end
-            end
-
-            local phase_rate = VFX_SHADOW_RATE[inst._phase:value()] or 0.85
-
-            -- Smooth movement trail boost when Wili runs or strikes (ignores blink teleports > 2.5 units)
-            local move_boost = 0
-            if is_held and parent.Transform ~= nil then
-                local px, py, pz = parent.Transform:GetWorldPosition()
-                if inst._last_px ~= nil then
-                    local dx, dz = px - inst._last_px, pz - inst._last_pz
-                    local dist = math.sqrt(dx * dx + dz * dz)
-                    if dist < 2.5 then
-                        move_boost = math.clamp(dist * 4.5, 0, 1)
-                    end
-                end
-                inst._last_px, inst._last_py, inst._last_pz = px, py, pz
-            else
-                inst._last_px = nil
-            end
-
-            -- Camera-aligned screen basis so flames ALWAYS stay strictly on the dorsal spine & behind the blade
-            -- regardless of camera rotation (exact technique used by nightsword_lightsbane_fx).
-            local right = TheCamera ~= nil and TheCamera.GetRightVec ~= nil and TheCamera:GetRightVec() or nil
-            local down = TheCamera ~= nil and TheCamera.GetDownVec ~= nil and TheCamera:GetDownVec() or nil
-            local rx, rz = right ~= nil and right.x or 1, right ~= nil and right.z or 0
-            local dx_cam, dz_cam = down ~= nil and down.x or 0, down ~= nil and down.z or 1
-
-            local function spine_pos(u, jitter)
-                -- u in [-1, 1]: -1 = lower Slot 3, 0 = middle Slot 2, +1 = upper Slot 1 beside Eye
-                local py, side_shift, depth_shift
-                if is_held then
-                    -- Held FollowSymbol(-24, 64) sits on the outer dorsal spine & auto-mirrors left/right!
-                    py = 0.14 * u
-                    side_shift = 0.0
-                    depth_shift = -0.035
-                else
-                    -- Planted ground dagger: exact outer dorsal spine from Slot 3 (-0.098, y=0.11) to Slot 1 (-0.042, y=0.43)
-                    py = 0.27 + 0.16 * u
-                    side_shift = -0.070 + 0.028 * u
-                    depth_shift = -0.035
-                end
-                local jx = jitter * rand_unit()
-                local jz = jitter * rand_unit()
-                local px = rx * side_shift + dx_cam * depth_shift + jx
-                local pz = rz * side_shift + dz_cam * depth_shift + jz
-                return px, py, pz
-            end
-
-            -- Subtle outward-left wind lick on planted ground dagger so flames drift off the left spine, never behind the right edge
-            local wind_side = is_held and 0.0 or -0.0032
-            local flutter = is_held and 0.0025 or 0.0022
-
-            local smoke_pps = (18.0 + 10.0 * phase_rate) * (1.0 + 0.45 * move_boost)
-            smoke_accum = smoke_accum + smoke_pps * tick_time
-            while smoke_accum >= 1.0 do
-                smoke_accum = smoke_accum - 1.0
-                local px, py, pz = spine_pos(rand_unit(), 0.010)
-                local vx = rx * wind_side + flutter * rand_unit()
-                local vy = 0.015 + 0.007 * math.random()
-                local vz = rz * wind_side + flutter * rand_unit()
-                local lt = SMOKE_MAX_LIFETIME * (0.80 + 0.25 * math.random())
-                effect:AddRotatingParticleUV(0, lt, px, py, pz, vx, vy, vz, math.random() * 360, rand_unit() * 2.0, 0, 0)
-            end
-
-            if upgraded then
-                local crimson_pps = (6.0 + 3.5 * phase_rate) * (1.0 + 0.30 * move_boost)
-                crimson_accum = crimson_accum + crimson_pps * tick_time
-                while crimson_accum >= 1.0 do
-                    crimson_accum = crimson_accum - 1.0
-                    local px, py, pz = spine_pos(rand_unit() * 0.85, 0.007)
-                    local vx = rx * (wind_side * 0.8) + 0.0020 * rand_unit()
-                    local vy = 0.012 + 0.006 * math.random()
-                    local vz = rz * (wind_side * 0.8) + 0.0020 * rand_unit()
-                    local lt = CRIMSON_MAX_LIFETIME * (0.80 + 0.25 * math.random())
-                    effect:AddRotatingParticleUV(1, lt, px, py, pz, vx, vy, vz, math.random() * 360, rand_unit() * 1.4, 0, 0)
-                end
-
-                local ember_pps = (2.5 + 1.5 * phase_rate) * (1.0 + 0.45 * move_boost)
-                ember_accum = ember_accum + ember_pps * tick_time
-                while ember_accum >= 1.0 do
-                    ember_accum = ember_accum - 1.0
-                    local px, py, pz = spine_pos(rand_unit(), 0.012)
-                    local vx = rx * (wind_side * 1.1) + 0.0040 * rand_unit()
-                    local vy = 0.022 + 0.011 * math.random()
-                    local vz = rz * (wind_side * 1.1) + 0.0040 * rand_unit()
-                    local lt = EMBER_MAX_LIFETIME * (0.75 + 0.30 * math.random())
-                    effect:AddParticle(2, lt, px, py, pz, vx, vy, vz)
-                end
-            end
-        end)
-    end
-
-    if not TheWorld.ismastersim then
-        return inst
-    end
-
-    inst.persists = false
-    return inst
-end
-
-local function spine_vfx_fn()
-    return make_spine_vfx(false)
-end
-
-local function spine_vfx_awakened_fn()
-    return make_spine_vfx(true)
 end
 
 -- Client-side one-shot slash FX; only the impact position, direction, scale and phase are networked.
@@ -1025,10 +689,8 @@ local function hit_fn()
     return inst
 end
 
-return Prefab("common/inventory/scimitar", fn, assets, { EDGE_FX, SPINE_VFX, HIT_FX }),
-       Prefab("common/inventory/scimitar_upgraded", upgraded_fn, awakened_assets, { EDGE_FX_AWAKENED, SPINE_VFX_AWAKENED, HIT_FX, "shadow_puff_large_front", "moonpulse_fx" }),
+return Prefab("common/inventory/scimitar", fn, assets, { EDGE_FX, HIT_FX }),
+       Prefab("common/inventory/scimitar_upgraded", upgraded_fn, awakened_assets, { EDGE_FX_AWAKENED, HIT_FX, "shadow_puff_large_front", "moonpulse_fx" }),
        Prefab(EDGE_FX, edge_fn, edge_assets),
        Prefab(EDGE_FX_AWAKENED, edge_awakened_fn, edge_awakened_assets),
-       Prefab(SPINE_VFX, spine_vfx_fn, vfx_assets),
-       Prefab(SPINE_VFX_AWAKENED, spine_vfx_awakened_fn, vfx_awakened_assets),
        Prefab(HIT_FX, hit_fn, hit_assets)

@@ -164,10 +164,10 @@
         1024
       ]
     },
-    "visual_polish": "Native DST 2.0x lossless RGBA (comp=4) dual banks + native GPU SetSymbolBloom moonlight edge + native 60fps GPU VFXEffect compact dorsal shadow flames & Awakened crimson embers + 64x64 lossless ARGB Base/Awakened inventory icons",
+    "visual_polish": "Native DST 2.0x lossless RGBA (comp=4) dual banks + official voidcloth_scythe FollowSymbol lossless dorsal shadow flames + native GPU SetSymbolBloom moonlight edge + 64x64 lossless ARGB Base/Awakened inventory icons",
     "swap_object_carry_scale": 0.9486,
     "ground_burial_fraction": 0.165,
-    "dorsal_flame_perspective": "native_dst_vfx_effect_behind_lossless_blade"
+    "dorsal_flame_perspective": "official_followsymbol_2x_lossless_rgba_3_slots"
   },
   "previous_weapon_in_game_feedback": {
     "date": "2026-10-24",
@@ -190,7 +190,7 @@
   "eclipse_shiv": {
     "archive": "anim/wili_eclipse_shiv.zip",
     "builder": "art/tools/build_eclipse_shiv.py",
-    "runtime_sha256": "4fece70b25ac854c44947f3af43c5555b0f4ecabeb4174d53734ffade251e700"
+    "runtime_sha256": "155d3684bdf4fe844475a4c0663748c4080015f0e2a34b8f39bcc94c26bc9352"
   },
   "eclipse_hit_fx": {
     "archive": "anim/wili_eclipse_hit_fx.zip",
@@ -242,6 +242,6 @@
     "archive": "anim/wili_eclipse_shiv_awakened.zip",
     "builder": "art/tools/build_eclipse_shiv.py",
     "variant": "awakened",
-    "runtime_sha256": "1808f70ee659d4f055c5a637ad4d909c9aaab960c52e07f7d783b6309bbf84f5"
+    "runtime_sha256": "1ce21259e6d02176840b6a51a195a784b028a197a24de84ceb881c8db261f1b8"
   }
 }

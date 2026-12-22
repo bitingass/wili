@@ -1292,4 +1292,100 @@ def nerve_pulse_cel(n):
     return full
 
 
+SPINE_FLAME_FRAMES = FRAMES  # 30 unique frames @ 25fps (1.2s seamless loop)
+
+
+@lru_cache(maxsize=64)
+def spine_flame_cel(n, variant="base"):
+    """Direct straight-alpha dorsal shadow flame cel (exact original 3-slot silhouette, calm unhurried breeze, zero smoke blobs)."""
+    dist_trough, dist_seam, U_up, pix_left, dorsal_allow, trough_soft, loc_x, loc_y = _spine_flame_grid()
+    t = (n % SPINE_FLAME_FRAMES) / float(SPINE_FLAME_FRAMES)
+    hb = _scalar_atrium_pulse(t) if variant == "awakened" else 0.0
+    flame_amp = 0.92
+    beat_amp = 0.88
+    flame_scale = (0.84 + 0.20 * flame_amp) * (1.0 + 0.09 * beat_amp * hb)
+    strength = min(1.0, 0.96 * (0.85 + 0.15 * flame_amp))
+
+    u_coord = U_up
+    l_coord = pix_left / 140.0
+
+    # Calm, graceful breeze sway (unified unhurried upward glide across all harmonics — never frantic or wriggling)
+    wind_breeze = 5.8 * math.sin(math.tau * t + 0.35) + 1.8 * math.sin(math.tau * 2.0 * t + 1.9)
+
+    p1 = math.tau * (4.0 * u_coord - 1.3 * l_coord - 1.0 * t) + 0.5
+    p2 = math.tau * (7.2 * u_coord - 2.2 * l_coord - 1.0 * t) + 2.2
+    p3 = math.tau * (11.0 * u_coord + 2.8 * l_coord - 2.0 * t) + 4.1
+    p4 = math.tau * (6.2 * u_coord + 2.0 * l_coord - 2.0 * t) + 1.3
+
+    d_norm = np.clip(dist_trough / 34.0, 0.0, 1.8)
+    lift_w = ease((dist_trough - 0.8) / 10.0) * ease((54.0 - dist_trough) / 22.0)
+    shear_curve = np.maximum(0.0, d_norm) ** 1.32
+    up_shift = (19.0 * shear_curve + (4.2 * np.sin(p1) + 2.4 * np.cos(p2)) * lift_w) * flame_scale
+    left_shift = (wind_breeze * shear_curve + (4.5 * np.sin(p2) + 2.4 * np.cos(p3)) * lift_w) * flame_scale
+
+    src_x = loc_x - (up_shift * float(SCREEN_UP_MASTER[0]) + left_shift * float(SCREEN_LEFT_MASTER[0]))
+    src_y = loc_y - (up_shift * float(SCREEN_UP_MASTER[1]) + left_shift * float(SCREEN_LEFT_MASTER[1]))
+    dist_adv = sample(dist_trough[..., None], np.stack((src_x, src_y), axis=-1))[..., 0]
+    adv_mix = ease((dist_trough - 0.8) / 12.0) * 0.84
+    d_fire = dist_trough * (1.0 - adv_mix) + dist_adv * adv_mix
+
+    # Exact original pointed short flame silhouette outside the 3 covered dorsal spine troughs
+    u_shear = u_coord - (0.095 + 0.020 * math.sin(math.tau * t + 0.35)) * shear_curve
+    w1 = 0.5 + 0.5 * np.sin(math.tau * (4.8 * u_shear - 0.7 * l_coord - 1.0 * t) + 0.4)
+    w2 = 0.5 + 0.5 * np.sin(math.tau * (8.2 * u_shear - 1.2 * l_coord - 1.0 * t) + 2.5)
+    w3 = 0.5 + 0.5 * np.cos(math.tau * (12.0 * u_shear + 1.4 * l_coord - 2.0 * t) + 1.1)
+    end_taper = ease((u_coord + 0.04) / 0.10) * ease((1.04 - u_coord) / 0.11)
+    reach_px = (
+        6.2
+        + 17.0 * (w1 ** 2.20)
+        + 11.0 * (w2 ** 2.45)
+        + 4.8 * (w3 ** 2.25)
+    ) * flame_scale * (0.34 + 0.66 * end_taper)
+
+    wisp_n = (0.5 + 0.5 * np.sin(math.tau * (6.0 * u_shear - 2.4 * l_coord - 1.0 * t) + 0.9)) * (0.5 + 0.5 * np.cos(p4))
+    wisp_band = np.exp(-((d_fire - (reach_px + 4.5)) / 3.8) ** 2)
+    crest_wisps = ease((wisp_n - 0.49) / 0.28) * wisp_band * end_taper * 0.48
+
+    raw_d = ((reach_px - d_fire) / 9.8) + crest_wisps
+    density = np.maximum(trough_soft * 1.15, np.clip(raw_d, 0.0, 1.4)) * dorsal_allow
+
+    outer_halo = ease((density - 0.02) / 0.20) * 0.65
+    flame_body = ease((density - 0.14) / 0.22)
+    alpha = np.clip(np.maximum(np.maximum(outer_halo, flame_body) * strength, trough_soft * dorsal_allow * 0.98), 0.0, 0.98)
+
+    eddy = (0.5 + 0.5 * np.sin(math.tau * (6.5 * u_shear - 2.2 * l_coord - 1.0 * t) + 1.4)) * (0.5 + 0.5 * np.cos(p3 - 0.8))
+    internal_fold = (
+        ease((eddy - 0.48) / 0.34)
+        * ease((density - 0.22) / 0.24)
+        * (0.55 * trough_soft + ease((0.92 - density) / 0.36) * ease((dist_trough - 1.5) / 6.0))
+    )
+    rim_w = np.clip(outer_halo * (1.0 - flame_body * 0.88), 0.0, 1.0)
+    r = 4.0 + rim_w * 90.0 + internal_fold * 34.0
+    g = 4.0 + rim_w * 94.0 + internal_fold * 36.0
+    b = 5.0 + rim_w * 101.0 + internal_fold * 41.0
+
+    # Awakened ONLY: calibrated understated Nightmare-Fuel dark crimson heart tucked inside the dorsal flame
+    if variant == "awakened":
+        heart_band = ease((dist_seam - 1.0) / 3.0) * ease((15.0 - dist_seam) / 6.5) * ease((density - 0.60) / 0.25) * end_taper
+        ember_wave = (
+            0.55 * (0.5 + 0.5 * np.sin(math.tau * (4.8 * u_shear - 1.1 * l_coord - 1.0 * t) + 0.6))
+            + 0.45 * (0.5 + 0.5 * np.cos(math.tau * (8.4 * u_shear + 1.4 * l_coord - 1.0 * t) + 2.3))
+        )
+        crimson_m = ease((ember_wave * heart_band - 0.670) / 0.16) * 0.80
+        crimson_hot = ease((ember_wave * heart_band - 0.760) / 0.13)
+        r = r * (1.0 - crimson_m) + (108.0 + 30.0 * crimson_hot) * crimson_m
+        g = g * (1.0 - crimson_m) + (14.0 + 8.0 * crimson_hot) * crimson_m
+        b = b * (1.0 - crimson_m) + (18.0 + 8.0 * crimson_hot) * crimson_m
+
+    rgba = np.zeros((*dist_trough.shape, 4), dtype=np.uint8)
+    rgba[:, :, 0] = np.clip(np.rint(r), 0, 255).astype(np.uint8)
+    rgba[:, :, 1] = np.clip(np.rint(g), 0, 255).astype(np.uint8)
+    rgba[:, :, 2] = np.clip(np.rint(b), 0, 255).astype(np.uint8)
+    rgba[:, :, 3] = np.clip(np.rint(alpha * 255.0), 0, 255).astype(np.uint8)
+
+    full = Image.new("RGBA", SIZE, (0, 0, 0, 0))
+    full.paste(Image.fromarray(rgba, "RGBA"), (FXBOX[0] + FLAME_SUB[0], FXBOX[1] + FLAME_SUB[1]))
+    return full
+
+
 

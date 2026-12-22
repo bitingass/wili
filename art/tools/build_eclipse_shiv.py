@@ -507,6 +507,18 @@ def build_assets(variant="base"):
     moon_edge_key = symbol("shiv_moon_edge", moon_held_frames)
     ground_moon_edge_key = symbol("shiv_ground_moon_edge", moon_ground_frames)
 
+    # 2b. Direct straight-alpha 2.0x lossless dorsal shadow flame (exact original 3-slot silhouette, official voidcloth_scythe FollowSymbol method)
+    flame_held_frames = []
+    flame_ground_frames = []
+    for f_idx in range(count):
+        f_key = f"spine_flame_{f_idx}"
+        f_cel = project_cel(eclipse_looks.spine_flame_cel(f_idx, variant=variant), density)
+        f_rect = tile(f_key, f_cel)
+        flame_held_frames.append(record(f_idx, 1, f_rect / density, np.zeros(2), held_unit, f_key))
+        flame_ground_frames.append(planted(f_key, f_idx, f_rect, density))
+    spine_flame_key = symbol("shiv_spine_flame", flame_held_frames)
+    ground_spine_flame_key = symbol("shiv_ground_spine_flame", flame_ground_frames)
+
     # 3. Direct straight-alpha Shadow Atrium matte-black tree-branch vein pulsation (Awakened ONLY!)
     vein_held_key = None
     vein_ground_key = None
@@ -537,12 +549,16 @@ def build_assets(variant="base"):
         for group, offset in zip(("a", "b"), hand_origins):
             timeline = []
             boxes = [bbox(eye_center_held_fr, offset)]
+            boxes.extend(bbox(fr, offset) for fr in flame_held_frames)
             if has_moon:
                 boxes.extend(bbox(fr, offset) for fr in moon_held_frames)
             if vein_held_key is not None:
                 boxes.extend(bbox(fr, offset) for fr in vein_held_frames)
             for n in range(count):
-                els = [element(eye_default_held, 0, offset, -5.4)]
+                els = [
+                    element(eye_default_held, 0, offset, -5.4),
+                    element(spine_flame_key, n, offset, -5.2),
+                ]
                 if has_moon:
                     els.append(element(moon_edge_key, moon_frame_for(n), offset, -5.0))
                 if vein_held_key is not None:
@@ -556,6 +572,7 @@ def build_assets(variant="base"):
             bbox(ground_weapon, prop_shift),
             bbox(grass_frame, grass_shift),
         ]
+        g_boxes.extend(bbox(fr, prop_shift) for fr in flame_ground_frames)
         if has_moon:
             g_boxes.extend(bbox(fr, prop_shift) for fr in moon_ground_frames)
         if vein_ground_key is not None:
@@ -564,6 +581,7 @@ def build_assets(variant="base"):
             els = [
                 element(grass_key, 0, grass_shift, -6.0),
                 element(eye_default_ground, 0, prop_shift, -5.4),
+                element(ground_spine_flame_key, n, prop_shift, -5.2),
                 element(ground_weapon_key, 0, prop_shift, 0.0),
             ]
             if has_moon:
@@ -573,8 +591,8 @@ def build_assets(variant="base"):
             g_timeline.append(els)
         clip("ground_" + phase, g_timeline, g_boxes)
 
-    # 5. Pack strictly into ONE compact lossless RGBA (comp=4) atlas (1024x1024 or 2048x1024)
-    padding = 4
+    # 5. Pack strictly into ONE compact lossless RGBA (comp=4) atlas (2048x1024 for both Base & Awakened!)
+    padding = 2
     placements = {}
     pages, extents, (target_w, target_h) = _choose_single_atlas_packing(
         [(n, im.width, im.height) for n, im in tiles.items()],
