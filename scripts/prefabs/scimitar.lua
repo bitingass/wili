@@ -1,18 +1,19 @@
 local BlinkOnHit = require "wili_blink"
 local ScimitarUpgrade = require "wili_scimitar_upgrade"
 
+local BladeTrail = require "wili_blade_trail"
+local TRAIL_BANK = "wili_blade_trail"
 local BANK = "wili_eclipse_shiv"
 local BANK_AWAKENED = "wili_eclipse_shiv_awakened"
 local EDGE_FX = "wili_eclipse_shiv_edge_fx"
 local EDGE_FX_AWAKENED = "wili_eclipse_shiv_awakened_edge_fx"
 local HIT_FX = "wili_eclipse_hit_fx"
 local UPGRADED_HIT_FLAG = 16
-local UPGRADED_HIT_TINT = { 0.06, 0.14, 0.17, 0 }
 
 -- Mod asset registration resolves file paths in place. Give each prefab its own Asset.
-local edge_assets = {Asset("ANIM", "anim/wili_eclipse_shiv.zip")}
-local edge_awakened_assets = {Asset("ANIM", "anim/wili_eclipse_shiv_awakened.zip")}
-local hit_assets = {Asset("ANIM", "anim/wili_eclipse_hit_fx.zip")}
+local edge_assets = {Asset("ANIM", "anim/wili_eclipse_shiv.zip"), Asset("ANIM", "anim/wili_blade_trail.zip"), Asset("ANIM", "anim/wili_run_stream.zip")}
+local edge_awakened_assets = {Asset("ANIM", "anim/wili_eclipse_shiv_awakened.zip"), Asset("ANIM", "anim/wili_blade_trail.zip"), Asset("ANIM", "anim/wili_run_stream.zip")}
+local hit_assets = {Asset("ANIM", "anim/wili_blade_trail.zip")}
 local assets = {
     Asset("ANIM", "anim/wili_eclipse_shiv.zip"),
     Asset("ANIM", "anim/scimitar.zip"),
@@ -59,7 +60,7 @@ local spine_flame_alpha = {
     new = 1.00, waxing_quarter = 0.96, waxing_half = 0.93, waxing_threequarter = 0.90,
     full = 0.86, waning_threequarter = 0.91, waning_half = 0.95, waning_quarter = 0.98,
 }
--- Keep the blade-current hit slash readable in daylight, night and caves.
+-- Moon phase still modulates the small contact flecks.
 local hit_light = {
     new = 0.30, waxing_quarter = 0.45, waxing_half = 0.62, waxing_threequarter = 0.75,
     full = 0.90, waning_threequarter = 0.65, waning_half = 0.50, waning_quarter = 0.35,
@@ -582,6 +583,10 @@ local function make_edge(bank)
     end
     inst:AddComponent("highlightchild")
     inst.entity:SetPristine()
+    if not TheNet:IsDedicated() then
+        BladeTrail.Attach(inst, bank == BANK_AWAKENED, MOON_PHASES,
+            moon_edge_alpha, spine_flame_alpha, moon_edge_light_for)
+    end
     if TheWorld.ismastersim then
         inst:AddComponent("colouradder")
         inst.persists = false
@@ -597,7 +602,7 @@ local function edge_awakened_fn()
     return make_edge(BANK_AWAKENED)
 end
 
--- Client-side one-shot slash FX; only the impact position, direction, scale and phase are networked.
+-- Client-side contact flecks; only the impact position, direction, scale and phase are networked.
 local function SpawnLocalHitFX(x, y, z, facing, phase, scale, upgraded)
     local fx = CreateEntity()
     fx.entity:AddTransform()
@@ -607,26 +612,24 @@ local function SpawnLocalHitFX(x, y, z, facing, phase, scale, upgraded)
     fx:AddTag("NOCLICK")
     fx.persists = false
     fx.Transform:SetPosition(x, y, z)
-    fx.AnimState:SetBank(HIT_FX)
-    fx.AnimState:SetBuild(HIT_FX)
+    fx.AnimState:SetBank(TRAIL_BANK)
+    fx.AnimState:SetBuild(TRAIL_BANK)
     fx.AnimState:SetFinalOffset(1)
     local light = hit_light[phase] or 0.5
     if upgraded then
         scale = scale * 1.15
         light = math.min(1.0, light + 0.20)
-        fx.AnimState:SetAddColour(UPGRADED_HIT_TINT[1], UPGRADED_HIT_TINT[2], UPGRADED_HIT_TINT[3], UPGRADED_HIT_TINT[4])
     end
     fx.AnimState:SetLightOverride(light)
 
-    -- Mirror horizontally when Wili strikes left-to-right on this client's screen
-    -- so the crescent blade-current sweeps along the attack direction.
+    -- Mirror the scattering flecks using the original contact facing.
     local rad = facing * DEGREES
     local right = TheCamera ~= nil and TheCamera.GetRightVec ~= nil and TheCamera:GetRightVec() or nil
     local flip = right ~= nil and (math.cos(rad) * right.x - math.sin(rad) * right.z) > 0
     fx.AnimState:SetScale(flip and -scale or scale, scale)
 
     fx:ListenForEvent("animover", fx.Remove)
-    fx.AnimState:PlayAnimation("hit_" .. phase)
+    fx.AnimState:PlayAnimation(upgraded and "prism_impact" or "silver_impact")
 end
 
 local function PlayHitFX(inst)

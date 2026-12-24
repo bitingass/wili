@@ -43,6 +43,117 @@ local function get_anim_class(anim)
     return nil
 end
 
+local GUARD_LOOP = "wili_scimitar_idle_loop"
+
+local function is_guard_weapon(item)
+    return item ~= nil and (item.prefab == "scimitar" or item.prefab == "scimitar_upgraded")
+end
+
+-- Only substitute an actual slow-walk request. Wilson normally requests
+-- run_* even at reduced speeds. Leave that choice and the SG clock alone.
+local WALK = {
+    walk_pre = "wili_scimitar_walk_pre",
+    walk_loop = "wili_scimitar_walk_loop",
+    walk_pst = "wili_scimitar_walk_pst",
+}
+local WALK_STATES = { walk_start = true, walk = true, walk_stop = true,
+                      run_start = true, run = true, run_stop = true }
+
+-- nil excludes nonlocal players, special movement modes and foreign banks.
+local function walk_hand(inst)
+    local state = inst.sg and inst.sg.currentstate
+    if not (state and WALK_STATES[state.name]) or inst.prefab ~= "wili"
+        or inst.AnimState:GetBankHash() ~= fitted or inst:HasTag("playerghost")
+        or inst:HasTag("wereplayer") then
+        return
+    end
+    local rider = inst.components.rider or inst.replica.rider
+    local inv = inst.components.inventory or inst.replica.inventory
+    if not inv or (rider and rider:IsRiding()) or inv:IsHeavyLifting()
+        or (inst.IsChannelCasting and inst:IsChannelCasting()) then
+        return
+    end
+    return is_guard_weapon(inv:GetEquippedItem(EQUIPSLOTS.HANDS))
+end
+
+-- A hand swap need not restart a movement state. Only reconstruct a queue
+-- that we know is the standard loop + soft stop. Never flush a mod's queue.
+local function refresh_walk(inst, data)
+    if data and data.eslot ~= EQUIPSLOTS.HANDS then return end
+    local anim = inst.AnimState
+    local st = tracked[anim]
+    local walk = st and st.walk
+    if not walk then return end
+    local guard = walk_hand(inst)
+    if guard == nil then return end
+    local base, loop = walk.base, walk.loop
+    if walk.stop and (anim:IsCurrentAnimation("walk_pst") or anim:IsCurrentAnimation(WALK.walk_pst)) then
+        base, loop = "walk_pst", false
+    end
+    if not anim:IsCurrentAnimation(guard and base or WALK[base]) then return end
+
+    local time = anim:GetCurrentAnimationTime()
+    anim:PlayAnimation(base, loop)
+    anim:SetTime(time)
+    if walk.stop and base == "walk_loop" then
+        anim:PushAnimation("walk_pst", false)
+    end
+end
+
+local function is_idle_loop(anim)
+    return anim:IsCurrentAnimation("idle_loop") or anim:IsCurrentAnimation(GUARD_LOOP)
+end
+
+-- Only replace an ordinary loop actually selected by the local idle state.
+-- This includes loops queued behind run_pst. Remote players have no local SG.
+local function idle_loop(inst)
+    local sg = inst.sg
+    if sg == nil or sg.currentstate == nil or sg.currentstate.name ~= "idle"
+        or inst:HasTag("playerghost") or inst:HasTag("wereplayer") then
+        return
+    end
+    local bank = inst.AnimState:GetBankHash()
+    local rider = inst.components.rider or inst.replica.rider
+    if (bank ~= native and bank ~= fitted) or (rider and rider:IsRiding()) then
+        return
+    end
+    local inventory = inst.components.inventory or inst.replica.inventory
+    local item = inventory and inventory:GetEquippedItem(EQUIPSLOTS.HANDS)
+    sg.statemem.wili_idle_loop = true
+    return is_guard_weapon(item) and GUARD_LOOP or "idle_loop"
+end
+
+-- A predicted pickup or run stop can queue a loop before the hand changes.
+-- Recheck only if the swap crosses the guard boundary. Leave the transition
+-- intact, and drop the check as soon as its idle state has been superseded.
+local refresh_idle
+local function check_queued_idle(inst, mem)
+    if inst.sg and inst.sg.statemem == mem then
+        mem.wili_check_pending = nil
+        refresh_idle(inst)
+    end
+end
+
+refresh_idle = function(inst, data)
+    if (data and data.eslot ~= EQUIPSLOTS.HANDS) or not (inst.sg and inst.sg.statemem.wili_idle_loop) then
+        return
+    end
+    local anim, mem = inst.AnimState, inst.sg.statemem
+    local clip = idle_loop(inst)
+    if not clip then return end
+    if is_idle_loop(anim) then
+        mem.wili_queued_idle = nil
+        if not anim:IsCurrentAnimation(clip) then
+            local frame = anim:GetCurrentAnimationFrame()
+            anim:PlayAnimation(clip, true)
+            anim:SetFrame(frame)
+        end
+    elseif mem.wili_queued_idle and mem.wili_queued_idle ~= clip and not mem.wili_check_pending then
+        mem.wili_check_pending = true
+        inst:DoTaskInTime(FRAMES, check_queued_idle, mem)
+    end
+end
+
 local function install_anim_hooks(anim)
     local cls = get_anim_class(anim)
     if cls == nil or hooked_classes[cls] then
@@ -78,7 +189,18 @@ local function install_anim_hooks(anim)
     cls.PlayAnimation = function(self, clip, ...)
         local st = tracked[self]
         if st ~= nil then
+            local sg = st.owner.sg
+            if sg and sg.statemem then sg.statemem.wili_queued_idle = nil end
+            if clip == "idle_loop" then clip = idle_loop(st.owner) or clip end
             sync_bank_for_clip(self, st, clip, true)
+            st.walk = nil
+            if WALK[clip] then
+                local guard = walk_hand(st.owner)
+                if guard ~= nil then
+                    st.walk = { base = clip, loop = (...) }
+                    if guard then clip = WALK[clip] end
+                end
+            end
         end
         return orig_PlayAnimation(self, clip, ...)
     end
@@ -87,6 +209,7 @@ local function install_anim_hooks(anim)
         cls.SetPercent = function(self, clip, ...)
             local st = tracked[self]
             if st ~= nil then
+                st.walk = nil
                 sync_bank_for_clip(self, st, clip, true)
             end
             return orig_SetPercent(self, clip, ...)
@@ -97,8 +220,26 @@ local function install_anim_hooks(anim)
         cls.PushAnimation = function(self, clip, ...)
             local st = tracked[self]
             if st ~= nil then
+                if clip == "idle_loop" then
+                    local chosen = idle_loop(st.owner)
+                    if chosen then
+                        clip = chosen
+                        st.owner.sg.statemem.wili_queued_idle = chosen
+                    end
+                end
                 local can_restore = orig_AnimDone ~= nil and orig_AnimDone(self)
                 sync_bank_for_clip(self, st, clip, can_restore)
+                local walk = st.walk
+                if walk then
+                    local guard = walk_hand(st.owner)
+                    if guard ~= nil and walk.base == "walk_loop" and not walk.stop
+                        and clip == "walk_pst" and (...) == false then
+                        walk.stop = true
+                        if guard then clip = WALK.walk_pst end
+                    else
+                        st.walk = nil
+                    end
+                end
             end
             return orig_PushAnimation(self, clip, ...)
         end
@@ -107,6 +248,7 @@ local function install_anim_hooks(anim)
     cls.SetBank = function(self, bank, ...)
         local st = tracked[self]
         if st ~= nil then
+            st.walk = nil
             st.fallback = false
         end
         return orig_SetBank(self, bank, ...)
@@ -116,6 +258,7 @@ local function install_anim_hooks(anim)
         cls.SetBankAndPlayAnimation = function(self, bank, clip, ...)
             local st = tracked[self]
             if st ~= nil then
+                st.walk = nil
                 st.fallback = false
                 if (bank == BODY_BANK or bank == fitted) and not has_fitted_clip(clip) then
                     orig_SetBankAndPlayAnimation(self, "wilson", clip, ...)
@@ -147,7 +290,13 @@ local function common_init(inst)
     local anim = inst.AnimState
     if anim ~= nil then
         install_anim_hooks(anim)
-        tracked[anim] = { fallback = false }
+        tracked[anim] = { fallback = false, owner = inst }
+        inst:ListenForEvent("equip", refresh_idle)
+        inst:ListenForEvent("unequip", refresh_idle)
+        inst:ListenForEvent("refreshinventory", refresh_idle)
+        inst:ListenForEvent("equip", refresh_walk)
+        inst:ListenForEvent("unequip", refresh_walk)
+        inst:ListenForEvent("refreshinventory", refresh_walk)
         inst:ListenForEvent("onremove", function()
             tracked[anim] = nil
         end)
@@ -215,6 +364,9 @@ local function is_player_bank(bank)
 end
 
 return {
+    GUARD_LOOP = GUARD_LOOP,
+    is_guard_weapon = is_guard_weapon,
+    is_idle_loop = is_idle_loop,
     common_init = common_init,
     master_init = master_init,
     install = install,

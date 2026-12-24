@@ -1,6 +1,6 @@
 # 饥荒联机版角色 Mod：月影刺客 · 葳丽（Wili）
 
-> 当前版本：**1.2.11** ｜ 兼容《饥荒联机版》（Don't Starve Together）
+> 当前版本：**1.2.17** ｜ 兼容《饥荒联机版》（Don't Starve Together）
 
 ---
 
@@ -97,11 +97,19 @@ Wili came from an all-female assassin alliance and was sent to the Constant afte
 - **本地打包**：在名为 `wili-dev` 的开发仓库根目录运行 `python art/tools/package_release.py`。脚本重建 `mod.manifest`，将游戏运行文件同步到同级的 `wili` 文件夹，并生成 `art/.work/release/wili.zip`。可整目录复制 `wili` 用于发版。
 - **GitHub 自动发版**：更新 `modinfo.lua` 版本号和本文件对应的更新日志后，推送 `v*` 标签（例如 `git tag v1.2.7 && git push origin v1.2.7`），`.github/workflows/release.yml` 会自动调用 `art/tools/build_release_zip.py` 打包仅含工坊运行文件的 `wili-<版本号>.zip`、`SHA256SUMS.txt`，提取对应版本的更新日志并发布 GitHub Release（也支持在 GitHub Actions 页面手动 `workflow_dispatch` 补传附件）。
 
-攻击动画源锁定为 1.2.4 提交 `25c1998` 中的原始资源；美术构建说明见 [美术说明](art/说明.txt)。
+银月弯刀及其觉醒形态使用专属徒步攻击动画。其他武器沿用原有动作。美术构建说明见 [美术说明](art/说明.txt)。
 
 ---
 
 ## 更新日志（Changelog）
+
+### 1.2.17 正式版（2026-12-24）
+
+- **专武连击**　银月弯刀和银月弯刀·觉醒新增反握待机姿势。徒步连续攻击时，前刺接转身横扫，再收刀回防。突刺时的瞬移与命中动作同步。
+- **全身动作**　调整四个方向的双臂遮挡、头肩跟随和背部衣物衔接，修正持刀慢走时头颈、腿脚看似脱节的问题。
+- **月相刀光**　划光和刀背暗焰随挥刀移动，亮度与颜色随月相变化。普通弯刀以白光为主，觉醒弯刀的白光带有淡淡彩晕。命中时仅留下少量碎光，移除目标身上的大弧形划痕。
+- **移动拖尾**　持刀移动时只留下刀背暗焰。跑动拖尾缩短并置于人物前景，颜色从刀背自然过渡。
+- 其他武器保留原有的待机、攻击动作和攻速处理。
 
 ### 1.2.11 正式版（2026-12-11）
 

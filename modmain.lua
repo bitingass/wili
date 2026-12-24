@@ -40,8 +40,18 @@ if register_inv_atlas ~= nil then
     register_inv_atlas(GLOBAL.resolvefilepath("images/inventoryimages/scimitar_upgraded.xml"), "scimitar_upgraded.tex")
 end
 
+local BodyFit = require "wili_body_fit"
+local function GetHand(inst)
+    local inventory = inst.components.inventory or inst.replica.inventory
+    return inventory and inventory:GetEquippedItem(GLOBAL.EQUIPSLOTS.HANDS)
+end
+
 -- Change Wili's attack speed on both the server and the predicting client.
 local extra_speed_mult = 1.5
+-- Native hit on tick 8, at frame 10 in the new clips. Allow chaining on
+-- tick 12 (frame 15), independent of the preceding swing's reduced timeout.
+local SCIMITAR_ATTACK_SPEED = 1.25
+local SCIMITAR_ATTACK_PERIOD = 12 * GLOBAL.FRAMES
 AddPrefabPostInit("wili", function(inst)
     local original_period
     local needs_restore = false
@@ -82,10 +92,16 @@ AddPrefabPostInit("wili", function(inst)
     end
 
     inst:ListenForEvent("newstate", function(player, data)
-        CancelAttackTask(player)
-        RestoreAttackSpeed(player)
         local sg = player.sg
         local statename = data and data.statename
+        -- The native onenter can redirect a cooldown-blocked attack to idle.
+        -- Ignore its stale outer event after the inner state has taken over.
+        if statename == "attack" and sg and sg.currentstate ~= nil and sg.currentstate.name ~= statename
+            and BodyFit.is_guard_weapon(GetHand(player)) then
+            return
+        end
+        CancelAttackTask(player)
+        RestoreAttackSpeed(player)
         if sg == nil or not (statename == "attack" or
             sg:HasStateTag("attack") and sg:HasStateTag("abouttoattack")) then
             return
@@ -93,6 +109,20 @@ AddPrefabPostInit("wili", function(inst)
 
         local combat = player.components.combat or player.replica and player.replica.combat
         if combat == nil then
+            return
+        end
+        if statename == "attack" and sg.statemem.wili_scimitar_melee then
+            -- The server replicates min_attack_period. The predicting client
+            -- only needs the same animation speed and native SG timeout.
+            if player.components.combat ~= nil then
+                original_period = combat.min_attack_period
+                -- Combat uses a strict comparison on a network float. Match
+                -- the native SG epsilon so cooldown cannot outlast tick 12.
+                combat.min_attack_period = SCIMITAR_ATTACK_PERIOD - 0.0001
+            end
+            player.AnimState:SetDeltaTimeMultiplier(SCIMITAR_ATTACK_SPEED)
+            sg:SetTimeout(SCIMITAR_ATTACK_PERIOD)
+            needs_restore = true
             return
         end
         local timeout = sg.timeout or 0.5 -- 防止某些模组没写timeout
@@ -109,9 +139,8 @@ AddPrefabPostInit("wili", function(inst)
     end)
 end)
 
--- Keep the reverse-held blade and its wrist visible across the wind-up.
+-- Only Wili's two scimitars use the raised reverse grip.
 -- Only replace the ordinary on-foot melee pair after the SG selected it.
-local BodyFit = require "wili_body_fit"
 local WiliSilence = require "wili_silence"
 AddStategraphPostInit("wilson", BodyFit.install)
 AddStategraphPostInit("wilson_client", BodyFit.install)
@@ -123,6 +152,9 @@ local function UseScimitarAttack(sg)
     local state = sg.states.attack
     local old_onenter = state.onenter
     state.onenter = function(inst, ...)
+        -- Sample the visible pose before the native state starts atk_pre.
+        local from_guard = inst.prefab == "wili" and inst.sg.laststate == sg.states.idle
+            and inst.AnimState:IsCurrentAnimation(BodyFit.GUARD_LOOP)
         old_onenter(inst, ...)
         if inst.prefab ~= "wili" or inst.sg.currentstate ~= state
             or not BodyFit.is_player_bank(inst.AnimState:GetBankHash())
@@ -130,15 +162,31 @@ local function UseScimitarAttack(sg)
             return
         end
 
-        local inventory = inst.components.inventory or inst.replica.inventory
-        local hand = inventory ~= nil and inventory:GetEquippedItem(GLOBAL.EQUIPSLOTS.HANDS)
+        local hand = GetHand(inst)
         local rider = inst.components.rider or inst.replica.rider
-        local is_scimitar = hand ~= nil and (
-            hand.prefab == "scimitar"
-            or hand.prefab == "scimitar_upgraded"
-            or (hand.HasTag ~= nil and hand:HasTag("wili_scimitar"))
-        )
-        if is_scimitar and not (rider and rider:IsRiding()) then
+        if not hand or (rider and rider:IsRiding()) then return end
+
+        if BodyFit.is_guard_weapon(hand) then
+            if inst.sg.statemem.isbeaver or (hand.projectiledelay or 0) > 0
+                or hand:HasTag("rangedweapon") or hand:HasTag("projectile") then
+                return
+            end
+            inst.sg.statemem.wili_scimitar_melee = true
+            -- Both stategraphs mark a direct attack-to-attack transition as
+            -- chained. The previous swing gains "idle" at tick 12. Its local
+            -- thrust tag lasts only one state, so a spin or interruption resets it.
+            local thrust_tag = "wili_thrust_" .. hand.prefab
+            local prev = inst.sg.lasttags
+            if inst.sg.statemem.chained and prev and prev.idle and prev[thrust_tag] then
+                inst.AnimState:PlayAnimation("wili_scimitar_spin_atk_pre")
+                inst.AnimState:PushAnimation("wili_scimitar_spin_atk", false)
+            else
+                inst.sg:AddStateTag(thrust_tag)
+                inst.AnimState:PlayAnimation(from_guard and "wili_scimitar_guard_atk_pre" or "wili_scimitar_chain_atk_pre")
+                inst.AnimState:PushAnimation("wili_scimitar_guard_atk", false)
+            end
+        elseif hand.HasTag ~= nil and hand:HasTag("wili_scimitar") then
+            -- Keep the existing clips and timing for tagged third-party weapons.
             inst.AnimState:PlayAnimation("wili_scimitar_atk_pre")
             inst.AnimState:PushAnimation("wili_scimitar_atk", false)
         end
@@ -155,13 +203,13 @@ AddStategraphPostInit("wilson", function(sg)
     if state == nil then return end
     local old_onenter = state.onenter
     state.onenter = function(inst, ...)
-        local frame = inst.prefab == "wili" and inst.AnimState:IsCurrentAnimation("idle_loop")
+        local frame = inst.prefab == "wili" and BodyFit.is_idle_loop(inst.AnimState)
             and inst.AnimState:GetCurrentAnimationFrame() or nil
         old_onenter(inst, ...)
         if inst.prefab == "wili" and inst.sg.currentstate == state
             and inst.AnimState:IsCurrentAnimation("idle_inaction") then
             inst.sg:GoToState("idle")
-            if frame ~= nil and inst.AnimState:IsCurrentAnimation("idle_loop") then
+            if frame ~= nil and BodyFit.is_idle_loop(inst.AnimState) then
                 inst.AnimState:SetFrame(frame)
             end
         end

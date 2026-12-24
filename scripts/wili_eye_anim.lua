@@ -3,6 +3,7 @@
 -- and adds smooth multi-step left/right glances (5 horizontal gaze positions)
 -- and 30 FPS 3-stage hand-drawn blinks while standing idle.
 
+local is_idle_loop = require("wili_body_fit").is_idle_loop
 local EYE_BUILD = "wili_eye_anim"
 local TICK_INTERVAL = 0.10
 local IDLE_START_DELAY = 0.85
@@ -191,7 +192,7 @@ local function on_tick(inst)
         return
     end
 
-    local is_idle = inst.AnimState:IsCurrentAnimation("idle_loop")
+    local is_idle = is_idle_loop(inst.AnimState)
     local now = GetTime()
 
     if not is_idle then
@@ -259,7 +260,7 @@ local function install(inst)
         if not player:IsValid() then return end
         if data ~= nil and data.statename ~= "idle" then
             reset_to_neutral(player)
-        elseif not player.AnimState:IsCurrentAnimation("idle_loop") then
+        elseif not is_idle_loop(player.AnimState) then
             reset_to_neutral(player)
         end
     end)
