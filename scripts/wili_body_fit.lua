@@ -49,20 +49,34 @@ local function is_guard_weapon(item)
     return item ~= nil and (item.prefab == "scimitar" or item.prefab == "scimitar_upgraded")
 end
 
--- Only substitute an actual slow-walk request. Wilson normally requests
--- run_* even at reduced speeds. Leave that choice and the SG clock alone.
-local WALK = {
+-- Keep Wilson's choice of gait, duration and state graph timing. Only
+-- substitute the matched body clip on an ordinary scimitar movement.
+local GAIT = {
+    run_pre = "wili_scimitar_run_pre",
+    run_loop = "wili_scimitar_run_loop",
+    run_pst = "wili_scimitar_run_pst",
     walk_pre = "wili_scimitar_walk_pre",
     walk_loop = "wili_scimitar_walk_loop",
     walk_pst = "wili_scimitar_walk_pst",
 }
-local WALK_STATES = { walk_start = true, walk = true, walk_stop = true,
-                      run_start = true, run = true, run_stop = true }
+local STOP = { walk_loop = "walk_pst", run_loop = "run_pst" }
+local WALK_STATES = { walk_start = true, walk = true, walk_stop = true }
+local RUN_STATES = { run_start = true, run = true, run_stop = true }
+local RUN = { run_pre = true, run_loop = true, run_pst = true }
 
 -- nil excludes nonlocal players, special movement modes and foreign banks.
-local function walk_hand(inst)
-    local state = inst.sg and inst.sg.currentstate
-    if not (state and WALK_STATES[state.name]) or inst.prefab ~= "wili"
+local function walk_hand(inst, base)
+    local sg = inst.sg
+    local state = sg and sg.currentstate
+    if not state then return end
+    if RUN[base] then
+        -- Run animations are also used outside ordinary locomotion (acting,
+        -- mounts and transformations). Both Wilson graphs set normal here.
+        if not (RUN_STATES[state.name] and sg.statemem and sg.statemem.normal) then return end
+    elseif not (WALK_STATES[state.name] or RUN_STATES[state.name]) then
+        return
+    end
+    if inst.prefab ~= "wili"
         or inst.AnimState:GetBankHash() ~= fitted or inst:HasTag("playerghost")
         or inst:HasTag("wereplayer") then
         return
@@ -84,19 +98,19 @@ local function refresh_walk(inst, data)
     local st = tracked[anim]
     local walk = st and st.walk
     if not walk then return end
-    local guard = walk_hand(inst)
+    local guard = walk_hand(inst, walk.base)
     if guard == nil then return end
-    local base, loop = walk.base, walk.loop
-    if walk.stop and (anim:IsCurrentAnimation("walk_pst") or anim:IsCurrentAnimation(WALK.walk_pst)) then
-        base, loop = "walk_pst", false
+    local base, loop, stop = walk.base, walk.loop, walk.stop
+    if stop and (anim:IsCurrentAnimation(stop) or anim:IsCurrentAnimation(GAIT[stop])) then
+        base, loop = stop, false
     end
-    if not anim:IsCurrentAnimation(guard and base or WALK[base]) then return end
+    if not anim:IsCurrentAnimation(guard and base or GAIT[base]) then return end
 
     local time = anim:GetCurrentAnimationTime()
     anim:PlayAnimation(base, loop)
     anim:SetTime(time)
-    if walk.stop and base == "walk_loop" then
-        anim:PushAnimation("walk_pst", false)
+    if stop and base ~= stop then
+        anim:PushAnimation(stop, false)
     end
 end
 
@@ -123,6 +137,141 @@ local function idle_loop(inst)
     return is_guard_weapon(item) and GUARD_LOOP or "idle_loop"
 end
 
+-- Server item_out starts AFTER the hand slot is filled. A ground pickup
+-- instead queues its recovery before the inventory has accepted the item.
+local DRAW = {
+    item_out = "wili_scimitar_item_out",
+    pickup = "wili_scimitar_pickup",
+    pickup_lag = "wili_scimitar_pickup_lag",
+    pickup_pst = "wili_scimitar_pickup_pst",
+}
+
+local function draw_inventory(inst)
+    if inst.prefab ~= "wili" or not (inst.sg and inst.sg.currentstate)
+        or inst.AnimState:GetBankHash() ~= fitted or inst:HasTag("playerghost")
+        or inst:HasTag("wereplayer") then
+        return
+    end
+    local inv = inst.components.inventory or inst.replica.inventory
+    local rider = inst.components.rider or inst.replica.rider
+    if inv and not inv:IsHeavyLifting() and not (rider and rider:IsRiding())
+        and not (inst.IsChannelCasting and inst:IsChannelCasting()) then
+        return inv
+    end
+end
+
+-- Compare actual slots, not tags or the item supplied by an event.
+local function same_item(a, b)
+    return a == b or (a ~= nil and b ~= nil and a.GUID ~= nil and a.GUID == b.GUID)
+end
+
+local function drawing(draw, hand)
+    if not is_guard_weapon(hand) then return false end
+    if not draw.target then return true end
+    -- The scene entity may already be gone when an inventory proxy arrives.
+    -- On the predicting client only, an initially empty slot now containing
+    -- the requested prefab is also sufficient. Never infer this from intent.
+    return hand.prefab == draw.prefab and (hand == draw.target
+        or (draw.guid ~= nil and draw.guid == hand.GUID) or draw.empty_preview)
+end
+
+local function start_draw(st, clip)
+    local prior = st.draw
+    st.draw = nil
+    if not DRAW[clip] then return clip end
+    local inst = st.owner
+    local inv = draw_inventory(inst)
+    if not inv then return clip end
+    local sg = inst.sg
+    local hand = inv:GetEquippedItem(EQUIPSLOTS.HANDS)
+    if sg.currentstate.name == "item_out" and clip == "item_out" and is_guard_weapon(hand) then
+        st.draw = { base = clip, mem = sg.statemem }
+        return DRAW[clip]
+    elseif sg.currentstate.name == "doshortaction" then
+        if clip == "pickup" then
+            local act = inst.bufferedaction
+            if act and ACTIONS and ACTIONS.PICKUP and act.action == ACTIONS.PICKUP and is_guard_weapon(act.target)
+                and not same_item(hand, act.target) then
+                -- Record intent only. A failed pickup or a pickup into inventory
+                -- must show the same empty/occupied hand as the native action.
+                st.draw = { base = clip, mem = sg.statemem, target = act.target,
+                    guid = act.target.GUID, prefab = act.target.prefab,
+                    empty_preview = not inst.components.inventory and not hand }
+            end
+        elseif clip == "pickup_pst" and prior and prior.target and prior.mem == sg.statemem then
+            -- Prediction can replace pickup_lag with an explicit recovery.
+            prior.base, prior.nextclip = clip, nil
+            st.draw = prior
+            if drawing(st.draw, hand) then return DRAW[clip] end
+        end
+    end
+    return clip
+end
+
+local function queue_draw(st, clip, loop)
+    local d, sg = st.draw, st.owner.sg
+    if not d then return clip end
+    if d.target and sg and sg.currentstate and not d.idle then
+        if d.mem == sg.statemem and d.base == "pickup" and not d.nextclip
+            and (clip == "pickup_lag" or clip == "pickup_pst") and loop == false then
+            d.nextclip = clip
+            if st.owner.AnimState:IsCurrentAnimation(DRAW.pickup) then return DRAW[clip] end
+            return clip
+        elseif sg.currentstate.name == "idle" and (clip == "idle_loop" or clip == GUARD_LOOP)
+            and sg.statemem.wili_queued_idle == clip then
+            d.idle, d.loop, d.mem = true, loop, sg.statemem
+            return clip
+        end
+    end
+    st.draw = nil -- foreign queue: never replay or truncate it
+    return clip
+end
+
+-- Rebind immediately at the original subframe, including a late replicated
+-- hand change while the recovery and idle are already queued. Use the raw
+-- methods so a rebind does not start another pickup or cancel the SG queue.
+local function refresh_draw(inst, data)
+    if data and data.eslot ~= EQUIPSLOTS.HANDS then return end
+    local anim = inst.AnimState
+    local st = tracked[anim]
+    local d = st and st.draw
+    if not d then return end
+    local inv = draw_inventory(inst)
+    if not inv or inst.sg.statemem ~= d.mem then
+        st.draw = nil
+        return
+    end
+    local base = d.base
+    if d.nextclip and (anim:IsCurrentAnimation(d.nextclip) or anim:IsCurrentAnimation(DRAW[d.nextclip])) then
+        base = d.nextclip
+    elseif not (anim:IsCurrentAnimation(base) or anim:IsCurrentAnimation(DRAW[base])) then
+        st.draw = nil
+        return
+    end
+    local held = drawing(d, inv:GetEquippedItem(EQUIPSLOTS.HANDS))
+    if d.primed and not held then
+        -- A withdrawn client preview must also discard its queued guard.
+        st.draw = nil
+        anim:PlayAnimation("idle_loop", true)
+        return
+    end
+    local clip = held and DRAW[base] or base
+    if anim:IsCurrentAnimation(clip) then return end
+    local raw = hooked_classes[get_anim_class(anim)]
+    local timed = anim.GetCurrentAnimationTime and anim.SetTime
+    local time = timed and anim:GetCurrentAnimationTime() or anim:GetCurrentAnimationFrame()
+    raw.play(anim, clip, false)
+    if timed then anim:SetTime(time) else anim:SetFrame(time) end
+    if d.nextclip and base == d.base then
+        raw.push(anim, held and DRAW[d.nextclip] or d.nextclip, false)
+    end
+    if d.idle then
+        local idle = idle_loop(inst)
+        d.mem.wili_queued_idle = idle
+        if d.loop == nil then raw.push(anim, idle) else raw.push(anim, idle, d.loop) end
+    end
+end
+
 -- A predicted pickup or run stop can queue a loop before the hand changes.
 -- Recheck only if the swap crosses the guard boundary. Leave the transition
 -- intact, and drop the check as soon as its idle state has been superseded.
@@ -144,6 +293,23 @@ refresh_idle = function(inst, data)
     if is_idle_loop(anim) then
         mem.wili_queued_idle = nil
         if not anim:IsCurrentAnimation(clip) then
+            -- A hand equip updates ARM_carry before Wilson processes the
+            -- queued item_out event. Neither idle is safe in between: both
+            -- already contain swap_object, while the draw starts empty.
+            if clip == GUARD_LOOP and data and is_guard_weapon(data.item)
+                and not data.no_animation and not data.item.projectileowner then
+                local st = tracked[anim]
+                local inv = st and draw_inventory(inst)
+                if inv and not inv.isloading and same_item(inv:GetEquippedItem(EQUIPSLOTS.HANDS), data.item) then
+                    -- Only prime an ordinary idle. Never rewind an incoming
+                    -- server draw. Wilson takes over on item_out; a client
+                    -- without that state can finish into guard on its own.
+                    anim:PlayAnimation(DRAW.item_out, false)
+                    anim:PushAnimation(GUARD_LOOP, true)
+                    st.draw = { base = "item_out", mem = mem, primed = true }
+                    return
+                end
+            end
             local frame = anim:GetCurrentAnimationFrame()
             anim:PlayAnimation(clip, true)
             anim:SetFrame(frame)
@@ -170,7 +336,7 @@ local function install_anim_hooks(anim)
     local orig_SetBankAndPlayAnimation = cls.SetBankAndPlayAnimation
     local orig_AnimDone = cls.AnimDone
 
-    hooked_classes[cls] = true
+    hooked_classes[cls] = { play = orig_PlayAnimation, push = orig_PushAnimation }
 
     -- Temporarily fall back to native "wilson" whenever a third-party mod (e.g.
     -- throw_heavy) or a newer game update plays a clip absent from wili_body_fit,
@@ -193,12 +359,34 @@ local function install_anim_hooks(anim)
             if sg and sg.statemem then sg.statemem.wili_queued_idle = nil end
             if clip == "idle_loop" then clip = idle_loop(st.owner) or clip end
             sync_bank_for_clip(self, st, clip, true)
+            if st.draw or DRAW[clip] then
+                local primed = st.draw and st.draw.primed
+                clip = start_draw(st, clip)
+                if primed and clip == DRAW.item_out and self:IsCurrentAnimation(clip)
+                    and self.GetCurrentAnimationTime and self.SetTime then
+                    -- Drop the provisional queue when the actual state takes
+                    -- over, preserving the draw clock even on a late event.
+                    local t = self:GetCurrentAnimationTime()
+                    local result = orig_PlayAnimation(self, clip, ...)
+                    if t > 0 then self:SetTime(t) end
+                    return result
+                end
+            end
+            local previous = st.walk
             st.walk = nil
-            if WALK[clip] then
-                local guard = walk_hand(st.owner)
+            if GAIT[clip] then
+                local guard = walk_hand(st.owner, clip)
                 if guard ~= nil then
+                    -- Wilson re-enters run on every timeout and tests the
+                    -- native name. Preserve an already looping custom clip.
+                    if guard and clip == "run_loop" and (...) == true and previous
+                        and previous.base == clip and previous.loop and not previous.stop
+                        and self:IsCurrentAnimation(GAIT[clip]) then
+                        st.walk = previous
+                        return
+                    end
                     st.walk = { base = clip, loop = (...) }
-                    if guard then clip = WALK[clip] end
+                    if guard then clip = GAIT[clip] end
                 end
             end
         end
@@ -209,7 +397,7 @@ local function install_anim_hooks(anim)
         cls.SetPercent = function(self, clip, ...)
             local st = tracked[self]
             if st ~= nil then
-                st.walk = nil
+                st.walk, st.draw = nil, nil
                 sync_bank_for_clip(self, st, clip, true)
             end
             return orig_SetPercent(self, clip, ...)
@@ -229,13 +417,14 @@ local function install_anim_hooks(anim)
                 end
                 local can_restore = orig_AnimDone ~= nil and orig_AnimDone(self)
                 sync_bank_for_clip(self, st, clip, can_restore)
+                if st.draw then clip = queue_draw(st, clip, (...)) end
                 local walk = st.walk
                 if walk then
-                    local guard = walk_hand(st.owner)
-                    if guard ~= nil and walk.base == "walk_loop" and not walk.stop
-                        and clip == "walk_pst" and (...) == false then
-                        walk.stop = true
-                        if guard then clip = WALK.walk_pst end
+                    local guard = walk_hand(st.owner, walk.base)
+                    if guard ~= nil and not walk.stop and STOP[walk.base]
+                        and clip == STOP[walk.base] and (...) == false then
+                        walk.stop = clip
+                        if guard then clip = GAIT[clip] end
                     else
                         st.walk = nil
                     end
@@ -248,7 +437,7 @@ local function install_anim_hooks(anim)
     cls.SetBank = function(self, bank, ...)
         local st = tracked[self]
         if st ~= nil then
-            st.walk = nil
+            st.walk, st.draw = nil, nil
             st.fallback = false
         end
         return orig_SetBank(self, bank, ...)
@@ -258,7 +447,7 @@ local function install_anim_hooks(anim)
         cls.SetBankAndPlayAnimation = function(self, bank, clip, ...)
             local st = tracked[self]
             if st ~= nil then
-                st.walk = nil
+                st.walk, st.draw = nil, nil
                 st.fallback = false
                 if (bank == BODY_BANK or bank == fitted) and not has_fitted_clip(clip) then
                     orig_SetBankAndPlayAnimation(self, "wilson", clip, ...)
@@ -291,6 +480,9 @@ local function common_init(inst)
     if anim ~= nil then
         install_anim_hooks(anim)
         tracked[anim] = { fallback = false, owner = inst }
+        inst:ListenForEvent("equip", refresh_draw)
+        inst:ListenForEvent("unequip", refresh_draw)
+        inst:ListenForEvent("refreshinventory", refresh_draw)
         inst:ListenForEvent("equip", refresh_idle)
         inst:ListenForEvent("unequip", refresh_idle)
         inst:ListenForEvent("refreshinventory", refresh_idle)

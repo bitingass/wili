@@ -11,8 +11,8 @@ local HIT_FX = "wili_eclipse_hit_fx"
 local UPGRADED_HIT_FLAG = 16
 
 -- Mod asset registration resolves file paths in place. Give each prefab its own Asset.
-local edge_assets = {Asset("ANIM", "anim/wili_eclipse_shiv.zip"), Asset("ANIM", "anim/wili_blade_trail.zip"), Asset("ANIM", "anim/wili_run_stream.zip")}
-local edge_awakened_assets = {Asset("ANIM", "anim/wili_eclipse_shiv_awakened.zip"), Asset("ANIM", "anim/wili_blade_trail.zip"), Asset("ANIM", "anim/wili_run_stream.zip")}
+local edge_assets = {Asset("ANIM", "anim/wili_eclipse_shiv.zip"), Asset("ANIM", "anim/wili_blade_trail.zip"), Asset("ANIM", "anim/wili_blade_dark.zip")}
+local edge_awakened_assets = {Asset("ANIM", "anim/wili_eclipse_shiv_awakened.zip"), Asset("ANIM", "anim/wili_blade_trail.zip"), Asset("ANIM", "anim/wili_blade_dark.zip")}
 local hit_assets = {Asset("ANIM", "anim/wili_blade_trail.zip")}
 local assets = {
     Asset("ANIM", "anim/wili_eclipse_shiv.zip"),
@@ -585,7 +585,7 @@ local function make_edge(bank)
     inst.entity:SetPristine()
     if not TheNet:IsDedicated() then
         BladeTrail.Attach(inst, bank == BANK_AWAKENED, MOON_PHASES,
-            moon_edge_alpha, spine_flame_alpha, moon_edge_light_for)
+            moon_edge_alpha, moon_edge_light_for)
     end
     if TheWorld.ismastersim then
         inst:AddComponent("colouradder")
