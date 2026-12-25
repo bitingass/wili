@@ -94,10 +94,10 @@ AddPrefabPostInit("wili", function(inst)
     inst:ListenForEvent("newstate", function(player, data)
         local sg = player.sg
         local statename = data and data.statename
-        -- The native onenter can redirect a cooldown-blocked attack to idle.
-        -- Ignore its stale outer event after the inner state has taken over.
-        if statename == "attack" and sg and sg.currentstate ~= nil and sg.currentstate.name ~= statename
-            and BodyFit.is_guard_weapon(GetHand(player)) then
+        -- The native onenter can redirect a cooldown-blocked or special attack
+        -- to another state. Ignore its stale outer event after the inner state
+        -- has taken over.
+        if statename == "attack" and sg and sg.currentstate ~= nil and sg.currentstate.name ~= statename then
             return
         end
         CancelAttackTask(player)

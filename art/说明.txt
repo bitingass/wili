@@ -1,20 +1,26 @@
-Wili 1.2.5 正式版美术源文件
+Wili 1.2.19 正式版美术源文件与校验说明
 
-人物外观、界面和攻击动作以 1.2.4 为基础。人物躯干与四肢放大 10%，头部及武器尺寸保留；普通持物待机与跑动收肘 5°，小臂在上述比例上沿长度缩短 6%。正面头部整体向左微移，使下巴对齐双脚中线。没有采用月影使者人物和两套新攻击设计。
+人物外观、界面基础以 1.2.4 为底版。人物躯干与四肢放大 10%，头部及武器尺寸保留；普通持物待机与跑动收肘 5°，小臂在上述比例上沿长度缩短 6%；正面头部微向左移、正面双眼按双脚垂线对称对齐，戴帽挂点下移 22 单位且正面微调 +7.5 单位居中。
 
-source/anim：人物、幽灵和武器部件元数据。人物原始运行包锁定在 source/baselines/1.2.4/wili.zip；原攻击动画锁定为 1.2.4 提交 25c1998 的资源。
-source/anim/wili_body_fit/recipe.json：比例调整参数和原生动画来源哈希。
-source/illustrations/weapon/eclipse-shiv：蚀隙刀刃原画、配准与月相效果生成规则。随刀碎晶保留原数量、轨迹与亮度，仅放大单颗尺寸 45%；编译为单张图集以避免采样闪烁。
-source/ui：界面与物品栏图标源图。
-source/manifest.json：正式资源映射及运行资源哈希。
-tools：构建、编译与打包工具。
+source/anim：人物、幽灵、基础武器与攻击动画元数据。人物原始运行包锁定在 source/baselines/1.2.4/wili.zip；专武徒步待机与连击动画的 wilson 回退包同步保存在 source/anim/wili_scimitar_attack/anim.bin。
+source/anim/wili_body_fit/recipe.json：基础身体比例调整参数与原生动画来源哈希。1.2.17–1.2.18 的专武持刀动作（待机、拔刀、拾取、走跑、连击）与 art/tools/build_wili_hold_pickup.py 生成的持刀拾取杂物动画（wili_scimitar_hold_pickup/_lag/_pst）已合入 anim/wili_body_fit.zip，剪辑清单同步维护于 scripts/wili_body_fit_clips.lua。
+source/illustrations/weapon/eclipse-shiv：蚀隙普通/觉醒双形态原画、配准与月相刀身/暗焰生成规则，分别编译为 anim/wili_eclipse_shiv.zip 与 anim/wili_eclipse_shiv_awakened.zip（2.0x 无损 RGBA）。
+anim/wili_blade_trail.zip 与 anim/wili_blade_dark.zip：1.2.17–1.2.18 新增的专武挥刀月相刀光与暗焰叠加层及 7 帧命中碎光（已拆分为双库且各自不超过 2 张图集，避免 DST 标准着色器采样上限导致的白框；替代已移除的 anim/wili_eclipse_hit_fx.zip）。
+source/ui：界面与物品栏图标源图（含普通/觉醒双形态 64×64 无损 ARGB 物品栏图标）。
+source/manifest.json：正式资源映射、剪辑清单与运行资源 SHA-256 哈希。
+tools：构建、补丁、校验与打包工具。
 
-重建并校验（在开发仓库根目录运行）：
-python art/tools/rebuild_assets.py --verify-runtime
-输出为 art/.work/rebuilt，不自动覆盖运行文件。身体动画 ZIP 的封装时间可能不同，校验比较内部 anim.bin；其他资产按工具中的内容校验。
+纯校验（无需本机游戏目录或 NumPy，可在任意环境运行）：
+python3 art/tools/rebuild_assets.py --verify-manifest
+核验所有运行动画包与 UI 贴图的 SHA-256、KTEX 头部、着色器图集上限（≤2）、wili_body_fit_clips.lua 剪辑表以及 mod.manifest。
 
-依赖：Python、Pillow、NumPy，以及本机 DST 和 Klei Mod Tools。游戏目录与转换器位置记录在 tools/render_workshop_native.py 和 tools/dst_art_pipeline.py 中。身体动画构建依赖本机游戏资源，recipe.json 记录了本次采用的原生动画哈希；游戏更新后应核对这些来源再重建。安装已编译发行包不需要构建工具。
+全量重建并校验（在开发仓库根目录运行）：
+python art/tools/rebuild_assets.py --out art/.work/rebuilt --verify-runtime
+输出为 art/.work/rebuilt，不自动覆盖运行文件。全量重编依赖 Python、Pillow、NumPy 以及本机 DST / Klei Mod Tools。
+
+生成或更新持刀拾取杂物动画（纯 Python 标准库，可幂等重跑）：
+python3 art/tools/build_wili_hold_pickup.py --in-place
 
 发版：
 python art/tools/package_release.py
-从 wili-dev 同步同级 wili 目录，并生成 art/.work/release/wili.zip。该目录与压缩包只包含游戏运行所需文件，不包含草稿、预览和检查输出。
+从 wili-dev 同步同级 wili 目录，重建 mod.manifest，并生成 art/.work/release/wili.zip。GitHub Actions 推送 v* 标签时调用 art/tools/build_release_zip.py 自动打包发布。

@@ -137,13 +137,20 @@ local function idle_loop(inst)
     return is_guard_weapon(item) and GUARD_LOOP or "idle_loop"
 end
 
--- Server item_out starts AFTER the hand slot is filled. A ground pickup
--- instead queues its recovery before the inventory has accepted the item.
+-- Server item_out starts AFTER the hand slot is filled. A ground pickup of
+-- a scimitar queues its recovery before the inventory accepts the item, while
+-- picking up other items while already holding a scimitar keeps the blade in
+-- the right-hand guard and uses the free left hand.
 local DRAW = {
     item_out = "wili_scimitar_item_out",
     pickup = "wili_scimitar_pickup",
     pickup_lag = "wili_scimitar_pickup_lag",
     pickup_pst = "wili_scimitar_pickup_pst",
+}
+local HOLD_PICKUP = {
+    pickup = "wili_scimitar_hold_pickup",
+    pickup_lag = "wili_scimitar_hold_pickup_lag",
+    pickup_pst = "wili_scimitar_hold_pickup_pst",
 }
 
 local function draw_inventory(inst)
@@ -185,24 +192,30 @@ local function start_draw(st, clip)
     local sg = inst.sg
     local hand = inv:GetEquippedItem(EQUIPSLOTS.HANDS)
     if sg.currentstate.name == "item_out" and clip == "item_out" and is_guard_weapon(hand) then
-        st.draw = { base = clip, mem = sg.statemem }
+        st.draw = { base = clip, mem = sg.statemem, map = DRAW }
         return DRAW[clip]
     elseif sg.currentstate.name == "doshortaction" then
         if clip == "pickup" then
+            if is_guard_weapon(hand) then
+                st.draw = { base = clip, mem = sg.statemem, map = HOLD_PICKUP }
+                return HOLD_PICKUP[clip]
+            end
             local act = inst.bufferedaction
             if act and ACTIONS and ACTIONS.PICKUP and act.action == ACTIONS.PICKUP and is_guard_weapon(act.target)
                 and not same_item(hand, act.target) then
                 -- Record intent only. A failed pickup or a pickup into inventory
                 -- must show the same empty/occupied hand as the native action.
-                st.draw = { base = clip, mem = sg.statemem, target = act.target,
+                st.draw = { base = clip, mem = sg.statemem, map = DRAW, target = act.target,
                     guid = act.target.GUID, prefab = act.target.prefab,
                     empty_preview = not inst.components.inventory and not hand }
             end
-        elseif clip == "pickup_pst" and prior and prior.target and prior.mem == sg.statemem then
+        elseif clip == "pickup_pst" and prior and prior.mem == sg.statemem
+            and (prior.target or prior.map == HOLD_PICKUP) then
             -- Prediction can replace pickup_lag with an explicit recovery.
             prior.base, prior.nextclip = clip, nil
             st.draw = prior
-            if drawing(st.draw, hand) then return DRAW[clip] end
+            local map = prior.map or DRAW
+            if drawing(st.draw, hand) then return map[clip] end
         end
     end
     return clip
@@ -211,11 +224,12 @@ end
 local function queue_draw(st, clip, loop)
     local d, sg = st.draw, st.owner.sg
     if not d then return clip end
-    if d.target and sg and sg.currentstate and not d.idle then
+    local map = d.map or DRAW
+    if (d.target or map == HOLD_PICKUP) and sg and sg.currentstate and not d.idle then
         if d.mem == sg.statemem and d.base == "pickup" and not d.nextclip
             and (clip == "pickup_lag" or clip == "pickup_pst") and loop == false then
             d.nextclip = clip
-            if st.owner.AnimState:IsCurrentAnimation(DRAW.pickup) then return DRAW[clip] end
+            if st.owner.AnimState:IsCurrentAnimation(map.pickup) then return map[clip] end
             return clip
         elseif sg.currentstate.name == "idle" and (clip == "idle_loop" or clip == GUARD_LOOP)
             and sg.statemem.wili_queued_idle == clip then
@@ -241,10 +255,11 @@ local function refresh_draw(inst, data)
         st.draw = nil
         return
     end
+    local map = d.map or DRAW
     local base = d.base
-    if d.nextclip and (anim:IsCurrentAnimation(d.nextclip) or anim:IsCurrentAnimation(DRAW[d.nextclip])) then
+    if d.nextclip and (anim:IsCurrentAnimation(d.nextclip) or anim:IsCurrentAnimation(map[d.nextclip])) then
         base = d.nextclip
-    elseif not (anim:IsCurrentAnimation(base) or anim:IsCurrentAnimation(DRAW[base])) then
+    elseif not (anim:IsCurrentAnimation(base) or anim:IsCurrentAnimation(map[base])) then
         st.draw = nil
         return
     end
@@ -255,7 +270,7 @@ local function refresh_draw(inst, data)
         anim:PlayAnimation("idle_loop", true)
         return
     end
-    local clip = held and DRAW[base] or base
+    local clip = held and map[base] or base
     if anim:IsCurrentAnimation(clip) then return end
     local raw = hooked_classes[get_anim_class(anim)]
     local timed = anim.GetCurrentAnimationTime and anim.SetTime
@@ -263,7 +278,7 @@ local function refresh_draw(inst, data)
     raw.play(anim, clip, false)
     if timed then anim:SetTime(time) else anim:SetFrame(time) end
     if d.nextclip and base == d.base then
-        raw.push(anim, held and DRAW[d.nextclip] or d.nextclip, false)
+        raw.push(anim, held and map[d.nextclip] or d.nextclip, false)
     end
     if d.idle then
         local idle = idle_loop(inst)
@@ -306,7 +321,7 @@ refresh_idle = function(inst, data)
                     -- without that state can finish into guard on its own.
                     anim:PlayAnimation(DRAW.item_out, false)
                     anim:PushAnimation(GUARD_LOOP, true)
-                    st.draw = { base = "item_out", mem = mem, primed = true }
+                    st.draw = { base = "item_out", mem = mem, map = DRAW, primed = true }
                     return
                 end
             end

@@ -1,6 +1,6 @@
 {
-  "revision": "1.2.11",
-  "game_test_confirmed_by_user": "2026-12-11",
+  "revision": "1.2.19",
+  "game_test_confirmed_by_user": "2026-12-25",
   "animation_builds": [
     {
       "archive": "anim/wili.zip",
@@ -106,14 +106,14 @@
       "format": "bc3"
     }
   ],
-  "notes": "Release 1.2.4 character, UI and attack choreography with approved body/held-arm proportions and frontal head alignment; Eclipse Shiv lunar visuals and impact effects for final 1.2.5.",
+  "notes": "Release 1.2.19 character, UI, dual-form Eclipse Shiv lunar visuals, right-hand scimitar guard/combo/movement/pickup choreography (including held-scimitar ground pickup), and split 2-atlas bright/dark moon-phase slash overlays.",
   "previous_revision_game_test_confirmed_by_user": "2026-12-20",
   "previous_game_test_confirmed_by_user": {
     "date": "2026-10-20",
     "scope": "Character/ghost art and previous weapon design"
   },
   "weapon_update": {
-    "date": "2026-12-22",
+    "date": "2026-12-25",
     "design": "illustrations/weapon/eclipse-shiv/design.json",
     "prefab": "scimitar",
     "lunar_bank": "wili_eclipse_shiv",
@@ -131,7 +131,10 @@
     ],
     "ground_pose": "planted with native front grass",
     "attack_pairs": [
-      "wili_scimitar_atk"
+      "wili_scimitar_atk",
+      "wili_scimitar_guard_atk",
+      "wili_scimitar_chain_atk_pre",
+      "wili_scimitar_spin_atk"
     ],
     "compiled_resources_verified": true,
     "unique_frames_per_phase": 30,
@@ -144,7 +147,7 @@
     "ground_scale_adjustment": 1.0431,
     "extra_outline_radius": 2.15,
     "base_release": "1.2.4",
-    "hit_fx": "wili_eclipse_hit_fx (8-phase Style-A arc blade-current slash + artist-cut shards)",
+    "hit_fx": "wili_blade_trail (silver_impact / prism_impact 7-frame contact flecks) + split wili_blade_trail / wili_blade_dark swing overlays",
     "particle_enhancement": {
       "shard_counts": [
         4,
@@ -177,7 +180,17 @@
     {
       "archive": "anim/wili_scimitar_attack.zip",
       "source": "anim/wili_scimitar_attack/anim.bin",
-      "runtime_sha256": "60375b8792c4e2fdce013ca39a9d4c5a58bd337f60cb8907f6abd7684ae1579d"
+      "runtime_sha256": "0b99a031518c8483b3781980b67f09d4a1a9c468312cd90eca89ac841ecaf702",
+      "clips": [
+        "wili_scimitar_atk",
+        "wili_scimitar_atk_pre",
+        "wili_scimitar_chain_atk_pre",
+        "wili_scimitar_guard_atk",
+        "wili_scimitar_guard_atk_pre",
+        "wili_scimitar_idle_loop",
+        "wili_scimitar_spin_atk",
+        "wili_scimitar_spin_atk_pre"
+      ]
     }
   ],
   "blink_afterimage": {
@@ -192,24 +205,11 @@
     "builder": "art/tools/build_eclipse_shiv.py",
     "runtime_sha256": "155d3684bdf4fe844475a4c0663748c4080015f0e2a34b8f39bcc94c26bc9352"
   },
-  "eclipse_hit_fx": {
-    "archive": "anim/wili_eclipse_hit_fx.zip",
-    "builder": "art/tools/build_eclipse_hit_fx.py",
-    "runtime_sha256": "4061e58eb0821fdabcc13d04d284ebe6d0cd7106ff1340880c47bbf305acede1",
-    "style": "arc_blade_current",
-    "phases": 8,
-    "fps": 30,
-    "frames_per_phase": 12,
-    "single_atlas": [
-      2048,
-      1024
-    ]
-  },
   "body_fit": {
     "archive": "anim/wili_body_fit.zip",
     "builder": "art/tools/build_wili_body_fit.py",
     "recipe": "anim/wili_body_fit/recipe.json",
-    "runtime_sha256": "18ba56d905c2d790198bcbdcc9624d25903eb016191487910ab52a0298bdd8f2",
+    "runtime_sha256": "5628b1a022ac4a6ab62b9319c45ca46da61e04be0ad681097467a646bee59c53",
     "body_scale": 1.1,
     "head_scale": 1.0,
     "weapon_scale": 1.0,
@@ -222,9 +222,35 @@
       -63.2
     ],
     "clip_manifest": "scripts/wili_body_fit_clips.lua",
-    "hat_front_local_x_offset": 7.5
+    "hat_front_local_x_offset": 7.5,
+    "prebuilt": true,
+    "hold_pickup_builder": "art/tools/build_wili_hold_pickup.py",
+    "unique_clips": 954,
+    "scimitar_clips": [
+      "wili_scimitar_atk",
+      "wili_scimitar_atk_pre",
+      "wili_scimitar_chain_atk_pre",
+      "wili_scimitar_guard_atk",
+      "wili_scimitar_guard_atk_pre",
+      "wili_scimitar_hold_pickup",
+      "wili_scimitar_hold_pickup_lag",
+      "wili_scimitar_hold_pickup_pst",
+      "wili_scimitar_idle_loop",
+      "wili_scimitar_item_out",
+      "wili_scimitar_pickup",
+      "wili_scimitar_pickup_lag",
+      "wili_scimitar_pickup_pst",
+      "wili_scimitar_run_loop",
+      "wili_scimitar_run_pre",
+      "wili_scimitar_run_pst",
+      "wili_scimitar_spin_atk",
+      "wili_scimitar_spin_atk_pre",
+      "wili_scimitar_walk_loop",
+      "wili_scimitar_walk_pre",
+      "wili_scimitar_walk_pst"
+    ]
   },
-  "release_date": "2026-12-11",
+  "release_date": "2026-12-25",
   "eye_anim": {
     "archive": "anim/wili_eye_anim.zip",
     "builder": "art/tools/build_wili_eye_anim.py",
@@ -246,5 +272,33 @@
     "builder": "art/tools/build_eclipse_shiv.py",
     "variant": "awakened",
     "runtime_sha256": "1ce21259e6d02176840b6a51a195a784b028a197a24de84ceb881c8db261f1b8"
-  }
+  },
+  "prebuilt_archives": [
+    {
+      "archive": "anim/wili_blade_trail.zip",
+      "runtime_sha256": "6746086a0e08efad59f33cf6b2ed9af47b861eb07bb3e0ad838caa257c784b4a",
+      "max_atlases": 2,
+      "clips": [
+        "prism_impact",
+        "prism_stab",
+        "prism_sweep",
+        "silver_impact",
+        "silver_stab",
+        "silver_sweep"
+      ],
+      "notes": "Luminous moon-phase slash overlays and 7-frame contact flecks (split to stay within 2 DST shader atlas samplers)."
+    },
+    {
+      "archive": "anim/wili_blade_dark.zip",
+      "runtime_sha256": "ad857a60d7b3c32961463e580a36ea01805c6d48ea320f3338d6752fa16d7fb5",
+      "max_atlases": 2,
+      "clips": [
+        "prism_dark_stab",
+        "prism_dark_sweep",
+        "silver_dark_stab",
+        "silver_dark_sweep"
+      ],
+      "notes": "Dark dorsal-flame attack overlays paired with wili_blade_trail (split to stay within 2 DST shader atlas samplers)."
+    }
+  ]
 }

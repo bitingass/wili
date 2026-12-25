@@ -1,6 +1,6 @@
 # 饥荒联机版角色 Mod：月影刺客 · 葳丽（Wili）
 
-> 当前版本：**1.2.18** ｜ 兼容《饥荒联机版》（Don't Starve Together）
+> 当前版本：**1.2.19** ｜ 兼容《饥荒联机版》（Don't Starve Together）
 
 ---
 
@@ -18,7 +18,7 @@
 | 饥饿 | 132（饥饿速率 0.25 倍） |
 | 神志 | 176 |
 | 攻击力倍率 | 2.0 倍 |
-| 攻击速度 | 1.5 倍（仅葳丽生效） |
+| 攻击速度 | 1.5 倍（仅葳丽生效；银月弯刀及其觉醒形态徒步普攻采用专属 12 帧连击节拍） |
 | 移动速度 | 2.25 倍（支持水上行走） |
 | 科技加成 | 科学 3 / 魔法 3 / 远古 4（可在 Mod 设置中开关，默认开启） |
 | 开局自带 | 银月弯刀、亮茄锻造台套件、暗影锻造台套件 |
@@ -28,7 +28,7 @@
 1. **恩赐解脱**：葳丽擅长抓住敌人的弱点。使用白名单内的暗影／月亮近战武器或银月弯刀攻击时，有几率秒杀敌人（包括 BOSS）；概率可在 Mod 设置中调整（默认 4%，可关闭）。
 2. **突袭**：葳丽可以出其不意地攻击敌人。使用白名单内的月亮／暗影近战武器或银月弯刀攻击时，可瞬间移动到敌方单位身边，突袭距离为回旋镖射程，并在移动路线上留下冷蓝残影与瞬移音效。原版武器卸下后恢复原始攻击距离，银月弯刀保留自身射程。
 3. **复仇**：当葳丽受到攻击时，有设定概率开启持续 13 秒的无敌（触发概率可在 Mod 设置中按 0%–100% 每档 1% 自定义，默认 13%）。无敌期间穿戴防具受击不掉耐久，且不会因再次受击被提前打断；触发无敌的第一击仍正常结算，主动攻击的武器耐久与随时间消耗的燃料不受影响。
-4. **夜行者**：葳丽更爱在黑暗中杀人。采用鼹鼠帽式个人夜视：地表黑夜（含满月）及洞穴中自动启用黑蓝色夜视，地表白天和黄昏不加滤镜；仅影响葳丽自己的画面，不为队友提供照明；生效时保留原版查理免疫，死亡使用原生幽灵视野，复活后自动恢复。
+4. **夜行者**：葳丽更爱在黑暗中杀人。采用鼹鼠帽式个人夜视：地表黑夜（含满月）及洞穴中自动启用黑蓝色夜视，地表白天和黄昏不加滤镜；仅影响葳丽自己的画面，不为队友提供照明；生效时保留原版查理免疫，睡眠期间自动暂停以兼容冬季盛宴礼物，死亡使用原生幽灵视野，复活后自动恢复。
 5. **成熟**：没有什么事情能让葳丽感到害怕和高兴。夜晚神志下降速度为 0.1 倍，与怪物战斗负光环神志下降速度为 0.1 倍，采花不恢复神志（仍保留玫瑰扎伤）。
 6. **冷血者**：葳丽体温变化速率是正常人的两倍，但在酷暑和严寒中受到的伤害有所降低。
 7. **孤独**：葳丽在被陷害之后不再相信任何人。给猪人、兔人、石虾喂食物也不会和它们成为朋友；无法捡起切斯特的眼骨和哈奇的星空。
@@ -42,7 +42,7 @@
 - **攻击力**：44（配合葳丽 2.0 倍攻击倍率为 88）
 - **永不磨损**：无耐久消耗，开局自带，仅葳丽可装备
 - **凝练宝石**：攻击时有几率随机掉落一颗宝石（含彩虹宝石），默认 4%，可在 Mod 设置中调整或关闭
-- **月相联动**：刀身、随刀月晶/暗影碎屑与目标受击刀刃气流均跟随当天八阶段月相变化
+- **月相联动与连击**：刀身、刀背暗焰、挥刀刀光与命中碎光均跟随当天八阶段月相变化；徒步连续攻击触发反握前刺接转身横扫连击
 - **专武觉醒升级**：可在葳丽专属制作栏消耗「银月弯刀 + 亮茄剑 + 满级（4 级）暗影槌 + 纯粹辉煌 ×10 + 纯粹恐惧 ×10 + 彩虹宝石 ×10」升级为「银月弯刀·觉醒」，额外获得 `+30` 位面伤害、命中生物回复 `10` 点生命值（不扣理智），以及对暗影阵营和月亮阵营所有生物 `1.1` 倍伤害
 
 > 选人界面若出现崩溃，请关闭游戏设置中的「小贴图 / 纹理细节（Small Textures）」并重启游戏。
@@ -56,13 +56,13 @@
 
 Wili came from an all-female assassin alliance and was sent to the Constant after being framed by her own comrades.
 
-- **Stats**: Health `88` | Hunger `132` | Sanity `176` | Damage Multiplier `2.0x` | Attack Speed `1.5x` (Wili only) | Move Speed `2.25x` (water-walking)
+- **Stats**: Health `88` | Hunger `132` | Sanity `176` | Damage Multiplier `2.0x` | Attack Speed `1.5x` (Wili only; scimitars use a dedicated 12-frame on-foot combo cadence) | Move Speed `2.25x` (water-walking)
 - **Starting Items**: Silver Moon Scimitar, Brightshade Smithy Kit (`lunar_forge_kit`), Shadowcraft Plinth Kit (`shadow_forge_kit`)
 - **Abilities**:
   1. Configurable chance to instantly kill enemies (including bosses) when attacking with eligible shadow/lunar melee weapons or her Silver Moon Scimitar.
   2. Blink-strike to targets from boomerang range with eligible shadow/lunar melee weapons or her scimitar, leaving cold-blue afterimages and a blink sound.
   3. **Revenge**: Configurable chance (`0%–100%` in `1%` steps, default `13%`) on being hit to gain `13` seconds of invincibility. While invincible, worn armor and helmets do not lose durability from incoming hits and subsequent hits do not prematurely cancel invincibility; the triggering hit still consumes durability normally.
-  4. **Personal Night Vision**: Dark-blue night vision activates automatically during surface night (including full moons) and at all times in caves, leaving surface day/dusk untouched. Does not illuminate the world for teammates; preserves Charlie immunity and native ghost vision.
+  4. **Personal Night Vision**: Dark-blue night vision activates automatically during surface night (including full moons) and at all times in caves, leaving surface day/dusk untouched. Does not illuminate the world for teammates; pauses while sleeping so Winter's Feast gifts can be delivered; preserves Charlie immunity and native ghost vision.
   5. **Poise**: Ordinary hits do not stagger Wili, and combat knockback/knockdown are prevented. Damage still applies normally; electric stun, waking from sleep, and escape from swallowing or suspension keep vanilla behavior.
   6. **Composure**: Very slow sanity drain (`0.1x` night and negative aura), but picking flowers does not restore sanity.
   7. **Cold-Blooded**: Body temperature changes twice as fast, while overheating and freezing damage is reduced.
@@ -71,7 +71,7 @@ Wili came from an all-female assassin alliance and was sent to the Constant afte
 - **Exclusive Weapon — Silver Moon Scimitar ("Forbidden Twins")**:
   - Damage `44`, indestructible, Wili-only.
   - Configurable chance to spawn a random gem (including Iridescent Gem) on attack (default `4%`).
-  - Blade visuals, orbiting shards, and target blade-current hit FX dynamically reflect all 8 natural lunar phases.
+  - Blade visuals, dorsal shadow flames, swing slash overlays, and compact contact flecks dynamically reflect all 8 natural lunar phases; continuous on-foot attacks chain reverse-grip thrust and spinning sweep combos.
   - **Awakening Upgrade**: Craft the **Awakened Silver Moon Scimitar** in Wili's tab using Silver Moon Scimitar + Brightshade Sword + Max-Level (Lv. 4) Shadow Maul + 10 Pure Brilliance + 10 Pure Horror + 10 Iridescent Gems for `+30` planar damage, `+10` HP lifesteal on hitting living targets (no sanity loss), and `1.1x` damage against both Shadow-aligned and Lunar-aligned creatures.
 
 > If the game crashes on the character select screen, disable **Small Textures** in settings and restart the game.
@@ -103,6 +103,12 @@ Wili came from an all-female assassin alliance and was sent to the Constant afte
 
 ## 更新日志（Changelog）
 
+### 1.2.19 正式版（2026-12-25）
+
+- **持刀拾取动作**　手持银月弯刀或其觉醒形态拾取、采集或丢弃普通物品时，右手保持反握持刀戒备，改由自由左手俯身拾取；若中途卸刀或丢弃手中专武，自动按原时间轴切回原版动作。
+- **攻击状态兼容修复**　将冷却或特殊攻击重定向后的过期 `attack` 状态事件过滤扩展至所有武器，避免非专武在状态重定向后误改动画攻速或打断攻击任务。
+- **文档与资源清单同步**　更新中英文简介并补全 `1.2.12`–`1.2.16` 历史更新日志；同步美术资源清单、持刀拾取构建脚本与纯校验工具，清理已废弃的旧受击特效构建脚本。
+
 ### 1.2.18 正式版（2026-12-25）
 
 - **持刀动作**　银月弯刀及其觉醒形态在装备、拾取、起步、行进和停步时保持右手反握，修正装备瞬间的持刀闪烁。
@@ -117,6 +123,28 @@ Wili came from an all-female assassin alliance and was sent to the Constant afte
 - **月相刀光**　划光和刀背暗焰随挥刀移动，亮度与颜色随月相变化。普通弯刀以白光为主，觉醒弯刀的白光带有淡淡彩晕。命中时仅留下少量碎光，移除目标身上的大弧形划痕。
 - **移动拖尾**　持刀移动时只留下刀背暗焰。跑动拖尾缩短并置于人物前景，颜色从刀背自然过渡。
 - 其他武器保留原有的待机、攻击动作和攻速处理。
+
+### 1.2.16 正式版（2026-12-22）
+
+- **原生 GPU 刀身光效与高清图标**：双形态专武动画库升级为 `2.0x` 无损 RGBA，通过官方 `FollowSymbol` 挂点与 `SetSymbolBloom` 渲染三槽刀背暗焰和月光刃缘；新增普通与觉醒双形态 `64×64` 无损 ARGB 物品栏图标。
+- **正面五官与帽子居中对齐**：将正面双眼按双脚垂线镜像对称对齐，并将正面戴帽挂点水平微调 `+7.5` 单位以居中贴合头部。
+
+### 1.2.15 正式版（2026-12-22）
+
+- **双形态专武视觉重制**：分离普通与觉醒弯刀动画库（`wili_eclipse_shiv.zip` / `wili_eclipse_shiv_awakened.zip`），重做三槽刀脊暗焰与柔和月光刃晕；普通版保持纯净黑白配色并关闭活体眼球 AI 与脉动，觉醒版强化暗红月相之眼、流彩刃面与裂纹脉动，并统一手持与插地 1:1 比例。
+- **沉默机制补全**：拦截拒绝进食（`refuseeat`）、各状态说话动画及客户端水果蛋糕食用预测，进一步杜绝非预期说话动作。
+
+### 1.2.14 正式版（2026-12-20）
+
+- **睡眠夜视兼容修复**：葳丽进入睡眠状态（帐篷、睡袋、催眠等）时自动暂停个人夜视并在醒来后恢复，解决冬季盛宴圣诞树因判定玩家具有夜视而不刷礼物的兼容性问题。
+
+### 1.2.13 正式版（2026-12-18）
+
+- **水上与穿墙直线寻路优化**：针对葳丽无碰撞阻挡与水上行走特性，在服务端及预测客户端跳过绕障 A* 寻路，支持跨海域、围墙与洞穴虚空直接直线移动，并禁用船只自动跳跃（`allow_platform_hopping`）。
+
+### 1.2.12 正式版（2026-12-18）
+
+- **冰鞋帽水上行走保护**：修复装备/卸下精灵帽或冰鳍帽（`IceSkater`）后重新启用溺水组件或覆盖 `allowocean` 路径权限导致葳丽落水的问题。
 
 ### 1.2.11 正式版（2026-12-11）
 
