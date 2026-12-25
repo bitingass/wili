@@ -121,6 +121,16 @@ WILSON_SCALE_INV = 1.0 / 1.10
 RUN_LEG_SCALE = 0.90
 RUN_GROUND_DROP_DY = 3.0
 
+# Lower the weapon-holding arm shoulder while running across all 3 facings (wili_body_fit space)
+RUN_CARRY_SHOULDER_DROP_DY = {
+    8: 9.0,
+    5: 8.0,
+    2: 8.0,
+}
+
+# Back-of-hand fist sprite frame (hand:2, 48x40) replacing palm-facing hand:1 on front (8) & side (5)
+BACK_HAND_FRAME = 2
+
 # Increase arm & leg swing frequency by +15% (30.0 -> 34.5 fps) on held-scimitar locomotion clips
 GAIT_FPS_MULT = 1.15
 GAIT_SPEED_CLIPS = {
@@ -145,6 +155,15 @@ POLISHED_CLIPS = {
     "wili_scimitar_guard_atk_pre",
     "wili_scimitar_guard_atk",
     "wili_scimitar_spin_atk",
+}
+
+# All direct Wili scimitar clips that should display the back-of-hand fist (hand:2) on f=8 & f=5.
+# (wili_scimitar_hold_pickup* automatically inherit hand:2 when rebuilt from idle_loop.)
+BACK_HAND_CLIPS = POLISHED_CLIPS | {
+    "wili_scimitar_pickup",
+    "wili_scimitar_pickup_lag",
+    "wili_scimitar_chain_atk_pre",
+    "wili_scimitar_spin_atk_pre",
 }
 
 
@@ -413,6 +432,121 @@ def shorten_run_legs(
         frame["bbox"][1] += dy
 
 
+def drop_run_carry_shoulder(
+    frame: dict,
+    names: dict[int, str],
+    facing: int,
+    weight: float,
+    drop_table: dict[int, float],
+) -> None:
+    """Lower the weapon-holding arm (ARM_carry) smoothly while running so the shoulder sits naturally."""
+    dy = drop_table.get(facing, 0.0) * weight
+    if abs(dy) <= 1e-6:
+        return
+    for e in frame["elements"]:
+        sym = names.get(e["symbol"], "").lower()
+        lay = names.get(e["layer"], "").lower()
+        if lay == "arm_carry" or sym == "lantern_overlay":
+            e["matrix"][5] += dy
+
+
+def enhance_back_run_free_arm(
+    frame: dict,
+    names: dict[int, str],
+    facing: int,
+    clip_name: str,
+    fi: int,
+    nframes: int,
+    w_run: float,
+) -> None:
+    """Give the back-facing (f=2) free left upper arm clear forward/backward perspective swing."""
+    if facing != 2 or w_run <= 1e-6:
+        return
+    if clip_name == "wili_scimitar_run_loop":
+        phase_idx = float(fi)
+        loop_len = float(max(1, nframes))
+    else:
+        # run_pre blends into run_loop[0]; run_pst blends out of run_loop[0]
+        phase_idx = 0.0
+        loop_len = 16.0
+
+    phi = 2.0 * math.pi * ((phase_idx - 14.5) / loop_len)
+    s = math.cos(phi) * w_run  # >0 backswing toward camera, <0 forward swing away
+
+    elems = frame["elements"]
+    au = next(
+        (e for e in elems if names.get(e["symbol"], "").lower() == "arm_upper" and names.get(e["layer"], "").lower() == "arm_upper"),
+        None,
+    )
+    aus = next(
+        (e for e in elems if names.get(e["symbol"], "").lower() == "arm_upper_skin" and names.get(e["layer"], "").lower() == "arm_upper"),
+        None,
+    )
+    al = next(
+        (e for e in elems if names.get(e["symbol"], "").lower() == "arm_lower" and names.get(e["layer"], "").lower() == "arm_lower"),
+        None,
+    )
+    cu = next(
+        (e for e in elems if names.get(e["symbol"], "").lower() == "arm_lower_cuff" and names.get(e["layer"], "").lower() == "arm_lower"),
+        None,
+    )
+    ha = next(
+        (e for e in elems if names.get(e["symbol"], "").lower() == "hand" and names.get(e["layer"], "").lower() == "hand"),
+        None,
+    )
+    if au is None or al is None:
+        return
+
+    sh_x, sh_y = au["matrix"][4], au["matrix"][5]
+    old_el_x, old_el_y = al["matrix"][4], al["matrix"][5]
+
+    if s >= 0.0:
+        sx_mult = 1.0 + 0.14 * s
+        sy_mult = 1.0 + 0.26 * s
+        deg = 16.0 * s
+    else:
+        sx_mult = 1.0 + 0.14 * s
+        sy_mult = 1.0 + 0.34 * s
+        deg = 14.0 * s
+
+    rad = math.radians(deg)
+    cs, sn = math.cos(rad), math.sin(rad)
+
+    def xform_upper(el: dict, z_front: float) -> None:
+        a, b, c, d, tx, ty, z = el["matrix"]
+        ra, rb = cs * a - sn * b, sn * a + cs * b
+        rc, rd = cs * c - sn * d, sn * c + cs * d
+        nz = z_front if (al["matrix"][6] < 0.0 and s > 0.15) else z
+        el["matrix"] = [ra * sx_mult, rb * sx_mult, rc * sy_mult, rd * sy_mult, tx, ty, nz]
+
+    xform_upper(au, -0.92)
+    if aus is not None:
+        xform_upper(aus, -0.88)
+
+    # Keep forearm, cuff, and hand strictly locked to the moving elbow
+    rdx, rdy = _rot2(deg, old_el_x - sh_x, old_el_y - sh_y)
+    new_el_x = sh_x + rdx * sy_mult
+    new_el_y = sh_y + rdy * sy_mult
+    dx_el, dy_el = new_el_x - old_el_x, new_el_y - old_el_y
+    for part in (al, cu, ha):
+        if part is not None:
+            part["matrix"][4] += dx_el
+            part["matrix"][5] += dy_el
+
+
+def swap_carry_hand_to_back(frame: dict, names: dict[int, str], facing: int) -> None:
+    """Show the gloved back-of-hand fist (hand:2) instead of palm-side hand:1 on front (8) & side (5)."""
+    if facing not in (8, 5):
+        return
+    for e in frame["elements"]:
+        if (
+            names.get(e["symbol"], "").lower() == "hand"
+            and names.get(e["layer"], "").lower() == "arm_carry"
+            and e["frame"] == 1
+        ):
+            e["frame"] = BACK_HAND_FRAME
+
+
 def clip_frame_weights(clip_name: str, fi: int, nframes: int) -> tuple[float, float, float, float]:
     """Return (w_posture, w_arm, lo_mult, w_leg) for frame index fi of clip_name."""
     if clip_name == "wili_scimitar_idle_loop":
@@ -536,16 +670,18 @@ def polish_anim_bytes(data: bytes, is_wilson_bank: bool = False) -> tuple[bytes,
             for fac, (lo, ul, ll, hr) in ARM_CARRY_SPEC_BODY_FIT.items()
         }
         ground_drop = RUN_GROUND_DROP_DY * WILSON_SCALE_INV
+        shoulder_drop_table = {fac: dy * WILSON_SCALE_INV for fac, dy in RUN_CARRY_SHOULDER_DROP_DY.items()}
     else:
         arm_specs = ARM_CARRY_SPEC_BODY_FIT
         ground_drop = RUN_GROUND_DROP_DY
+        shoulder_drop_table = RUN_CARRY_SHOULDER_DROP_DY
 
     out = bytearray(data[:24])
     polished_clip_keys: list[str] = []
     det_flip_errors = 0
 
     for name, facing, start, end in spans:
-        if name not in POLISHED_CLIPS or facing not in (8, 5, 2):
+        if name not in BACK_HAND_CLIPS or facing not in (8, 5, 2):
             out.extend(data[start:end])
             continue
         clip = _decode_clip_record(data, start)
@@ -553,16 +689,18 @@ def polish_anim_bytes(data: bytes, is_wilson_bank: bool = False) -> tuple[bytes,
             clip["fps"] = clip["fps"] * GAIT_FPS_MULT
         nframes = len(clip["frames"])
         for fi, fr in enumerate(clip["frames"]):
-            w_posture, w_arm, lo_mult, w_leg = clip_frame_weights(name, fi, nframes)
-            if w_posture <= 1e-6 and w_arm <= 1e-6 and w_leg <= 1e-6:
-                continue
             orig_dets = [e["matrix"][0] * e["matrix"][3] - e["matrix"][1] * e["matrix"][2] for e in fr["elements"]]
-            if w_posture > 1e-6:
-                straighten_frame(fr, names, facing, posture_targets, w_posture)
-            if w_arm > 1e-6:
-                adjust_arm_carry(fr, names, facing, arm_specs, lo_mult, w_arm, k_upper=ARM_UPPER_SCALE)
-            if w_leg > 1e-6:
-                shorten_run_legs(fr, names, facing, w_leg, leg_scale=RUN_LEG_SCALE, ground_drop_dy=ground_drop)
+            if name in POLISHED_CLIPS:
+                w_posture, w_arm, lo_mult, w_leg = clip_frame_weights(name, fi, nframes)
+                if w_posture > 1e-6:
+                    straighten_frame(fr, names, facing, posture_targets, w_posture)
+                if w_arm > 1e-6:
+                    adjust_arm_carry(fr, names, facing, arm_specs, lo_mult, w_arm, k_upper=ARM_UPPER_SCALE)
+                if w_leg > 1e-6:
+                    shorten_run_legs(fr, names, facing, w_leg, leg_scale=RUN_LEG_SCALE, ground_drop_dy=ground_drop)
+                    drop_run_carry_shoulder(fr, names, facing, w_leg, shoulder_drop_table)
+                    enhance_back_run_free_arm(fr, names, facing, name, fi, nframes, w_leg)
+            swap_carry_hand_to_back(fr, names, facing)
             for orig_d, e in zip(orig_dets, fr["elements"]):
                 new_d = e["matrix"][0] * e["matrix"][3] - e["matrix"][1] * e["matrix"][2]
                 if abs(orig_d) > 1e-4 and (orig_d * new_d) < 0:
