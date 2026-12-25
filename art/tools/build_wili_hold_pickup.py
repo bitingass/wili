@@ -508,6 +508,11 @@ def build_hold_pickup_clips(parsed: dict) -> list[dict]:
                     else:
                         new_elements.append(e)
                 fr["elements"] = new_elements
+                if facing == 2 and new_elements:
+                    new_elements.sort(key=lambda item: item["matrix"][6])
+                    n_el = len(new_elements)
+                    for idx_el, item in enumerate(new_elements):
+                        item["matrix"][6] = 10.0 * idx_el / n_el - 5.0
 
             result.append(new_clip)
     return result

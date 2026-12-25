@@ -180,7 +180,7 @@
     {
       "archive": "anim/wili_scimitar_attack.zip",
       "source": "anim/wili_scimitar_attack/anim.bin",
-      "runtime_sha256": "a535ca590b91a03ff67f99816e3a554a1aee6e0696a206a7ee0c9c2ff05a1a78",
+      "runtime_sha256": "5365fe4367f4514a6889f1ceae79de9557f959857bd8097c2941dbcf706a4b13",
       "clips": [
         "wili_scimitar_atk",
         "wili_scimitar_atk_pre",
@@ -209,7 +209,7 @@
     "archive": "anim/wili_body_fit.zip",
     "builder": "art/tools/build_wili_body_fit.py",
     "recipe": "anim/wili_body_fit/recipe.json",
-    "runtime_sha256": "681f73268c04ff5d4930869223ce5f235d760e815b5170676c3aff01e2e6f6dc",
+    "runtime_sha256": "7d0914e1dae5475e1b583bf8275bbb4239d7578f467e3ba235a1fa30d8aa6312",
     "body_scale": 1.1,
     "head_scale": 1.0,
     "weapon_scale": 1.0,

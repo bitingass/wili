@@ -123,25 +123,19 @@ ARM_CARRY_SPEC_BODY_FIT = {
     2: (1.13, 14.0, -2.0, 0.0),
 }
 BACK_CARRY_SH_OFFSET_BODY_FIT = (3.0, 2.5)
-BACK_CARRY_Z_MAP = {
-    "arm_upper": 3.10,
-    "arm_upper_skin": 3.20,
-    "arm_lower": 3.50,
-    "arm_lower_cuff": 3.70,
-    "hand": 3.95,
-    "swap_object": 4.30,
-}
 WILSON_SCALE_INV = 1.0 / 1.10
 
 # Front/back running leg shortening & ground-plane drop (wili_body_fit space)
 RUN_LEG_SCALE = 0.90
 RUN_GROUND_DROP_DY = 3.0
 
-# Lower the weapon-holding arm shoulder while running across all 3 facings (wili_body_fit space)
+# Lower the weapon-holding arm shoulder while running (wili_body_fit space).
+# Note: f=2 already applies BACK_CARRY_SH_OFFSET_BODY_FIT (+2.5 dy) and +14 deg downward
+# upper-arm pose, which keeps the running shoulder level with the free shoulder without extra drop.
 RUN_CARRY_SHOULDER_DROP_DY = {
     8: 9.0,
     5: 8.0,
-    2: 8.0,
+    2: 0.0,
 }
 
 # Back-of-hand fist sprite frame (hand:2, 48x40) replacing palm-facing hand:1 on front (8) & side (5)
@@ -528,16 +522,15 @@ def enhance_back_run_free_arm(
     rad = math.radians(deg)
     cs, sn = math.cos(rad), math.sin(rad)
 
-    def xform_upper(el: dict, z_front: float) -> None:
+    def xform_upper(el: dict) -> None:
         a, b, c, d, tx, ty, z = el["matrix"]
         ra, rb = cs * a - sn * b, sn * a + cs * b
         rc, rd = cs * c - sn * d, sn * c + cs * d
-        nz = z_front if (al["matrix"][6] < 0.0 and s > 0.15) else z
-        el["matrix"] = [ra * sx_mult, rb * sx_mult, rc * sy_mult, rd * sy_mult, tx, ty, nz]
+        el["matrix"] = [ra * sx_mult, rb * sx_mult, rc * sy_mult, rd * sy_mult, tx, ty, z]
 
-    xform_upper(au, -0.92)
+    xform_upper(au)
     if aus is not None:
-        xform_upper(aus, -0.88)
+        xform_upper(aus)
 
     # Keep forearm, cuff, and hand strictly locked to the moving elbow
     rdx, rdy = _rot2(deg, old_el_x - sh_x, old_el_y - sh_y)
@@ -561,6 +554,94 @@ def swap_carry_hand_to_back(frame: dict, names: dict[int, str], facing: int) -> 
             and e["frame"] == 1
         ):
             e["frame"] = BACK_HAND_FRAME
+
+
+def fix_back_arm_draw_order(frame: dict, names: dict[int, str], facing: int) -> None:
+    """Fix back-view (facing 2) arm draw order in DST's element array and re-normalize monotonic z.
+
+    DST renders elements in reverse array order (index 0 = frontmost, index N-1 = backmost),
+    not by re-sorting on matrix[6] at runtime. Native DST f=2 clips place both upper arms right
+    behind torso/torso_pelvis (under the back cape) and in front of their forearms, hands, and
+    swap_object. Preserve any frame where an arm is intentionally in front of torso (e.g. spin_atk).
+    """
+    if facing != 2:
+        return
+    elems = frame["elements"]
+    if not elems:
+        return
+
+    torso_zs = [
+        e["matrix"][6]
+        for e in elems
+        if names.get(e["symbol"], "").lower() in ("torso", "torso_pelvis")
+    ]
+    if not torso_zs:
+        return
+    torso_z = max(torso_zs)
+
+    # Anchor for behind-body forearms/hands/weapon: strictly after head/beard/legs/feet
+    non_arm_behind_zs = [
+        e["matrix"][6]
+        for e in elems
+        if names.get(e["layer"], "").lower() not in ("arm_carry", "arm_upper", "arm_lower", "hand")
+    ]
+    body_back_z = max(non_arm_behind_zs) if non_arm_behind_zs else torso_z + 2.0
+
+    # Check whether each arm is currently behind torso (skip front-facing frames of 360 spin_atk)
+    carry_au = next(
+        (
+            e for e in elems
+            if names.get(e["layer"], "").lower() == "arm_carry"
+            and names.get(e["symbol"], "").lower() == "arm_upper"
+        ),
+        None,
+    )
+    free_au = next(
+        (
+            e for e in elems
+            if names.get(e["layer"], "").lower() == "arm_upper"
+            and names.get(e["symbol"], "").lower() == "arm_upper"
+        ),
+        None,
+    )
+
+    changed = False
+    if free_au is not None and free_au["matrix"][6] > torso_z:
+        free_z_map = {
+            "arm_upper": torso_z + 0.02,
+            "arm_upper_skin": torso_z + 0.03,
+            "hand": body_back_z + 0.10,
+            "arm_lower_cuff": body_back_z + 0.20,
+            "arm_lower": body_back_z + 0.30,
+        }
+        for e in elems:
+            ln = names.get(e["layer"], "").lower()
+            sn = names.get(e["symbol"], "").lower()
+            if ln in ("arm_upper", "arm_lower", "hand") and sn in free_z_map:
+                e["matrix"][6] = free_z_map[sn]
+                changed = True
+
+    if carry_au is not None and carry_au["matrix"][6] > torso_z:
+        carry_z_map = {
+            "arm_upper": torso_z + 0.04,
+            "arm_upper_skin": torso_z + 0.05,
+            "hand": body_back_z + 0.50,
+            "arm_lower_cuff": body_back_z + 0.60,
+            "arm_lower": body_back_z + 0.70,
+            "swap_object": body_back_z + 0.80,
+        }
+        for e in elems:
+            ln = names.get(e["layer"], "").lower()
+            sn = names.get(e["symbol"], "").lower()
+            if ln == "arm_carry" and sn in carry_z_map:
+                e["matrix"][6] = carry_z_map[sn]
+                changed = True
+
+    if changed:
+        elems.sort(key=lambda item: item["matrix"][6])
+        n = len(elems)
+        for idx, item in enumerate(elems):
+            item["matrix"][6] = 10.0 * idx / n - 5.0
 
 
 def clip_frame_weights(clip_name: str, fi: int, nframes: int) -> tuple[float, float, float, float]:
@@ -725,12 +806,6 @@ def polish_anim_bytes(data: bytes, is_wilson_bank: bool = False) -> tuple[bytes,
                                 e["matrix"][4] += sdx
                                 e["matrix"][5] += sdy
                     adjust_arm_carry(fr, names, facing, arm_specs, lo_mult, w_arm, k_upper=ARM_UPPER_SCALE[facing])
-                    if facing == 2 and w_arm > 0.5:
-                        for e in fr["elements"]:
-                            if names.get(e["layer"], "").lower() == "arm_carry":
-                                sn = names.get(e["symbol"], "").lower()
-                                if sn in BACK_CARRY_Z_MAP:
-                                    e["matrix"][6] = BACK_CARRY_Z_MAP[sn]
                 if w_leg > 1e-6:
                     shorten_run_legs(fr, names, facing, w_leg, leg_scale=RUN_LEG_SCALE, ground_drop_dy=ground_drop)
                     drop_run_carry_shoulder(fr, names, facing, w_leg, shoulder_drop_table)
@@ -740,6 +815,7 @@ def polish_anim_bytes(data: bytes, is_wilson_bank: bool = False) -> tuple[bytes,
                 new_d = e["matrix"][0] * e["matrix"][3] - e["matrix"][1] * e["matrix"][2]
                 if abs(orig_d) > 1e-4 and (orig_d * new_d) < 0:
                     det_flip_errors += 1
+            fix_back_arm_draw_order(fr, names, facing)
         out.extend(_encode_clip_record(clip))
         polished_clip_keys.append(f"{name}:f{facing}")
 
