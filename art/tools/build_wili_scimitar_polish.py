@@ -109,11 +109,27 @@ POSTURE_TARGETS_WILSON = {
 
 # Weapon-holding arm (ARM_carry) specs in wili_body_fit (1.10x) space:
 # (target_lo_sy, up_lift_deg, lo_lift_deg, hand_rot_deg)
-ARM_UPPER_SCALE = 1.10
+# Note: f=2 originally started much shorter (0.709 vs 0.884 on f=8) and angled up under hair
+# behind swap_object, so f=2 uses 1.24x upper scale (bringing idle up_sy to ~0.88), gentle
+# outward/downward elbow pose (+14 deg), and proper 3D back-view z-order (arm_upper in front of blade).
+ARM_UPPER_SCALE = {
+    8: 1.10,
+    5: 1.10,
+    2: 1.24,
+}
 ARM_CARRY_SPEC_BODY_FIT = {
     8: (1.18, 5.0, -5.0, 8.0),
     5: (1.12, -10.0, -9.0, 0.0),
-    2: (1.16, -10.0, 12.0, 0.0),
+    2: (1.13, 14.0, -2.0, 0.0),
+}
+BACK_CARRY_SH_OFFSET_BODY_FIT = (3.0, 2.5)
+BACK_CARRY_Z_MAP = {
+    "arm_upper": 3.10,
+    "arm_upper_skin": 3.20,
+    "arm_lower": 3.50,
+    "arm_lower_cuff": 3.70,
+    "hand": 3.95,
+    "swap_object": 4.30,
 }
 WILSON_SCALE_INV = 1.0 / 1.10
 
@@ -671,10 +687,15 @@ def polish_anim_bytes(data: bytes, is_wilson_bank: bool = False) -> tuple[bytes,
         }
         ground_drop = RUN_GROUND_DROP_DY * WILSON_SCALE_INV
         shoulder_drop_table = {fac: dy * WILSON_SCALE_INV for fac, dy in RUN_CARRY_SHOULDER_DROP_DY.items()}
+        back_sh_offset = (
+            BACK_CARRY_SH_OFFSET_BODY_FIT[0] * WILSON_SCALE_INV,
+            BACK_CARRY_SH_OFFSET_BODY_FIT[1] * WILSON_SCALE_INV,
+        )
     else:
         arm_specs = ARM_CARRY_SPEC_BODY_FIT
         ground_drop = RUN_GROUND_DROP_DY
         shoulder_drop_table = RUN_CARRY_SHOULDER_DROP_DY
+        back_sh_offset = BACK_CARRY_SH_OFFSET_BODY_FIT
 
     out = bytearray(data[:24])
     polished_clip_keys: list[str] = []
@@ -695,7 +716,21 @@ def polish_anim_bytes(data: bytes, is_wilson_bank: bool = False) -> tuple[bytes,
                 if w_posture > 1e-6:
                     straighten_frame(fr, names, facing, posture_targets, w_posture)
                 if w_arm > 1e-6:
-                    adjust_arm_carry(fr, names, facing, arm_specs, lo_mult, w_arm, k_upper=ARM_UPPER_SCALE)
+                    if facing == 2:
+                        sdx, sdy = back_sh_offset[0] * w_arm, back_sh_offset[1] * w_arm
+                        for e in fr["elements"]:
+                            sn = names.get(e["symbol"], "").lower()
+                            ln = names.get(e["layer"], "").lower()
+                            if ln == "arm_carry" or sn == "lantern_overlay":
+                                e["matrix"][4] += sdx
+                                e["matrix"][5] += sdy
+                    adjust_arm_carry(fr, names, facing, arm_specs, lo_mult, w_arm, k_upper=ARM_UPPER_SCALE[facing])
+                    if facing == 2 and w_arm > 0.5:
+                        for e in fr["elements"]:
+                            if names.get(e["layer"], "").lower() == "arm_carry":
+                                sn = names.get(e["symbol"], "").lower()
+                                if sn in BACK_CARRY_Z_MAP:
+                                    e["matrix"][6] = BACK_CARRY_Z_MAP[sn]
                 if w_leg > 1e-6:
                     shorten_run_legs(fr, names, facing, w_leg, leg_scale=RUN_LEG_SCALE, ground_drop_dy=ground_drop)
                     drop_run_carry_shoulder(fr, names, facing, w_leg, shoulder_drop_table)
