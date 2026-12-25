@@ -106,8 +106,14 @@ local function refresh_walk(inst, data)
     end
     if not anim:IsCurrentAnimation(guard and base or GAIT[base]) then return end
 
+    local old_len = anim.GetCurrentAnimationLength and anim:GetCurrentAnimationLength() or 0
     local time = anim:GetCurrentAnimationTime()
     anim:PlayAnimation(base, loop)
+    local new_len = anim.GetCurrentAnimationLength and anim:GetCurrentAnimationLength() or 0
+    if old_len > 0 and new_len > 0 then
+        local frac = loop and ((time % old_len) / old_len) or math.min(1, time / old_len)
+        time = frac * new_len
+    end
     anim:SetTime(time)
     if stop and base ~= stop then
         anim:PushAnimation(stop, false)
@@ -558,12 +564,38 @@ local function restore_chair_animation(state, name)
     end
 end
 
+local function preserve_scimitar_run_footstep(state)
+    if state == nil or state.ontimeout == nil or state.timeline == nil then
+        return
+    end
+    local second_step
+    for _, ev in ipairs(state.timeline) do
+        if ev.time ~= nil and math.abs(ev.time - 15 * FRAMES) < 0.001 then
+            second_step = ev.fn
+            break
+        end
+    end
+    if second_step == nil then
+        return
+    end
+    local orig_ontimeout = state.ontimeout
+    state.ontimeout = function(inst, ...)
+        if inst.prefab == "wili"
+            and inst.AnimState:IsCurrentAnimation(GAIT.run_loop)
+            and inst.sg ~= nil and inst.sg.timeinstate < 15 * FRAMES then
+            second_step(inst)
+        end
+        return orig_ontimeout(inst, ...)
+    end
+end
+
 local function install(sg)
     for _, name in ipairs({"sit_jumpon", "sitting", "stop_sitting", "sit_jumpoff"}) do
         restore_on_exit(sg.states[name])
     end
     restore_chair_animation(sg.states.sit_jumpoff, "sit_jump_off")
     restore_chair_animation(sg.states.stop_sitting_pst, "sit_off_pst")
+    preserve_scimitar_run_footstep(sg.states.run)
 end
 
 local function is_player_bank(bank)

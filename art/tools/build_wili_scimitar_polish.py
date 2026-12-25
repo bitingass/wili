@@ -121,6 +121,17 @@ WILSON_SCALE_INV = 1.0 / 1.10
 RUN_LEG_SCALE = 0.90
 RUN_GROUND_DROP_DY = 3.0
 
+# Increase arm & leg swing frequency by +15% (30.0 -> 34.5 fps) on held-scimitar locomotion clips
+GAIT_FPS_MULT = 1.15
+GAIT_SPEED_CLIPS = {
+    "wili_scimitar_walk_pre",
+    "wili_scimitar_walk_loop",
+    "wili_scimitar_walk_pst",
+    "wili_scimitar_run_pre",
+    "wili_scimitar_run_loop",
+    "wili_scimitar_run_pst",
+}
+
 POLISHED_CLIPS = {
     "wili_scimitar_idle_loop",
     "wili_scimitar_walk_pre",
@@ -538,6 +549,8 @@ def polish_anim_bytes(data: bytes, is_wilson_bank: bool = False) -> tuple[bytes,
             out.extend(data[start:end])
             continue
         clip = _decode_clip_record(data, start)
+        if name in GAIT_SPEED_CLIPS:
+            clip["fps"] = clip["fps"] * GAIT_FPS_MULT
         nframes = len(clip["frames"])
         for fi, fr in enumerate(clip["frames"]):
             w_posture, w_arm, lo_mult, w_leg = clip_frame_weights(name, fi, nframes)

@@ -209,7 +209,7 @@
     "archive": "anim/wili_body_fit.zip",
     "builder": "art/tools/build_wili_body_fit.py",
     "recipe": "anim/wili_body_fit/recipe.json",
-    "runtime_sha256": "17794f5448b2b4ac55d9f9cecbfb6c4ccf480da333d8f3e39f270f488a8d6a33",
+    "runtime_sha256": "0770f8a5808f5de87a63425f8a74857d9d978d784b9449299a2bafe8c1296405",
     "body_scale": 1.1,
     "head_scale": 1.0,
     "weapon_scale": 1.0,
