@@ -180,7 +180,7 @@
     {
       "archive": "anim/wili_scimitar_attack.zip",
       "source": "anim/wili_scimitar_attack/anim.bin",
-      "runtime_sha256": "0b99a031518c8483b3781980b67f09d4a1a9c468312cd90eca89ac841ecaf702",
+      "runtime_sha256": "5365fe4367f4514a6889f1ceae79de9557f959857bd8097c2941dbcf706a4b13",
       "clips": [
         "wili_scimitar_atk",
         "wili_scimitar_atk_pre",
@@ -209,7 +209,7 @@
     "archive": "anim/wili_body_fit.zip",
     "builder": "art/tools/build_wili_body_fit.py",
     "recipe": "anim/wili_body_fit/recipe.json",
-    "runtime_sha256": "5628b1a022ac4a6ab62b9319c45ca46da61e04be0ad681097467a646bee59c53",
+    "runtime_sha256": "7d0914e1dae5475e1b583bf8275bbb4239d7578f467e3ba235a1fa30d8aa6312",
     "body_scale": 1.1,
     "head_scale": 1.0,
     "weapon_scale": 1.0,
@@ -248,7 +248,8 @@
       "wili_scimitar_walk_loop",
       "wili_scimitar_walk_pre",
       "wili_scimitar_walk_pst"
-    ]
+    ],
+    "scimitar_polish_builder": "art/tools/build_wili_scimitar_polish.py"
   },
   "release_date": "2026-12-25",
   "eye_anim": {

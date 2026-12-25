@@ -496,7 +496,8 @@ def build_hold_pickup_clips(parsed: dict) -> list[dict]:
                     orig_z = e["matrix"][6]
                     if k[1] == "arm_carry" and k[0] in new_carry_by_sym:
                         rep = copy.deepcopy(new_carry_by_sym[k[0]])
-                        rep["matrix"][6] = orig_z
+                        if facing != 2:
+                            rep["matrix"][6] = orig_z
                         new_elements.append(rep)
                     elif k in role_by_key and role_by_key[k] in blended_free:
                         rep = copy.deepcopy(blended_free[role_by_key[k]])
@@ -507,6 +508,11 @@ def build_hold_pickup_clips(parsed: dict) -> list[dict]:
                     else:
                         new_elements.append(e)
                 fr["elements"] = new_elements
+                if facing == 2 and new_elements:
+                    new_elements.sort(key=lambda item: item["matrix"][6])
+                    n_el = len(new_elements)
+                    for idx_el, item in enumerate(new_elements):
+                        item["matrix"][6] = 10.0 * idx_el / n_el - 5.0
 
             result.append(new_clip)
     return result
