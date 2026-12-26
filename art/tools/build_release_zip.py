@@ -4,7 +4,7 @@ Usage:
     python art/tools/build_release_zip.py --tag v1.2.6 --out-dir dist
 
 Uses package_release.py's exact runtime allow-list and MNFS v1 manifest index so
-the archive contains only the files required by Don't Starve Together / Steam Workshop.
+the archive contains the runtime files and the project license.
 """
 from pathlib import Path
 import argparse
@@ -19,6 +19,7 @@ sys.path.insert(0, str(TOOLS))
 import package_release as pr  # noqa: E402
 
 EXPECTED_TOP_LEVEL = {
+    "LICENSE",
     "anim",
     "bigportraits",
     "images",
@@ -63,16 +64,14 @@ def build_release(tag: str, out_dir: Path, allow_version_mismatch: bool = False)
             "Update modinfo.lua before tagging."
         )
 
-    data_files = pr.runtime_paths()
-    names = sorted(data_files + ["mod.manifest"])
+    names, manifest_bytes = pr.release_contents()
     top_level = {name.split("/", 1)[0] for name in names}
     if top_level != EXPECTED_TOP_LEVEL:
         raise ValueError(
-            f"Unexpected top-level runtime entries: got {sorted(top_level)}, "
+            f"Unexpected top-level release entries: got {sorted(top_level)}, "
             f"expected {sorted(EXPECTED_TOP_LEVEL)}"
         )
 
-    manifest_bytes = pr.make_manifest(names)
     out_dir.mkdir(parents=True, exist_ok=True)
     zip_name = f"wili-{version}.zip"
     zip_path = out_dir / zip_name
@@ -100,7 +99,7 @@ def build_release(tag: str, out_dir: Path, allow_version_mismatch: bool = False)
     notes = (
         f"Wili {version} 正式版\n\n"
         f"{changelog}\n\n"
-        f"下载 `{zip_name}`（仅包含 Steam 创意工坊与游戏运行所需的 {len(names)} 个文件），"
+        f"下载 `{zip_name}`（包含 {len(names) - 1} 个运行文件和 `LICENSE`），"
         "解压后即可直接放入 Mod 目录或上传至 Steam 创意工坊。`SHA256SUMS.txt` 提供校验值。\n"
     )
     notes_path = out_dir / "RELEASE_NOTES.md"

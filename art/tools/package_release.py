@@ -50,6 +50,12 @@ def make_manifest(names):
     return struct.pack("<4sII", magic, version, len(ordered)) + struct.pack(f"<{len(ordered)}I", *ordered)
 
 
+def release_contents():
+    # Ship the license alongside the runtime files, outside the game's MNFS index.
+    runtime = sorted(runtime_paths() + ["mod.manifest"])
+    return sorted(runtime + ["LICENSE"]), make_manifest(runtime)
+
+
 def digest(path):
     return hashlib.sha256(path.read_bytes()).digest()
 
@@ -70,8 +76,7 @@ def replace_file(source, target):
 def main():
     if PROJECT == OUTPUT or PROJECT.name.lower() != "wili-dev":
         raise SystemExit("Run this tool from the wili-dev checkout.")
-    data_files = runtime_paths()
-    names = sorted(data_files + ["mod.manifest"])
+    names, manifest_bytes = release_contents()
     if OUTPUT.is_symlink() or OUTPUT.is_junction() or OUTPUT.resolve().parent != PROJECT.parent:
         raise SystemExit("Unexpected release folder.")
     for item in OUTPUT.rglob("*"):
@@ -84,7 +89,7 @@ def main():
     ARCHIVE.parent.mkdir(parents=True, exist_ok=True)
     with tempfile.TemporaryDirectory(dir=ARCHIVE.parent) as staging:
         index = Path(staging) / "mod.manifest"
-        index.write_bytes(make_manifest(names))
+        index.write_bytes(manifest_bytes)
         archive = Path(staging) / "wili.zip"
         with zipfile.ZipFile(archive, "w", zipfile.ZIP_DEFLATED) as z:
             for name in names:
@@ -103,7 +108,7 @@ def main():
                 raise ValueError(f"Release file verification failed: {name}")
         replace_file(index, PROJECT / "mod.manifest")
         os.replace(archive, ARCHIVE)
-    print(f"Verified {len(names)} runtime files in {OUTPUT}")
+    print(f"Verified {len(names) - 1} runtime files and LICENSE in {OUTPUT}")
     print(ARCHIVE)
 
 
