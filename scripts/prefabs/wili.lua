@@ -305,8 +305,27 @@ end
 
 
 -- 下面代码是由于一些武器本身有特殊效果，因此需要将源代码移植
+-- Wili supplies the drain below. Only restore the skin effect here,
+-- so a single swing never applies a second health or sanity change.
+local function PlayBatbatSkinFX(inst, target)
+    local skin = inst:GetSkinName()
+    local effects = skin and SKIN_FX_PREFAB[skin]
+    local name = effects and effects[1]
+    if not name or name == "" or not (target and target:IsValid() and target.components.combat) then
+        return
+    end
+    local fx = SpawnPrefab(name)
+    if fx then
+        fx.entity:SetParent(target.entity)
+        local follower = fx.entity:AddFollower()
+        follower:FollowSymbol(target.GUID, target.components.combat.hiteffectsymbol, 0, 0, 0)
+        if fx.OnFXSpawned then fx:OnFXSpawned(inst) end
+    end
+end
+
 local function batbat_attack(inst, owner, target)
     BlinkOnHit(inst, owner, target)
+    PlayBatbatSkinFX(inst, target)
     if owner.components.health and owner.components.health:GetPercent() < 1 and not target:HasTag("wall") then
         owner.components.health:DoDelta(TUNING.BATBAT_DRAIN, false, "batbat")
         owner.components.sanity:DoDelta(-TUNING.BATBAT_DRAIN * 0.5)

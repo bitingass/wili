@@ -1,5 +1,5 @@
 {
-  "revision": "1.2.22",
+  "revision": "1.2.23",
   "game_test_confirmed_by_user": null,
   "animation_builds": [
     {
@@ -105,7 +105,7 @@
       "format": "bc3"
     }
   ],
-  "notes": "Release 1.2.22. Ten-tick on-foot scimitar chains, an area sweep for the awakened blade and matching attack recoveries for ordinary weapons.",
+  "notes": "Release 1.2.23. Standard grip and unarmed locomotion for ordinary items, moon-phase contact flashes on both blades, and an awakened sweep centered on Wili.",
   "previous_revision_game_test_confirmed_by_user": "2026-12-20",
   "previous_game_test_confirmed_by_user": {
     "date": "2026-10-20",
@@ -146,7 +146,7 @@
     "ground_scale_adjustment": 1.0431,
     "extra_outline_radius": 2.15,
     "base_release": "1.2.4",
-    "hit_fx": "wili_blade_trail (silver_impact / prism_impact 7-frame contact flecks) + split wili_blade_drive / wili_blade_dark swing overlays",
+    "hit_fx": "wili_blade_trail (silver_impact_* / prism_impact_* 6-frame moon-phase contact flashes) + split wili_blade_drive / wili_blade_dark swing overlays",
     "particle_enhancement": {
       "shard_counts": [
         4,
@@ -210,7 +210,7 @@
     "archive": "anim/wili_body_fit.zip",
     "builder": "art/tools/build_wili_body_fit.py",
     "recipe": "anim/wili_body_fit/recipe.json",
-    "runtime_sha256": "27454432c110e68c90c163da208bb5869d79dad06ba1f095dfe647a383a879ac",
+    "runtime_sha256": "a80df028236290718c8d4c60d08f45467a465d14c7819161d9d3409c5ecf55c4",
     "body_scale": 1.1,
     "head_scale": 1.0,
     "weapon_scale": 1.0,
@@ -298,13 +298,27 @@
   "prebuilt_archives": [
     {
       "archive": "anim/wili_blade_trail.zip",
-      "runtime_sha256": "9eb6d31681df0ddec6e14204bd6daa3f0167f771be02199053f6e21b44a912ea",
+      "runtime_sha256": "5c11db3f65bffb77d14ee83aeb4a8d297ce637e81016cb0c18cd2542a8b10e69",
       "max_atlases": 2,
       "clips": [
-        "prism_impact",
-        "silver_impact"
+        "silver_impact_new",
+        "silver_impact_waxing_quarter",
+        "silver_impact_waxing_half",
+        "silver_impact_waxing_threequarter",
+        "silver_impact_full",
+        "silver_impact_waning_threequarter",
+        "silver_impact_waning_half",
+        "silver_impact_waning_quarter",
+        "prism_impact_new",
+        "prism_impact_waxing_quarter",
+        "prism_impact_waxing_half",
+        "prism_impact_waxing_threequarter",
+        "prism_impact_full",
+        "prism_impact_waning_threequarter",
+        "prism_impact_waning_half",
+        "prism_impact_waning_quarter"
       ],
-      "notes": "Contact flecks only. The former point effects have been removed."
+      "notes": "Six frames at 30 Hz, played at 0.8x. Each blade has eight lunar phases. The awakened sweep scales the primary contact by 0.8 and uses a base scale of 0.54 for each confirmed secondary hit."
     },
     {
       "archive": "anim/wili_blade_dark.zip",

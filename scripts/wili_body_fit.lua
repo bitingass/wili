@@ -206,6 +206,12 @@ local function held_attack(inst, clip)
     if not state or state.name ~= expected then return clip end
     local inv = draw_inventory(inst)
     local hand = inv and inv:GetEquippedItem(EQUIPSLOTS.HANDS)
+    -- Nightsword particles and the ranged King Cane gem flash check "atk".
+    -- This bank uses identical frames for atk and wili_carry_atk.
+    if clip == "atk" and hand and (hand.prefab == "nightsword"
+        or (hand.prefab == "king_cane" and hand:HasTag("rangedweapon"))) then
+        return clip
+    end
     if hand and not is_guard_weapon(hand) and not (hand.HasTag and hand:HasTag("wili_scimitar")) then
         return replacement
     end

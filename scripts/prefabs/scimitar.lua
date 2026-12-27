@@ -106,28 +106,38 @@ local function apply_spine_flame_style(anim, symbol, phase, upgraded)
     end
 end
 
--- Independent network proxy keeps playing even if the victim dies on the same frame.
-local function spawn_hit_fx(inst, owner, data)
+-- As in hitsparks_fx, anchor on the near surface of the struck model.
+-- Resolve each victim separately before damage can remove it.
+local function ContactPoint(owner, target)
+    local tx, ty, tz = target.Transform:GetWorldPosition()
+    local ox, _, oz = owner.Transform:GetWorldPosition()
+    local dx, dz = tx - ox, tz - oz
+    local facing = dx * dx + dz * dz > .000001 and math.atan2(-dz, dx) * RADIANS
+        or owner.Transform:GetRotation()
+    local angle = facing * DEGREES
+    local radius = target:GetPhysicsRadius(.5)
+    -- Vanilla hit_3 rises above its .5 anchor. The Wili flare is drawn
+    -- around its pivot, so lift its core by about 105 art units (150/unit).
+    local _, size, height = GetCombatFxSize(target)
+    local lift = height == "high" and 1.1 or size == "tiny" and .32
+        or size == "large" and 1.0 or .7
+    return tx - math.cos(angle) * radius, ty + .5 + lift, tz + math.sin(angle) * radius, facing, radius
+end
+
+local function EmitContact(x, y, z, facing, phase, upgraded, scale)
+    local fx = SpawnPrefab(HIT_FX)
+    if fx == nil then
+        return
+    end
+    fx:Setup(x, y, z, facing, phase, scale, upgraded)
+end
+
+local function spawn_hit_fx(inst, owner, data, sweep)
     if data == nil or data.weapon ~= inst or not (data.target and data.target:IsValid()) then return end
     local target = data.target
-    local fx = SpawnPrefab(HIT_FX)
-    if fx == nil then return end
-
-    local tx, ty, tz = target.Transform:GetWorldPosition()
-    local radius = target.GetPhysicsRadius ~= nil and target:GetPhysicsRadius(0) or 0
-    local y_offset = math.min(1.8, 0.55 + radius * 0.55)
+    local x, y, z, facing, radius = ContactPoint(owner, target)
     local scale = math.min(1.55, 0.92 + radius * 0.22)
-    local facing = 0
-    if owner ~= nil and owner:IsValid() and owner.Transform ~= nil then
-        local ox, _, oz = owner.Transform:GetWorldPosition()
-        local dx, dz = tx - ox, tz - oz
-        if dx * dx + dz * dz > 0.01 then
-            facing = math.atan2(-dz, dx) * RADIANS
-        else
-            facing = owner.Transform:GetRotation()
-        end
-    end
-    fx:Setup(tx, ty + y_offset, tz, facing, inst._moon, scale, inst._upgraded)
+    EmitContact(x, y, z, facing, inst._moon, inst._upgraded, sweep and scale * .80 or scale)
 end
 
 local EYE_GAZE_POSES = { "up", "down", "left", "right", "center" }
@@ -412,9 +422,8 @@ local GEM_OFFSET_RADIUS = 2
 local GEM_OFFSET_ATTEMPTS = 3
 local GEM_DROP_SOUND = "aqol/new_test/gem"
 
--- Secondary hits belong to one confirmed on-foot spin. Record the point
--- before primary damage, since a lethal hit may remove the target entirely.
-local SWEEP_RADIUS = 3
+-- Remember the confirmed spin and exclude the primary from secondary damage.
+local SWEEP_RADIUS = 1.5
 local SWEEP_MUST = { "_combat" }
 local SWEEP_EXCLUDE = {
     "INLIMBO", "FX", "NOCLICK", "DECOR", "notarget", "noattack", "invisible",
@@ -430,8 +439,8 @@ local function RecordSweep(inst, owner, data)
         return
     end
     mem.wili_sweep_weapon = nil
-    local x, y, z = data.target.Transform:GetWorldPosition()
-    inst._sweep_hit = { owner = owner, primary = data.target, x = x, y = y, z = z, stimuli = data.stimuli }
+    inst._sweep_hit = { owner = owner, primary = data.target, stimuli = data.stimuli }
+    return true
 end
 
 -- Training bags are structures. The older target dummies are monsters
@@ -459,12 +468,23 @@ local function IsSweepEnemy(owner, combat, v)
     return v:HasTag("hostile")
 end
 
-local function SweepNearby(inst, owner, hit, landed)
+local function SweepNearby(inst, owner, hit)
     local combat = owner.components.combat
     if not combat then return end
-    local x, y, z = hit.x, hit.y, hit.z
-    if landed then x, y, z = owner.Transform:GetWorldPosition() end
-    local enemies = TheSim:FindEntities(x, y, z, SWEEP_RADIUS, SWEEP_MUST, SWEEP_EXCLUDE)
+    -- Sample Wili's position after BlinkOnHit, even when the strike involved no movement.
+    local cx, cy, cz = owner.Transform:GetWorldPosition()
+    local enemies = TheSim:FindEntities(cx, cy, cz, SWEEP_RADIUS, SWEEP_MUST, SWEEP_EXCLUDE)
+    local phase = inst._moon
+    -- GetAttacked has no return value. Confirm each hit via the synchronous
+    -- event, without repeating any part of the attack or its primary procs.
+    local pending, confirmed
+    local function OnSecondaryHit(_, data)
+        if pending and data and data.target == pending and data.weapon == inst
+            and not data.from_doattack and not data.redirected then
+            confirmed = true
+        end
+    end
+    owner:ListenForEvent("onhitother", OnSecondaryHit)
     for _, v in ipairs(enemies) do
         if not (inst:IsValid() and owner:IsValid()) then break end
         if v ~= hit.primary and v ~= owner and IsSweepEnemy(owner, combat, v) then
@@ -473,9 +493,17 @@ local function SweepNearby(inst, owner, hit, landed)
             -- Never re-enter DoAttack, OnAttack, or the primary proc chain.
             local mult = combat.damagemultiplier == 99999 and 2 / 99999 or 1
             local damage, special = combat:CalcDamage(v, inst, mult)
+            -- Save contact before damage can remove a defeated victim.
+            local x, y, z, facing = ContactPoint(owner, v)
+            pending, confirmed = v, false
             v.components.combat:GetAttacked(owner, damage, inst, hit.stimuli, special)
+            pending = nil
+            if confirmed then
+                EmitContact(x, y, z, facing, phase, true, .54)
+            end
         end
     end
+    owner:RemoveEventCallback("onhitother", OnSecondaryHit)
 end
 
 local function TryDropGem(target)
@@ -507,7 +535,7 @@ local function onattack(inst, owner, target)
     local landed = BlinkOnHit(inst, owner, target)
     if landed then TryDropGem(target) end
     if hit and owner:IsValid() and inst:IsValid() then
-        SweepNearby(inst, owner, hit, landed)
+        SweepNearby(inst, owner, hit)
     end
 end
 
@@ -601,8 +629,8 @@ local function make_scimitar(upgraded)
     end
     inst._on_owner_hit = function(owner, data)
         if data == nil or data.weapon ~= inst then return end
-        RecordSweep(inst, owner, data)
-        spawn_hit_fx(inst, owner, data)
+        local sweep = RecordSweep(inst, owner, data)
+        spawn_hit_fx(inst, owner, data, sweep)
         if inst._upgraded then
             ScimitarUpgrade.ApplyLifeSteal(inst, owner, data.target)
         end
@@ -688,10 +716,19 @@ local function SpawnLocalHitFX(x, y, z, facing, phase, scale, upgraded)
     fx:AddTag("FX")
     fx:AddTag("NOCLICK")
     fx.persists = false
-    fx.Transform:SetPosition(x, y, z)
     fx.AnimState:SetBank(TRAIL_BANK)
     fx.AnimState:SetBuild(TRAIL_BANK)
-    fx.AnimState:SetFinalOffset(1)
+    -- Swing overlays on the teleported attacker use final offsets 1..5.
+    fx.AnimState:SetFinalOffset(6)
+    fx.AnimState:SetSortWorldOffset(0, .15, 0)
+    -- The camera only mirrors the shards towards the body. All clients
+    -- use the same world-space contact point, including end-on strikes.
+    local rad = facing * DEGREES
+    local right = TheCamera ~= nil and TheCamera.GetRightVec ~= nil and TheCamera:GetRightVec() or nil
+    local lateral = right and (math.cos(rad) * right.x - math.sin(rad) * right.z) or 0
+    local flip = lateral < -.075
+    fx.Transform:SetPosition(x, y, z)
+    scale = scale * 3
     local light = hit_light[phase] or 0.5
     if upgraded then
         scale = scale * 1.15
@@ -699,14 +736,13 @@ local function SpawnLocalHitFX(x, y, z, facing, phase, scale, upgraded)
     end
     fx.AnimState:SetLightOverride(light)
 
-    -- Mirror the scattering flecks using the original contact facing.
-    local rad = facing * DEGREES
-    local right = TheCamera ~= nil and TheCamera.GetRightVec ~= nil and TheCamera:GetRightVec() or nil
-    local flip = right ~= nil and (math.cos(rad) * right.x - math.sin(rad) * right.z) > 0
     fx.AnimState:SetScale(flip and -scale or scale, scale)
 
     fx:ListenForEvent("animover", fx.Remove)
-    fx.AnimState:PlayAnimation(upgraded and "prism_impact" or "silver_impact")
+    local prefix = upgraded and "prism_impact_" or "silver_impact_"
+    local clip = prefix .. phase
+    fx.AnimState:PlayAnimation(clip)
+    fx.AnimState:SetDeltaTimeMultiplier(.80)
 end
 
 local function PlayHitFX(inst)
