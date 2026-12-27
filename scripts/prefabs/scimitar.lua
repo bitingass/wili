@@ -412,11 +412,73 @@ local GEM_OFFSET_RADIUS = 2
 local GEM_OFFSET_ATTEMPTS = 3
 local GEM_DROP_SOUND = "aqol/new_test/gem"
 
-local function onattack(inst, owner, target)
-    if not BlinkOnHit(inst, owner, target) then
+-- Secondary hits belong to one confirmed on-foot spin. Record the point
+-- before primary damage, since a lethal hit may remove the target entirely.
+local SWEEP_RADIUS = 3
+local SWEEP_MUST = { "_combat" }
+local SWEEP_EXCLUDE = {
+    "INLIMBO", "FX", "NOCLICK", "DECOR", "notarget", "noattack", "invisible",
+    "flight", "stealth", "player", "playerghost", "companion", "player_aligned",
+    "domesticated", "wall", "decoy", "balloon", "groundspike",
+}
+
+local function RecordSweep(inst, owner, data)
+    local mem = owner.sg and owner.sg.statemem
+    if not (inst._upgraded and TheWorld.ismastersim and owner.prefab == "wili" and mem
+            and mem.wili_sweep_weapon == inst and mem.attacktarget == data.target
+            and data.projectile == nil and data.target and data.target:IsValid()) then
         return
     end
+    mem.wili_sweep_weapon = nil
+    local x, y, z = data.target.Transform:GetWorldPosition()
+    inst._sweep_hit = { owner = owner, primary = data.target, x = x, y = y, z = z, stimuli = data.stimuli }
+end
 
+-- Training bags are structures. The older target dummies are monsters
+-- without hostility. Only these six practice targets bypass those filters.
+local SWEEP_TRAINING_TARGETS = {
+    punchingbag = true, punchingbag_lunar = true, punchingbag_shadow = true,
+    dummytarget = true, dummytarget_lunar = true, dummytarget_shadow = true,
+}
+
+local function IsSweepEnemy(owner, combat, v)
+    if not v:IsValid() or not v.components.combat or not v.components.health
+        or v.components.health:IsDead() or not combat:CanTarget(v) or combat:IsAlly(v) then
+        return false
+    end
+    local follower = v.components.follower
+    local leader = follower and follower:GetLeader()
+    if leader and leader:HasTag("player") then return false end
+    if owner:TargetForceAttackOnly(v) or (v.HostileToPlayerTest and v:HasTag("shadowsubmissive")
+        and not v:HostileToPlayerTest(owner)) then return false end
+    if SWEEP_TRAINING_TARGETS[v.prefab] then return true end
+    if v:HasTag("structure") then return false end
+    if v.components.combat.target == owner then return true end
+    if owner.HostileTest then return owner:HostileTest(v) end
+    if v.HostileToPlayerTest then return v:HostileToPlayerTest(owner) end
+    return v:HasTag("hostile")
+end
+
+local function SweepNearby(inst, owner, hit, landed)
+    local combat = owner.components.combat
+    if not combat then return end
+    local x, y, z = hit.x, hit.y, hit.z
+    if landed then x, y, z = owner.Transform:GetWorldPosition() end
+    local enemies = TheSim:FindEntities(x, y, z, SWEEP_RADIUS, SWEEP_MUST, SWEEP_EXCLUDE)
+    for _, v in ipairs(enemies) do
+        if not (inst:IsValid() and owner:IsValid()) then break end
+        if v ~= hit.primary and v ~= owner and IsSweepEnemy(owner, combat, v) then
+            -- Use the weapon's damage against this enemy, including planar
+            -- damage and alignment. Cancel only Wili's primary kill roll.
+            -- Never re-enter DoAttack, OnAttack, or the primary proc chain.
+            local mult = combat.damagemultiplier == 99999 and 2 / 99999 or 1
+            local damage, special = combat:CalcDamage(v, inst, mult)
+            v.components.combat:GetAttacked(owner, damage, inst, hit.stimuli, special)
+        end
+    end
+end
+
+local function TryDropGem(target)
     -- 宝石掉落逻辑
     if math.random() >= GEM_DROP_CHANCE then
         local gem_to_spawn = gem[math.random(#gem)]
@@ -432,6 +494,20 @@ local function onattack(inst, owner, target)
                 end
             end
         end
+    end
+end
+
+local function onattack(inst, owner, target)
+    local hit = inst._sweep_hit
+    if hit and hit.owner == owner and hit.primary == target then
+        inst._sweep_hit = nil
+    else
+        hit = nil
+    end
+    local landed = BlinkOnHit(inst, owner, target)
+    if landed then TryDropGem(target) end
+    if hit and owner:IsValid() and inst:IsValid() then
+        SweepNearby(inst, owner, hit, landed)
     end
 end
 
@@ -525,6 +601,7 @@ local function make_scimitar(upgraded)
     end
     inst._on_owner_hit = function(owner, data)
         if data == nil or data.weapon ~= inst then return end
+        RecordSweep(inst, owner, data)
         spawn_hit_fx(inst, owner, data)
         if inst._upgraded then
             ScimitarUpgrade.ApplyLifeSteal(inst, owner, data.target)

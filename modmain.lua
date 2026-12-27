@@ -50,9 +50,9 @@ end
 -- Change Wili's attack speed on both the server and the predicting client.
 local extra_speed_mult = 1.5
 -- One authored sample per simulation tick. Source pose F10 lands on tick 8
--- and the existing attack can still chain on tick 12.
+-- and a held attack may chain on tick 10 without speeding up the art.
 local SCIMITAR_ATTACK_SPEED = 1
-local SCIMITAR_ATTACK_PERIOD = 12 * GLOBAL.FRAMES
+local SCIMITAR_ATTACK_PERIOD = 10 * GLOBAL.FRAMES
 AddPrefabPostInit("wili", function(inst)
     local original_period
     local needs_restore = false
@@ -73,6 +73,18 @@ AddPrefabPostInit("wili", function(inst)
         local combat = player.components.combat or player.replica and player.replica.combat
         if combat ~= nil and original_period ~= nil then
             combat.min_attack_period = original_period
+        end
+    end
+
+    -- Scheduled callbacks run before the controller polls held attack. The
+    -- SG timeout runs afterwards, so relying on it alone can cost one tick.
+    -- Never perform the buffered action here. Native tick 8 owns the hit.
+    local function OpenScimitarChain(player, sg, mem)
+        if player.sg ~= sg or sg.statemem ~= mem then return end
+        player.remove_sgtag_task = nil
+        if sg:HasStateTag("attack") and not sg:HasStateTag("abouttoattack") then
+            sg:RemoveStateTag("attack")
+            sg:AddStateTag("idle")
         end
     end
 
@@ -118,11 +130,13 @@ AddPrefabPostInit("wili", function(inst)
             if player.components.combat ~= nil then
                 original_period = combat.min_attack_period
                 -- Combat uses a strict comparison on a network float. Match
-                -- the native SG epsilon so cooldown cannot outlast tick 12.
+                -- the native SG epsilon so cooldown cannot outlast tick 10.
                 combat.min_attack_period = SCIMITAR_ATTACK_PERIOD - 0.0001
             end
             player.AnimState:SetDeltaTimeMultiplier(SCIMITAR_ATTACK_SPEED)
             sg:SetTimeout(SCIMITAR_ATTACK_PERIOD)
+            player.remove_sgtag_task = player:DoTaskInTime(SCIMITAR_ATTACK_PERIOD,
+                OpenScimitarChain, sg, sg.statemem)
             needs_restore = true
             return
         end
@@ -156,6 +170,17 @@ local function UseScimitarAttack(sg)
         -- Sample the visible pose before the native state starts atk_pre.
         local from_guard = inst.prefab == "wili" and inst.sg.laststate == sg.states.idle
             and inst.AnimState:IsCurrentAnimation(BodyFit.GUARD_LOOP)
+        -- Read the outgoing pose before Wilson replaces it with atk_pre.
+        -- Late clicks use the original recovery, never jump back to a cut.
+        local anim = inst.AnimState
+        local fast_thrust, fast_sweep = false, false
+        if inst.prefab == "wili" and inst.sg.laststate == state then
+            if anim:IsCurrentAnimation("wili_scimitar_guard_atk") then
+                fast_thrust = anim:GetCurrentAnimationFrame() <= 6
+            elseif anim:IsCurrentAnimation("wili_scimitar_spin_atk") then
+                fast_sweep = anim:GetCurrentAnimationFrame() <= 6
+            end
+        end
         old_onenter(inst, ...)
         if inst.prefab ~= "wili" or inst.sg.currentstate ~= state
             or not BodyFit.is_player_bank(inst.AnimState:GetBankHash())
@@ -174,16 +199,20 @@ local function UseScimitarAttack(sg)
             end
             inst.sg.statemem.wili_scimitar_melee = true
             -- Both stategraphs mark a direct attack-to-attack transition as
-            -- chained. The previous swing gains "idle" at tick 12. Its local
+            -- chained. The previous swing gains "idle" at tick 10. Its local
             -- thrust tag lasts only one state, so a spin or interruption resets it.
             local thrust_tag = "wili_thrust_" .. hand.prefab
             local prev = inst.sg.lasttags
             if inst.sg.statemem.chained and prev and prev.idle and prev[thrust_tag] then
-                inst.AnimState:PlayAnimation("wili_scimitar_spin_atk_pre")
+                inst.sg.statemem.wili_sweep_weapon = hand
+                inst.AnimState:PlayAnimation(fast_thrust and "wili_scimitar_spin_link_atk_pre"
+                    or "wili_scimitar_spin_atk_pre")
                 inst.AnimState:PushAnimation("wili_scimitar_spin_atk", false)
             else
                 inst.sg:AddStateTag(thrust_tag)
-                inst.AnimState:PlayAnimation(from_guard and "wili_scimitar_guard_atk_pre" or "wili_scimitar_chain_atk_pre")
+                local link = fast_sweep and inst.sg.statemem.chained and prev and prev.idle
+                inst.AnimState:PlayAnimation(from_guard and "wili_scimitar_guard_atk_pre"
+                    or link and "wili_scimitar_chain_link_atk_pre" or "wili_scimitar_chain_atk_pre")
                 inst.AnimState:PushAnimation("wili_scimitar_guard_atk", false)
             end
         elseif hand.HasTag ~= nil and hand:HasTag("wili_scimitar") then

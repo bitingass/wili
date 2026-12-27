@@ -1,6 +1,6 @@
 # 饥荒联机版角色 Mod：月影刺客 · 葳丽（Wili）
 
-> 当前版本：**1.2.21** ｜ 兼容《饥荒联机版》（Don't Starve Together）
+> 当前版本：**1.2.22** ｜ 兼容《饥荒联机版》（Don't Starve Together）
 
 ---
 
@@ -42,7 +42,7 @@
 - **攻击力**：44（配合葳丽 2.0 倍攻击倍率为 88）
 - **永不磨损**：无耐久消耗，开局自带，仅葳丽可装备
 - **凝练宝石**：攻击时有几率随机掉落一颗宝石（含彩虹宝石），默认 4%，可在 Mod 设置中调整或关闭
-- **月相联动与连击**：刀身、刀背暗焰、挥刀刀光与命中碎光均跟随当天八阶段月相变化；徒步连续攻击触发反握前刺接转身横扫连击
+- **月相联动与连击**：刀身、刀背暗焰、挥刀刀光与命中碎光均跟随当天八阶段月相变化；徒步连击每隔 10 帧可接下一刀，反握前刺后接转身横扫。仅觉醒形态的第二刀可对落点周围 3 个游戏单位内的敌人造成全额伤害
 - **专武觉醒升级**：可在葳丽专属制作栏消耗「银月弯刀 + 亮茄剑 + 满级（4 级）暗影槌 + 纯粹辉煌 ×10 + 纯粹恐惧 ×10 + 彩虹宝石 ×10」升级为「银月弯刀·觉醒」，额外获得 `+30` 位面伤害、命中生物回复 `10` 点生命值（不扣理智），以及对暗影阵营和月亮阵营所有生物 `1.1` 倍伤害
 
 > 选人界面若出现崩溃，请关闭游戏设置中的「小贴图 / 纹理细节（Small Textures）」并重启游戏。
@@ -71,7 +71,7 @@ Wili came from an all-female assassin alliance and was sent to the Constant afte
 - **Exclusive Weapon — Silver Moon Scimitar ("Forbidden Twins")**:
   - Damage `44`, indestructible, Wili-only.
   - Configurable chance to spawn a random gem (including Iridescent Gem) on attack (default `4%`).
-  - Blade visuals, dorsal shadow flames, swing slash overlays, and compact contact flecks dynamically reflect all 8 natural lunar phases; continuous on-foot attacks chain reverse-grip thrust and spinning sweep combos.
+  - Blade visuals, dorsal shadow flames, swing slash overlays, and compact contact flecks dynamically reflect all 8 natural lunar phases. On foot, Wili can chain a reverse-grip thrust into a spinning sweep after 10 frames. The awakened sweep also deals a full hit to nearby enemies within 3 units of the landing point.
   - **Awakening Upgrade**: Craft the **Awakened Silver Moon Scimitar** in Wili's tab using Silver Moon Scimitar + Brightshade Sword + Max-Level (Lv. 4) Shadow Maul + 10 Pure Brilliance + 10 Pure Horror + 10 Iridescent Gems for `+30` planar damage, `+10` HP lifesteal on hitting living targets (no sanity loss), and `1.1x` damage against both Shadow-aligned and Lunar-aligned creatures.
 
 > If the game crashes on the character select screen, disable **Small Textures** in settings and restart the game.
@@ -105,11 +105,17 @@ Wili came from an all-female assassin alliance and was sent to the Constant afte
 - **本地打包**：在名为 `wili-dev` 的开发仓库根目录运行 `python art/tools/package_release.py`。脚本重建 `mod.manifest`，将游戏运行文件和 `LICENSE` 同步到同级的 `wili` 文件夹，并生成 `art/.work/release/wili.zip`。可整目录复制 `wili` 用于发版。
 - **GitHub 自动发版**：更新 `modinfo.lua` 版本号和本文件对应的更新日志后，推送 `v*` 标签（例如 `git tag v1.2.7 && git push origin v1.2.7`），`.github/workflows/release.yml` 会自动调用 `art/tools/build_release_zip.py` 打包包含工坊运行文件和 `LICENSE` 的 `wili-<版本号>.zip`、`SHA256SUMS.txt`，提取对应版本的更新日志并发布 GitHub Release（也支持在 GitHub Actions 页面手动 `workflow_dispatch` 补传附件）。
 
-银月弯刀及其觉醒形态使用专属徒步攻击动画。其他武器沿用原有动作。美术构建说明见 [美术说明](art/说明.txt)。
+银月弯刀及其觉醒形态使用专属徒步攻击动画。其他武器的攻击收势衔接葳丽的持武待机。美术构建说明见 [美术说明](art/说明.txt)。
 
 ---
 
 ## 更新日志（Changelog）
+
+### 1.2.22 正式版（2026-12-27）
+
+- **专武连击**　银月弯刀和觉醒弯刀的徒步连击间隔缩短至 10 帧（约 0.33 秒）。调整前刺与横扫的衔接，让人物动作、瞬移、命中和刀光保持同步。
+- **觉醒横扫**　觉醒弯刀连续攻击的第二刀命中时，落点周围 3 个游戏单位内的敌人各受到一次正常攻击的全额伤害。主目标不会重复受伤，副目标不会额外触发瞬移、秒杀、吸血或宝石掉落。训练沙袋和假人可用于测试群攻。未觉醒弯刀仍为单体攻击。
+- **持武收势**　手持其他武器徒步攻击后直接回到葳丽的持武待机，消除短暂切回默认站姿的跳变。
 
 ### 1.2.21 正式版（2026-12-27）
 

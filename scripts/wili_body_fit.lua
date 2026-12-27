@@ -183,6 +183,35 @@ local function draw_inventory(inst)
     end
 end
 
+-- Ordinary weapon attacks finish in Wilson's upright pose inside the attack
+-- itself. Use a matching recovery only for Wili's on-foot held attacks.
+-- Keep the original names available to actions like casting and pickup.
+local HELD_ATTACK = {
+    atk = "wili_carry_atk",
+    whip = "wili_carry_whip",
+    spearjab = "wili_carry_spearjab",
+    lancejab = "wili_carry_lancejab",
+    pocketwatch_atk = "wili_carry_pocketwatch_atk",
+    attack_book = "wili_carry_attack_book",
+    toolpunch = "wili_carry_toolpunch",
+    punch = "wili_carry_punch",
+    atk_recoil = "wili_carry_atk_recoil",
+}
+
+local function held_attack(inst, clip)
+    local replacement = HELD_ATTACK[clip]
+    if not replacement then return clip end
+    local state = inst.sg and inst.sg.currentstate
+    local expected = clip == "atk_recoil" and "attack_recoil" or "attack"
+    if not state or state.name ~= expected then return clip end
+    local inv = draw_inventory(inst)
+    local hand = inv and inv:GetEquippedItem(EQUIPSLOTS.HANDS)
+    if hand and not is_guard_weapon(hand) and not (hand.HasTag and hand:HasTag("wili_scimitar")) then
+        return replacement
+    end
+    return clip
+end
+
 -- Compare actual slots, not tags or the item supplied by an event.
 local function same_item(a, b)
     return a == b or (a ~= nil and b ~= nil and a.GUID ~= nil and a.GUID == b.GUID)
@@ -388,6 +417,7 @@ local function install_anim_hooks(anim)
         if st ~= nil then
             local sg = st.owner.sg
             if sg and sg.statemem then sg.statemem.wili_queued_idle = nil end
+            clip = held_attack(st.owner, clip)
             if clip == "idle_loop" then clip = idle_loop(st.owner) or clip end
             sync_bank_for_clip(self, st, clip, true)
             if st.draw or DRAW[clip] then
@@ -439,6 +469,7 @@ local function install_anim_hooks(anim)
         cls.PushAnimation = function(self, clip, ...)
             local st = tracked[self]
             if st ~= nil then
+                clip = held_attack(st.owner, clip)
                 if clip == "idle_loop" then
                     local chosen = idle_loop(st.owner)
                     if chosen then

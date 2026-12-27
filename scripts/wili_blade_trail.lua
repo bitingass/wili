@@ -86,6 +86,15 @@ local function AttackFrame(anim)
         return "sweep", anim:GetCurrentAnimationFrame()
     elseif anim:IsCurrentAnimation("wili_scimitar_spin_atk") then
         return "sweep", anim:GetCurrentAnimationFrame() + 4
+    elseif anim:IsCurrentAnimation("wili_scimitar_spin_link_atk_pre") then
+        -- Finish the thrust with its own edge and fire before turning.
+        local i = anim:GetCurrentAnimationFrame()
+        if i < 2 then return "stab", 11 + i end
+        return "sweep", i - 1
+    elseif anim:IsCurrentAnimation("wili_scimitar_chain_link_atk_pre") then
+        local i = anim:GetCurrentAnimationFrame()
+        if i < 2 then return "sweep", 10 + 2 * i end
+        return "chain", i
     end
 end
 

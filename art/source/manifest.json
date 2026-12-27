@@ -1,5 +1,5 @@
 {
-  "revision": "1.2.21",
+  "revision": "1.2.22",
   "game_test_confirmed_by_user": null,
   "animation_builds": [
     {
@@ -105,7 +105,7 @@
       "format": "bc3"
     }
   ],
-  "notes": "Release 1.2.21. Carry and unarmed locomotion, right-hand scimitar thrust and sweep at 30 Hz, phase-matched blade trails and pose-based blink afterimages for both scimitars.",
+  "notes": "Release 1.2.22. Ten-tick on-foot scimitar chains, an area sweep for the awakened blade and matching attack recoveries for ordinary weapons.",
   "previous_revision_game_test_confirmed_by_user": "2026-12-20",
   "previous_game_test_confirmed_by_user": {
     "date": "2026-10-20",
@@ -179,16 +179,18 @@
     {
       "archive": "anim/wili_scimitar_attack.zip",
       "source": "anim/wili_scimitar_attack/anim.bin",
-      "runtime_sha256": "7e66ffa87ba47833d70da15f7b43d27212b3ff0951256423fd1fae6a9512220e",
+      "runtime_sha256": "8a1c597e96c60f364c6ff8954e80e9c5605e9e8249ab6f53584b5cc502570a7e",
       "clips": [
         "wili_scimitar_atk",
         "wili_scimitar_atk_pre",
         "wili_scimitar_chain_atk_pre",
+        "wili_scimitar_chain_link_atk_pre",
         "wili_scimitar_guard_atk",
         "wili_scimitar_guard_atk_pre",
         "wili_scimitar_idle_loop",
         "wili_scimitar_spin_atk",
-        "wili_scimitar_spin_atk_pre"
+        "wili_scimitar_spin_atk_pre",
+        "wili_scimitar_spin_link_atk_pre"
       ]
     }
   ],
@@ -208,7 +210,7 @@
     "archive": "anim/wili_body_fit.zip",
     "builder": "art/tools/build_wili_body_fit.py",
     "recipe": "anim/wili_body_fit/recipe.json",
-    "runtime_sha256": "c86c77800eb3a0788e9b4f6d3359ab6a352e6fe8b2b31b7b2ade719204bb818f",
+    "runtime_sha256": "27454432c110e68c90c163da208bb5869d79dad06ba1f095dfe647a383a879ac",
     "body_scale": 1.1,
     "head_scale": 1.0,
     "weapon_scale": 1.0,
@@ -224,11 +226,12 @@
     "hat_front_local_x_offset": 7.5,
     "prebuilt": true,
     "hold_pickup_builder": "art/tools/build_wili_hold_pickup.py",
-    "unique_clips": 961,
+    "unique_clips": 972,
     "scimitar_clips": [
       "wili_scimitar_atk",
       "wili_scimitar_atk_pre",
       "wili_scimitar_chain_atk_pre",
+      "wili_scimitar_chain_link_atk_pre",
       "wili_scimitar_guard_atk",
       "wili_scimitar_guard_atk_pre",
       "wili_scimitar_hold_pickup",
@@ -244,19 +247,29 @@
       "wili_scimitar_run_pst",
       "wili_scimitar_spin_atk",
       "wili_scimitar_spin_atk_pre",
+      "wili_scimitar_spin_link_atk_pre",
       "wili_scimitar_walk_loop",
       "wili_scimitar_walk_pre",
       "wili_scimitar_walk_pst"
     ],
     "scimitar_polish_builder": "art/tools/build_wili_scimitar_polish.py",
     "carry_clips": [
+      "wili_carry_atk",
+      "wili_carry_atk_recoil",
+      "wili_carry_attack_book",
       "wili_carry_idle_loop",
+      "wili_carry_lancejab",
+      "wili_carry_pocketwatch_atk",
+      "wili_carry_punch",
       "wili_carry_run_loop",
       "wili_carry_run_pre",
       "wili_carry_run_pst",
+      "wili_carry_spearjab",
+      "wili_carry_toolpunch",
       "wili_carry_walk_loop",
       "wili_carry_walk_pre",
-      "wili_carry_walk_pst"
+      "wili_carry_walk_pst",
+      "wili_carry_whip"
     ]
   },
   "release_date": "2026-12-27",
