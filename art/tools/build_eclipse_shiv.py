@@ -451,10 +451,17 @@ def build_assets(variant="base"):
     eye_default_ground = None
     phase_meta = {}
 
+    held_ink_window = None
     # 1. Crisp 2.0x physical weapon blades & living Phase Eyes across all 8 moon phases
     for phase in eclipse_looks.PHASES:
         raw_surf = eclipse_looks.surface(phase, variant=variant)
         surface_hi = project_cel(raw_surf, density)
+        # Use the bare weapon's shared painted surface, before the existing
+        # variable-width outer ink is applied. The tip tapers with the original ink.
+        body = np.asarray(surface_hi)
+        lumen = body[:, :, :3] @ np.array((.253,.60,.147))
+        inside = (body[:, :, 3] == 255) & (lumen > 34)
+        held_ink_window = inside if held_ink_window is None else (held_ink_window & inside)
         weapon_name = "shiv_weapon_" + phase
         outlined = apply_shiv_ink(surface_hi, OUTLINE_RADIUS * density, density=density)
         weapon_rect = tile(weapon_name, outlined)
@@ -502,7 +509,14 @@ def build_assets(variant="base"):
         m_key = f"moon_edge_{m_idx}"
         m_cel = project_cel(eclipse_looks.moon_edge_bloom_cel(m_idx, flow_dir=+1, variant=variant), density)
         m_rect = tile(m_key, m_cel)
-        moon_held_frames.append(record(m_idx, 1, m_rect / density, np.zeros(2), held_unit, m_key))
+        # The planted and held symbols originally shared UVs. Keep the planted
+        # animation intact and clip only the held moonlight to the blade interior.
+        held_key = m_key + "_held"
+        held_light = m_cel.copy()
+        held_light.putalpha(Image.fromarray(np.where(held_ink_window,
+            np.asarray(m_cel.getchannel("A")), 0).astype(np.uint8)))
+        held_rect = tile(held_key, held_light)
+        moon_held_frames.append(record(m_idx, 1, held_rect / density, np.zeros(2), held_unit, held_key))
         moon_ground_frames.append(planted(m_key, m_idx, m_rect, density))
     moon_edge_key = symbol("shiv_moon_edge", moon_held_frames)
     ground_moon_edge_key = symbol("shiv_ground_moon_edge", moon_ground_frames)

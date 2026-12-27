@@ -1,12 +1,51 @@
 local BANK = "wili_blink_afterimage"
 local assets = {
     Asset("ANIM", "anim/wili_blink_afterimage.zip"),
+    Asset("ANIM", "anim/wili.zip"),
+    Asset("ANIM", "anim/wili_body_fit.zip"),
+    Asset("ANIM", "anim/wili_eye_anim.zip"),
+    Asset("ANIM", "anim/wili_eclipse_shiv.zip"),
+    Asset("ANIM", "anim/wili_eclipse_shiv_awakened.zip"),
     Asset("SOUNDPACKAGE", "sound/wili_blink.fev"),
     Asset("SOUND", "sound/wili_blink_bank.fsb"),
 }
 
+-- The existing 3-bit route type is enough for both attacks and both blades.
+-- Keep 1 and 2 for ordinary weapons and tagged third-party items.
+local THRUST = "wili_scimitar_guard_atk"
+local SWEEP = "wili_scimitar_spin_atk"
+local BASE = "wili_eclipse_shiv"
+local AWAKENED = "wili_eclipse_shiv_awakened"
+local POSES = {
+    [3] = { clip = THRUST, build = BASE },
+    [4] = { clip = THRUST, build = AWAKENED },
+    [5] = { clip = SWEEP, build = BASE },
+    [6] = { clip = SWEEP, build = AWAKENED },
+}
+
+local function RouteKind(scimitar, weapon, anim)
+    if not scimitar then return 1 end
+    local prefab = weapon and weapon.prefab
+    if prefab ~= "scimitar" and prefab ~= "scimitar_upgraded" then return 2 end
+    local sweep = anim and (anim:IsCurrentAnimation(SWEEP) or anim:IsCurrentAnimation(SWEEP .. "_pre"))
+    return (sweep and 5 or 3) + (prefab == "scimitar_upgraded" and 1 or 0)
+end
+
+local function BladeSymbol()
+    -- Same surface/cave phase lookup as the held shiv, resolved once per trail.
+    local state = TheWorld.state
+    local cave = TheWorld:HasTag("cave")
+    local phase = state[cave and "cavemoonphase" or "moonphase"]
+    if phase == "full" then return "shiv_weapon_full" end
+    if phase == "quarter" or phase == "half" or phase == "threequarter" then
+        local waxing = state[cave and "iscavewaxingmoon" or "iswaxingmoon"]
+        return (waxing and "shiv_weapon_waxing_" or "shiv_weapon_waning_") .. phase
+    end
+    return "shiv_weapon_new"
+end
+
 -- These silhouettes are local, short-lived drawings. Only the route is networked.
-local function SpawnAfterimage(x, y, z, facing, clip, opacity)
+local function CreateEcho(x, y, z, facing)
     local echo = CreateEntity()
     echo.entity:AddTransform()
     echo.entity:AddAnimState()
@@ -17,6 +56,45 @@ local function SpawnAfterimage(x, y, z, facing, clip, opacity)
     echo.Transform:SetFourFaced()
     echo.Transform:SetPosition(x, y, z)
     echo.Transform:SetRotation(facing)
+    return echo
+end
+
+-- Attack state tick 8 corresponds to F10, index 4 of the post-windup clip.
+local HIT_FRAME = 4
+local FADE = { .76, .58, .40, .24, .10 }
+
+local function DrawPose(echo, pose, symbol, frame, opacity)
+    local anim = echo.AnimState
+    anim:SetBank("wili_body_fit")
+    anim:SetBuild("wili")
+    anim:Hide("HEAD_HAT")
+    anim:Hide("HAIR_HAT")
+    anim:Hide("HAT")
+    anim:Hide("LANTERN_OVERLAY")
+    anim:Hide("ARM_normal")
+    anim:Show("ARM_carry")
+    anim:OverrideSymbol("face", "wili_eye_anim", "face_center")
+    anim:OverrideSymbol("swap_object", pose.build, symbol)
+    anim:PlayAnimation(pose.clip, false)
+    anim:Pause()
+    anim:SetFrame(frame)
+    anim:MakeFacingDirty()
+
+    -- Tint the actual pose without spawning a second attack, bloom or hit FX.
+    local age = 1
+    anim:SetAddColour(.16, .25, .42, 0)
+    anim:SetMultColour(.54, .59, .54, opacity * FADE[age])
+    echo:DoPeriodicTask(FRAMES, function(inst)
+        age = age + 1
+        if FADE[age] then
+            anim:SetMultColour(.54, .59, .54, opacity * FADE[age])
+        else
+            inst:Remove()
+        end
+    end, FRAMES)
+end
+
+local function DrawLegacy(echo, clip, opacity)
     echo.AnimState:SetBank(BANK)
     echo.AnimState:SetBuild(BANK)
     echo.AnimState:SetMultColour(1, 1, 1, opacity)
@@ -35,11 +113,18 @@ local function DrawTrail(inst)
     local facing = inst.Transform:GetRotation()
     local dx, dy, dz = inst._dx:value(), inst._dy:value(), inst._dz:value()
     local count = dx * dx + dz * dz >= 25 and 3 or 2
-    local clip = kind == 2 and "blink_scimitar" or "blink"
+    local pose = POSES[kind]
+    local symbol = pose and BladeSymbol()
     for i = 0, count - 1 do
         local along = i / count
-        SpawnAfterimage(x + along * dx, y + along * dy, z + along * dz,
-            facing, clip, 0.60 + 0.36 * i / (count - 1))
+        local echo = CreateEcho(x + along * dx, y + along * dy, z + along * dz, facing)
+        local opacity = 0.60 + 0.36 * i / (count - 1)
+        if pose then
+            -- The earliest echo is furthest from contact, the last is F10.
+            DrawPose(echo, pose, symbol, HIT_FRAME - (count - 1 - i), opacity)
+        else
+            DrawLegacy(echo, kind == 2 and "blink_scimitar" or "blink", opacity)
+        end
     end
 end
 
@@ -49,13 +134,13 @@ local function QueueTrail(inst)
     end
 end
 
-local function SetRoute(inst, x, y, z, dx, dy, dz, facing, scimitar)
+local function SetRoute(inst, x, y, z, dx, dy, dz, facing, scimitar, weapon, anim)
     inst.Transform:SetPosition(x, y, z)
     inst.Transform:SetRotation(facing)
     inst._dx:set(dx)
     inst._dy:set(dy)
     inst._dz:set(dz)
-    inst._kind:set(scimitar and 2 or 1)
+    inst._kind:set(RouteKind(scimitar, weapon, anim))
     if not TheNet:IsDedicated() then
         QueueTrail(inst)
     end

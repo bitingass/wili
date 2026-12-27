@@ -1,14 +1,13 @@
 {
-  "revision": "1.2.20",
-  "game_test_confirmed_by_user": "2026-12-26",
+  "revision": "1.2.21",
+  "game_test_confirmed_by_user": null,
   "animation_builds": [
     {
       "archive": "anim/wili.zip",
       "source": "anim/wili",
-      "frames": 85,
-      "runtime_sha256": "d6b04d706ebeaf29b1dbe8cd8fd17846019a283a3f3283ac1d5db033a5ff0461",
-      "source_archive": "baselines/1.2.4/wili.zip",
-      "reference_release": "1.2.4"
+      "frames": 170,
+      "runtime_sha256": "aaaf8d4392efbe1b261b9fb3cb2497a627d681495b65e2b9b0f61185f6e3a997",
+      "source_archive": "anim/wili/wili_drape.zip"
     },
     {
       "archive": "anim/ghost_wili_build.zip",
@@ -106,7 +105,7 @@
       "format": "bc3"
     }
   ],
-  "notes": "Release 1.2.19 character, UI, dual-form Eclipse Shiv lunar visuals, right-hand scimitar guard/combo/movement/pickup choreography (including held-scimitar ground pickup), and split 2-atlas bright/dark moon-phase slash overlays.",
+  "notes": "Release 1.2.21. Carry and unarmed locomotion, right-hand scimitar thrust and sweep at 30 Hz, phase-matched blade trails and pose-based blink afterimages for both scimitars.",
   "previous_revision_game_test_confirmed_by_user": "2026-12-20",
   "previous_game_test_confirmed_by_user": {
     "date": "2026-10-20",
@@ -147,7 +146,7 @@
     "ground_scale_adjustment": 1.0431,
     "extra_outline_radius": 2.15,
     "base_release": "1.2.4",
-    "hit_fx": "wili_blade_trail (silver_impact / prism_impact 7-frame contact flecks) + split wili_blade_trail / wili_blade_dark swing overlays",
+    "hit_fx": "wili_blade_trail (silver_impact / prism_impact 7-frame contact flecks) + split wili_blade_drive / wili_blade_dark swing overlays",
     "particle_enhancement": {
       "shard_counts": [
         4,
@@ -180,7 +179,7 @@
     {
       "archive": "anim/wili_scimitar_attack.zip",
       "source": "anim/wili_scimitar_attack/anim.bin",
-      "runtime_sha256": "5365fe4367f4514a6889f1ceae79de9557f959857bd8097c2941dbcf706a4b13",
+      "runtime_sha256": "7e66ffa87ba47833d70da15f7b43d27212b3ff0951256423fd1fae6a9512220e",
       "clips": [
         "wili_scimitar_atk",
         "wili_scimitar_atk_pre",
@@ -203,13 +202,13 @@
   "eclipse_shiv": {
     "archive": "anim/wili_eclipse_shiv.zip",
     "builder": "art/tools/build_eclipse_shiv.py",
-    "runtime_sha256": "155d3684bdf4fe844475a4c0663748c4080015f0e2a34b8f39bcc94c26bc9352"
+    "runtime_sha256": "f699886fd5076e2c8a3c436eae7fc7bc2dcf1fb9b75fae0f3748465a925cd942"
   },
   "body_fit": {
     "archive": "anim/wili_body_fit.zip",
     "builder": "art/tools/build_wili_body_fit.py",
     "recipe": "anim/wili_body_fit/recipe.json",
-    "runtime_sha256": "7d0914e1dae5475e1b583bf8275bbb4239d7578f467e3ba235a1fa30d8aa6312",
+    "runtime_sha256": "c86c77800eb3a0788e9b4f6d3359ab6a352e6fe8b2b31b7b2ade719204bb818f",
     "body_scale": 1.1,
     "head_scale": 1.0,
     "weapon_scale": 1.0,
@@ -225,7 +224,7 @@
     "hat_front_local_x_offset": 7.5,
     "prebuilt": true,
     "hold_pickup_builder": "art/tools/build_wili_hold_pickup.py",
-    "unique_clips": 954,
+    "unique_clips": 961,
     "scimitar_clips": [
       "wili_scimitar_atk",
       "wili_scimitar_atk_pre",
@@ -249,9 +248,18 @@
       "wili_scimitar_walk_pre",
       "wili_scimitar_walk_pst"
     ],
-    "scimitar_polish_builder": "art/tools/build_wili_scimitar_polish.py"
+    "scimitar_polish_builder": "art/tools/build_wili_scimitar_polish.py",
+    "carry_clips": [
+      "wili_carry_idle_loop",
+      "wili_carry_run_loop",
+      "wili_carry_run_pre",
+      "wili_carry_run_pst",
+      "wili_carry_walk_loop",
+      "wili_carry_walk_pre",
+      "wili_carry_walk_pst"
+    ]
   },
-  "release_date": "2026-12-25",
+  "release_date": "2026-12-27",
   "eye_anim": {
     "archive": "anim/wili_eye_anim.zip",
     "builder": "art/tools/build_wili_eye_anim.py",
@@ -272,34 +280,56 @@
     "archive": "anim/wili_eclipse_shiv_awakened.zip",
     "builder": "art/tools/build_eclipse_shiv.py",
     "variant": "awakened",
-    "runtime_sha256": "1ce21259e6d02176840b6a51a195a784b028a197a24de84ceb881c8db261f1b8"
+    "runtime_sha256": "7c4ffa52f42fd7f12be25e84c31fdfa17897bc2f5724bf3200af788185fc7a11"
   },
   "prebuilt_archives": [
     {
       "archive": "anim/wili_blade_trail.zip",
-      "runtime_sha256": "6746086a0e08efad59f33cf6b2ed9af47b861eb07bb3e0ad838caa257c784b4a",
+      "runtime_sha256": "9eb6d31681df0ddec6e14204bd6daa3f0167f771be02199053f6e21b44a912ea",
       "max_atlases": 2,
       "clips": [
         "prism_impact",
-        "prism_stab",
-        "prism_sweep",
-        "silver_impact",
-        "silver_stab",
-        "silver_sweep"
+        "silver_impact"
       ],
-      "notes": "Luminous moon-phase slash overlays and 7-frame contact flecks (split to stay within 2 DST shader atlas samplers)."
+      "notes": "Contact flecks only. The former point effects have been removed."
     },
     {
       "archive": "anim/wili_blade_dark.zip",
-      "runtime_sha256": "ad857a60d7b3c32961463e580a36ea01805c6d48ea320f3338d6752fa16d7fb5",
+      "runtime_sha256": "0568af8099a47327f36556c78a156e4d10335740c39db9c715803d74963109cd",
       "max_atlases": 2,
       "clips": [
+        "prism_fire_stab",
+        "prism_fire_sweep",
+        "silver_dark_chain",
+        "silver_dark_stab",
+        "silver_dark_sweep",
+        "silver_fire_stab",
+        "silver_fire_sweep",
+        "silver_plain_dark_chain",
+        "silver_plain_dark_stab",
+        "silver_plain_dark_sweep",
+        "silver_plain_fire_stab",
+        "silver_plain_fire_sweep"
+      ],
+      "notes": "30 Hz dorsal flames and silver dark edge. Independent vein-free clips for the unawakened weapon at new moon."
+    },
+    {
+      "archive": "anim/wili_blade_drive.zip",
+      "runtime_sha256": "1fc1d4c953037ea4d0395276b1b7d8b421e81a7e596fafc91d02f5ae6191d1ad",
+      "max_atlases": 2,
+      "clips": [
+        "prism_chain",
+        "prism_dark_chain",
         "prism_dark_stab",
         "prism_dark_sweep",
-        "silver_dark_stab",
-        "silver_dark_sweep"
+        "prism_stab",
+        "prism_sweep",
+        "rime_sweep",
+        "silver_chain",
+        "silver_stab",
+        "silver_sweep"
       ],
-      "notes": "Dark dorsal-flame attack overlays paired with wili_blade_trail (split to stay within 2 DST shader atlas samplers)."
+      "notes": "30 Hz phase-matched projected blade trails. White core with prism highlights on the awakened edges."
     }
   ]
 }

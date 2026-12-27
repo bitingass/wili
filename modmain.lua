@@ -1,4 +1,5 @@
 Assets = {Asset("ANIM", "anim/wili_scimitar_attack.zip"), Asset("ANIM", "anim/wili_body_fit.zip"),
+          Asset("ANIM", "anim/wili_blade_drive.zip"),
           Asset("IMAGE", "images/saveslot_portraits/wili.tex"), Asset("ATLAS", "images/saveslot_portraits/wili.xml"),
 
           Asset("IMAGE", "images/selectscreen_portraits/wili.tex"),
@@ -48,9 +49,9 @@ end
 
 -- Change Wili's attack speed on both the server and the predicting client.
 local extra_speed_mult = 1.5
--- Native hit on tick 8, at frame 10 in the new clips. Allow chaining on
--- tick 12 (frame 15), independent of the preceding swing's reduced timeout.
-local SCIMITAR_ATTACK_SPEED = 1.25
+-- One authored sample per simulation tick. Source pose F10 lands on tick 8
+-- and the existing attack can still chain on tick 12.
+local SCIMITAR_ATTACK_SPEED = 1
 local SCIMITAR_ATTACK_PERIOD = 12 * GLOBAL.FRAMES
 AddPrefabPostInit("wili", function(inst)
     local original_period
@@ -139,7 +140,7 @@ AddPrefabPostInit("wili", function(inst)
     end)
 end)
 
--- Only Wili's two scimitars use the raised reverse grip.
+-- Only Wili's two scimitars use the thrust and spin combo.
 -- Only replace the ordinary on-foot melee pair after the SG selected it.
 local WiliSilence = require "wili_silence"
 AddStategraphPostInit("wilson", BodyFit.install)

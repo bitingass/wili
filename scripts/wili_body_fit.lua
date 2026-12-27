@@ -44,13 +44,14 @@ local function get_anim_class(anim)
 end
 
 local GUARD_LOOP = "wili_scimitar_idle_loop"
+local CARRY_LOOP = "wili_carry_idle_loop"
 
 local function is_guard_weapon(item)
     return item ~= nil and (item.prefab == "scimitar" or item.prefab == "scimitar_upgraded")
 end
 
--- Keep Wilson's choice of gait, duration and state graph timing. Only
--- substitute the matched body clip on an ordinary scimitar movement.
+-- The ordinary clips reuse the scimitar pose. ARM_normal has a matching
+-- empty arm, ARM_carry has a tool-friendly shaft angle. Use no combat tags.
 local GAIT = {
     run_pre = "wili_scimitar_run_pre",
     run_loop = "wili_scimitar_run_loop",
@@ -59,13 +60,15 @@ local GAIT = {
     walk_loop = "wili_scimitar_walk_loop",
     walk_pst = "wili_scimitar_walk_pst",
 }
+local CARRY = {}
+for base in pairs(GAIT) do CARRY[base] = "wili_carry_" .. base end
 local STOP = { walk_loop = "walk_pst", run_loop = "run_pst" }
 local WALK_STATES = { walk_start = true, walk = true, walk_stop = true }
 local RUN_STATES = { run_start = true, run = true, run_stop = true }
 local RUN = { run_pre = true, run_loop = true, run_pst = true }
 
 -- nil excludes nonlocal players, special movement modes and foreign banks.
-local function walk_hand(inst, base)
+local function walk_set(inst, base)
     local sg = inst.sg
     local state = sg and sg.currentstate
     if not state then return end
@@ -87,7 +90,7 @@ local function walk_hand(inst, base)
         or (inst.IsChannelCasting and inst:IsChannelCasting()) then
         return
     end
-    return is_guard_weapon(inv:GetEquippedItem(EQUIPSLOTS.HANDS))
+    return is_guard_weapon(inv:GetEquippedItem(EQUIPSLOTS.HANDS)) and GAIT or CARRY
 end
 
 -- A hand swap need not restart a movement state. Only reconstruct a queue
@@ -98,13 +101,15 @@ local function refresh_walk(inst, data)
     local st = tracked[anim]
     local walk = st and st.walk
     if not walk then return end
-    local guard = walk_hand(inst, walk.base)
-    if guard == nil then return end
+    local poses = walk_set(inst, walk.base)
+    if poses == nil then return end
     local base, loop, stop = walk.base, walk.loop, walk.stop
-    if stop and (anim:IsCurrentAnimation(stop) or anim:IsCurrentAnimation(GAIT[stop])) then
+    if stop and (anim:IsCurrentAnimation(stop) or anim:IsCurrentAnimation(GAIT[stop]) or anim:IsCurrentAnimation(CARRY[stop])) then
         base, loop = stop, false
     end
-    if not anim:IsCurrentAnimation(guard and base or GAIT[base]) then return end
+    if anim:IsCurrentAnimation(poses[base]) then return end
+    if not (anim:IsCurrentAnimation(base) or anim:IsCurrentAnimation(GAIT[base])
+        or anim:IsCurrentAnimation(CARRY[base])) then return end
 
     local old_len = anim.GetCurrentAnimationLength and anim:GetCurrentAnimationLength() or 0
     local time = anim:GetCurrentAnimationTime()
@@ -122,6 +127,7 @@ end
 
 local function is_idle_loop(anim)
     return anim:IsCurrentAnimation("idle_loop") or anim:IsCurrentAnimation(GUARD_LOOP)
+        or anim:IsCurrentAnimation(CARRY_LOOP)
 end
 
 -- Only replace an ordinary loop actually selected by the local idle state.
@@ -140,7 +146,11 @@ local function idle_loop(inst)
     local inventory = inst.components.inventory or inst.replica.inventory
     local item = inventory and inventory:GetEquippedItem(EQUIPSLOTS.HANDS)
     sg.statemem.wili_idle_loop = true
-    return is_guard_weapon(item) and GUARD_LOOP or "idle_loop"
+    if is_guard_weapon(item) then return GUARD_LOOP end
+    if item and not inventory:IsHeavyLifting() and not (inst.IsChannelCasting and inst:IsChannelCasting()) then
+        return CARRY_LOOP
+    end
+    return "idle_loop"
 end
 
 -- Server item_out starts AFTER the hand slot is filled. A ground pickup of
@@ -237,7 +247,7 @@ local function queue_draw(st, clip, loop)
             d.nextclip = clip
             if st.owner.AnimState:IsCurrentAnimation(map.pickup) then return map[clip] end
             return clip
-        elseif sg.currentstate.name == "idle" and (clip == "idle_loop" or clip == GUARD_LOOP)
+        elseif sg.currentstate.name == "idle" and (clip == "idle_loop" or clip == GUARD_LOOP or clip == CARRY_LOOP)
             and sg.statemem.wili_queued_idle == clip then
             d.idle, d.loop, d.mem = true, loop, sg.statemem
             return clip
@@ -396,18 +406,18 @@ local function install_anim_hooks(anim)
             local previous = st.walk
             st.walk = nil
             if GAIT[clip] then
-                local guard = walk_hand(st.owner, clip)
-                if guard ~= nil then
+                local poses = walk_set(st.owner, clip)
+                if poses ~= nil then
                     -- Wilson re-enters run on every timeout and tests the
                     -- native name. Preserve an already looping custom clip.
-                    if guard and clip == "run_loop" and (...) == true and previous
+                    if clip == "run_loop" and (...) == true and previous
                         and previous.base == clip and previous.loop and not previous.stop
-                        and self:IsCurrentAnimation(GAIT[clip]) then
+                        and self:IsCurrentAnimation(poses[clip]) then
                         st.walk = previous
                         return
                     end
                     st.walk = { base = clip, loop = (...) }
-                    if guard then clip = GAIT[clip] end
+                    clip = poses[clip]
                 end
             end
         end
@@ -441,11 +451,11 @@ local function install_anim_hooks(anim)
                 if st.draw then clip = queue_draw(st, clip, (...)) end
                 local walk = st.walk
                 if walk then
-                    local guard = walk_hand(st.owner, walk.base)
-                    if guard ~= nil and not walk.stop and STOP[walk.base]
+                    local poses = walk_set(st.owner, walk.base)
+                    if poses ~= nil and not walk.stop and STOP[walk.base]
                         and clip == STOP[walk.base] and (...) == false then
                         walk.stop = clip
-                        if guard then clip = GAIT[clip] end
+                        clip = poses[clip]
                     else
                         st.walk = nil
                     end

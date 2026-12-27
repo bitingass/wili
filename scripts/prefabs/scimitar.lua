@@ -52,8 +52,8 @@ local moon_edge_light = {
     full = 0.92, waning_threequarter = 0.74, waning_half = 0.60, waning_quarter = 0.44,
 }
 local moon_edge_alpha = {
-    new = 0.00, waxing_quarter = 0.56, waxing_half = 0.78, waxing_threequarter = 0.90,
-    full = 1.00, waning_threequarter = 0.84, waning_half = 0.68, waning_quarter = 0.48,
+    new = 0.00, waxing_quarter = 0.36, waxing_half = 0.78, waxing_threequarter = 0.90,
+    full = 1.00, waning_threequarter = 0.84, waning_half = 0.59, waning_quarter = 0.32,
 }
 -- Crisp 2.0x lossless dorsal shadow flame intensity per moon phase (richest on New Moon, sleek & alive on Full Moon)
 local spine_flame_alpha = {
@@ -585,7 +585,7 @@ local function make_edge(bank)
     inst.entity:SetPristine()
     if not TheNet:IsDedicated() then
         BladeTrail.Attach(inst, bank == BANK_AWAKENED, MOON_PHASES,
-            moon_edge_alpha, moon_edge_light_for)
+            moon_edge_alpha, moon_edge_light_for, spine_flame_alpha)
     end
     if TheWorld.ismastersim then
         inst:AddComponent("colouradder")

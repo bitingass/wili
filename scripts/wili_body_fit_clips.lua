@@ -955,4 +955,11 @@ return {
     ["xxx_action_uniqueitem_lag"] = true,
     ["xxx_action_uniqueitem_pre"] = true,
     ["yawn"] = true,
+    ["wili_carry_idle_loop"] = true,
+    ["wili_carry_run_loop"] = true,
+    ["wili_carry_run_pre"] = true,
+    ["wili_carry_run_pst"] = true,
+    ["wili_carry_walk_loop"] = true,
+    ["wili_carry_walk_pre"] = true,
+    ["wili_carry_walk_pst"] = true,
 }

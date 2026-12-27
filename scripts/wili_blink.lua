@@ -35,7 +35,7 @@ local function BlinkOnHit(weapon, owner, target)
             or weapon.prefab == "scimitar"
             or weapon.prefab == "scimitar_upgraded"
         )
-        trail:SetRoute(x, y, z, dx, ey - y, dz, facing, is_scimitar)
+        trail:SetRoute(x, y, z, dx, ey - y, dz, facing, is_scimitar, weapon, owner.AnimState)
     end
 
     local now = GetTime()
