@@ -1,5 +1,6 @@
 Assets = {Asset("ANIM", "anim/wili_scimitar_attack.zip"), Asset("ANIM", "anim/wili_body_fit.zip"),
           Asset("ANIM", "anim/wili_blade_drive.zip"),
+          Asset("ANIM", "anim/wili_blade_newmoon.zip"),
           Asset("IMAGE", "images/saveslot_portraits/wili.tex"), Asset("ATLAS", "images/saveslot_portraits/wili.xml"),
 
           Asset("IMAGE", "images/selectscreen_portraits/wili.tex"),
@@ -511,7 +512,9 @@ if invincibility_rate == nil then
     invincibility_rate = 0.13
 end
 
+local WiliRevenge = require "wili_revenge"
 local function CancelRevengeTask(inst)
+    WiliRevenge.stop(inst)
     if inst._wili_revenge_task ~= nil then
         inst._wili_revenge_task:Cancel()
         inst._wili_revenge_task = nil
@@ -530,7 +533,9 @@ local function onAttacked(inst, data)
             if IsLivingWili(inst) then
                 inst.components.health:SetInvincible(false)
             end
+            WiliRevenge.stop(inst)
         end)
+        WiliRevenge.start(inst)
     end
 end
 

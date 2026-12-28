@@ -27,6 +27,8 @@ local function apply_face(inst, sym)
         return
     end
     inst._wili_eye_sym = sym
+    -- Keep the gaze clock running while the flame cel supplies its own face.
+    if inst._wili_flame_active then return end
     if sym == nil then
         inst.AnimState:ClearOverrideSymbol("face")
     else

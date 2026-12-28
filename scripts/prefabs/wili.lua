@@ -2,6 +2,7 @@ local MakePlayerCharacter = require "prefabs/player_common"
 local BlinkOnHit = require "wili_blink"
 local BodyFit = require "wili_body_fit"
 local EyeAnim = require "wili_eye_anim"
+local Revenge = require "wili_revenge"
 local WiliSilence = require "wili_silence"
 
 local WILI_SPEED_MULTIPLIER = 2.25
@@ -24,6 +25,9 @@ local oneshot_weapons = {
 local assets = {Asset("SCRIPT", "scripts/prefabs/player_common.lua"), Asset("SOUNDPACKAGE", "sound/wili.fev"),
                 Asset("SOUND", "sound/wili_bank00.fsb"), Asset("ANIM", "anim/wili.zip"),
                 Asset("ANIM", "anim/ghost_wili_build.zip"), Asset("ANIM", "anim/wili_eye_anim.zip")}
+for _, build in ipairs(Revenge.builds) do
+    table.insert(assets, Asset("ANIM", "anim/" .. build .. ".zip"))
+end
 
 -- Your character's stats
 TUNING.WILI_HEALTH = 88
@@ -265,6 +269,7 @@ end
 local common_postinit = function(inst)
     BodyFit.common_init(inst)
     EyeAnim.install(inst)
+    Revenge.install(inst)
     WiliSilence.common_init(inst)
     inst.ExtraConfigurePlayerLocomotor = ConfigureWiliLocomotor
     ConfigureWiliLocomotor(inst)

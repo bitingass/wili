@@ -1,0 +1,204 @@
+-- Visual companion to the existing revenge timer. The server only sends
+-- remaining tenths; peers follow their own displayed animation frames.
+local atlas = require "wili_revenge_atlas"
+local M = { builds = atlas.builds }
+local DUR = 13
+local phase_index = {
+    new = 0, waxing_quarter = 1, waxing_half = 2, waxing_threequarter = 3,
+    full = 4, waning_threequarter = 5, waning_half = 6, waning_quarter = 7,
+}
+local light = { [0] = .15, .18, .34, .42, .47, .41, .26, .17 }
+local function moon()
+    local state, cave = TheWorld.state, TheWorld:HasTag("cave")
+    local phase = state[cave and "cavemoonphase" or "moonphase"] or "new"
+    if phase ~= "new" and phase ~= "full" then
+        local waxing = state[cave and "iscavewaxingmoon" or "iswaxingmoon"]
+        phase = (waxing and "waxing_" or "waning_") .. phase
+    end
+    return phase_index[phase] or 0
+end
+
+local prefix = "wili_scimitar_"
+local gaits = { run = {}, walk = {} }
+for kind, names in pairs(gaits) do
+    for _, base in ipairs({ prefix, "wili_carry_", "" }) do
+        local p = base .. kind
+        table.insert(names, { p .. "_loop", p .. "_pre", p .. "_pst" })
+    end
+end
+local function gait(anim, kind)
+    for _, names in ipairs(gaits[kind]) do
+        if anim:IsCurrentAnimation(names[1]) then return 1 end
+        local pre = anim:IsCurrentAnimation(names[2])
+        if pre or anim:IsCurrentAnimation(names[3]) then
+            local duration = anim.GetCurrentAnimationLength and anim:GetCurrentAnimationLength() or 0
+            local time = anim.GetCurrentAnimationTime and anim:GetCurrentAnimationTime() or 0
+            local u = duration > 0 and math.min(1, time/duration) or 1
+            return pre and u or 1-u, not pre
+        end
+    end
+    return 0
+end
+
+local function pose(anim, state, t)
+    -- Only a stop or its queued idle can inherit wind from the last run.
+    -- All other clips, including attack and burn-out, interrupt it immediately.
+    local settle = state.settle
+    state.settle = nil
+    local frame = math.max(0, anim:GetCurrentAnimationFrame() or 0)
+    local chain = anim:IsCurrentAnimation(prefix .. "chain_link_atk_pre")
+        or anim:IsCurrentAnimation(prefix .. "chain_atk_pre")
+    local stab = anim:IsCurrentAnimation(prefix .. "guard_atk")
+    if chain then state.linked = true
+    elseif not stab or frame > 1 then state.linked = nil end
+    if t < .565 then return "in", math.min(9, math.floor(t*10/.565)) end
+    if t >= DUR-1.2 then return "out", math.min(15, math.floor((t-DUR+1.2)*16/1.2)) end
+    if stab then
+        if state.linked and frame < 2 then return "next", frame end
+        return "stab", math.min(19, frame+4)
+    elseif anim:IsCurrentAnimation(prefix .. "guard_atk_pre") then
+        return "stab", math.min(3, frame)
+    elseif frame < 2 and anim:IsCurrentAnimation(prefix .. "spin_link_atk_pre") then
+        return "link", frame
+    end
+    -- A shared cycle keeps the fuel in phase when switching movement speeds.
+    local tick = math.floor((t-.565)*20)
+    local i = tick % 24
+    local speed, stopping = gait(anim, "run")
+    if settle and (stopping or anim:IsCurrentAnimation("idle_loop")
+        or anim:IsCurrentAnimation("wili_carry_idle_loop")
+        or anim:IsCurrentAnimation(prefix .. "idle_loop")) then
+        -- Each group of three consecutive cels relaxes the wind. Use the
+        -- absolute tick for the deadline so wrapping from 23 to 0 is safe.
+        if tick >= settle+3 then
+            -- Keep a long recovery from borrowing a walk cel at its end.
+            if stopping then state.settle = settle end
+            return "idle", i
+        end
+        state.settle = settle
+        return tick < settle and "run" or "settle", i
+    end
+    if speed >= .75 then
+        state.settle = tick - tick%3 + 3
+        return "run", i
+    end
+    if speed > .23 or gait(anim, "walk") > .35 then return "walk", math.floor(i/2) end
+    return "idle", i
+end
+
+local function clear(inst, state)
+    if state.post then
+        local loop = inst.components.updatelooper
+        if loop then loop:RemovePostUpdateFn(state.post) end
+        state.post = nil
+    end
+    state.since, state.symbol, state.phase, state.linked = nil, nil, nil, nil
+    state.settle = nil
+    if not inst._wili_flame_active then return end
+    inst._wili_flame_active = nil
+    local a = inst.AnimState
+    for _, k in ipairs({"headbase", "headbase_hat"}) do
+        a:ClearOverrideSymbol(k)
+        a:SetSymbolLightOverride(k, 0)
+    end
+    a:ClearOverrideSymbol("cheeks")
+    if inst._wili_eye_sym and not inst:HasTag("playerghost") then
+        a:OverrideSymbol("face", "wili_eye_anim", inst._wili_eye_sym)
+    else
+        a:ClearOverrideSymbol("face")
+    end
+end
+
+local function update(inst)
+    local s = inst._wili_revenge_fx
+    if not s.since then return end
+    local t = math.max(0, GetTime() - s.since)
+    if t >= DUR or inst:HasTag("playerghost") or inst:HasTag("dead") then
+        clear(inst, s)
+        return
+    end
+    local a, m = inst.AnimState, moon()
+    local clip, i = pose(a, s, t)
+    local page = atlas.pages[m][clip][i+1]
+    local symbol = string.format("wr%d_%s_%02d", m, clip, i)
+    if s.symbol == symbol then return end
+    if not inst._wili_flame_active then
+        inst._wili_flame_active = true
+        a:OverrideSymbol("face", atlas.blank, "wr_hidden")
+        a:OverrideSymbol("cheeks", atlas.blank, "wr_hidden")
+    end
+    local build = atlas.builds[page]
+    a:OverrideSymbol("headbase", build, symbol)
+    a:OverrideSymbol("headbase_hat", build, symbol)
+    if s.phase ~= m then
+        a:SetSymbolLightOverride("headbase", light[m])
+        a:SetSymbolLightOverride("headbase_hat", light[m])
+        s.phase = m
+    end
+    s.symbol = symbol
+end
+
+local function sync(inst)
+    local s = inst._wili_revenge_fx
+    if not s.render then return end
+    local left = s.remaining:value()
+    -- Two activations may share a replication interval, coalescing the zero.
+    if s.post and s.last and left > s.last then clear(inst, s) end
+    s.last = left
+    if left == 0 or inst:HasTag("playerghost") then
+        clear(inst, s)
+    elseif not s.post then
+        -- A player joining mid-proc receives the latest remaining time.
+        -- Existing clients never restart ignition at a clock update.
+        s.since = GetTime() - DUR + left/10
+        if not inst.components.updatelooper then inst:AddComponent("updatelooper") end
+        s.post = update
+        inst.components.updatelooper:AddPostUpdateFn(update)
+        update(inst)
+    end
+end
+
+function M.install(inst)
+    local s = {
+        remaining = net_byte(inst.GUID, "wili.revengeleft", "wilirevengeleftdirty"),
+        render = not TheNet:IsDedicated(),
+    }
+    inst._wili_revenge_fx = s
+    if s.render then
+        if not TheWorld.ismastersim then
+            inst:ListenForEvent("wilirevengeleftdirty", sync)
+            inst:DoTaskInTime(0, sync)
+        end
+        local function reset() clear(inst, s) end
+        inst:ListenForEvent("death", reset)
+        inst:ListenForEvent("ms_becameghost", reset)
+    end
+end
+
+function M.stop(inst)
+    local s = inst._wili_revenge_fx
+    if not s then return end
+    if s.clock then s.clock:Cancel(); s.clock = nil end
+    if inst:IsValid() then
+        if s.remaining:value() ~= 0 then s.remaining:set(0) end
+        if s.render then clear(inst, s) end
+    end
+end
+
+function M.start(inst)
+    local s = inst._wili_revenge_fx
+    if not s or s.clock then return end
+    local started = GetTime()
+    s.remaining:set(DUR*10)
+    sync(inst)
+    s.clock = inst:DoPeriodicTask(.5, function(player)
+        local left = DUR - (GetTime() - started)
+        if not player._wili_revenge_task or left <= 0 or
+                not player.components.health or not player.components.health:IsInvincible() then
+            M.stop(player)
+        else
+            s.remaining:set(math.max(1, math.floor(left*10+.5)))
+        end
+    end)
+end
+return M

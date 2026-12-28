@@ -11,7 +11,7 @@ Emits 8 symbols on a single 2048x1024 BC3 atlas:
 - 3 hand-drawn eyelid blink stages (45% -> 78% -> 100% closed):
     face_blink_1, face_blink_2, face_blink_3
 
-All non-neutral expression frames (2, 6..14: hurt, death, lunacy, talking, sleep) are preserved verbatim.
+Expression artwork is preserved. Geometry follows the scaled head in wili.zip.
 """
 
 from __future__ import annotations
@@ -20,6 +20,7 @@ import argparse
 import hashlib
 import json
 import math
+import struct
 import sys
 from pathlib import Path
 from zipfile import ZIP_DEFLATED, ZipFile, ZipInfo
@@ -38,6 +39,10 @@ WILI_SPRITES = ROOT / "art/source/anim/wili/sprites"
 EYE_SRC = ROOT / "art/source/anim/wili/eye_anim"
 BANK = "wili_eye_anim"
 DEFAULT_OUT = ROOT / "anim" / f"{BANK}.zip"
+HEAD_SCALE = 0.855
+# Median face-to-head offsets in face-local coordinates, from the scimitar
+# clips. Expressions 40 and 41 are profiles despite using frontal eye art.
+PROFILE_FRAMES = {4, 5, 6, 7, 40, 41}
 
 
 def _find_sclera_regions(empty_im: Image.Image) -> list[dict]:
@@ -333,6 +338,32 @@ def build_face_variants():
     return tiles, symbols
 
 
+def _fit_head(data: bytes) -> bytes:
+    """Scale each face about the head pivot, preserving the original UVs."""
+    build = codec.parse_build(data)
+    assert build["symbol_count"] == 8
+    # The head build scales both bounds and vertices from their original
+    # float32 values. Match that rounding at all four edges of each sprite.
+    result = bytearray(data)
+    pos = 16 + 4 + len(build["name"].encode()) + 4
+    pos += sum(4 + len(name.encode()) for name in build["atlases"])
+    verts = pos + 8 * build["symbol_count"] + 32 * build["frame_count"] + 4
+    for symbol in build["symbols"]:
+        pos += 8
+        for frame in symbol["frames"]:
+            dx = (HEAD_SCALE - 1) * (43.85 if frame["frame"] in PROFILE_FRAMES else 5.45)
+            dy = (HEAD_SCALE - 1) * -63.2
+            struct.pack_into("<4f", result, pos + 8,
+                             frame["x"] * HEAD_SCALE + dx, frame["y"] * HEAD_SCALE + dy,
+                             frame["w"] * HEAD_SCALE, frame["h"] * HEAD_SCALE)
+            pos += 32
+            start = frame["vertex_start"]
+            for i in range(start, start + frame["vertex_count"]):
+                x, y = build["vertices"][i][:2]
+                struct.pack_into("<2f", result, verts + i * 24, x * HEAD_SCALE + dx, y * HEAD_SCALE + dy)
+    return bytes(result)
+
+
 def build_archive(out: Path = DEFAULT_OUT) -> Path:
     tiles, symbols = build_face_variants()
 
@@ -359,8 +390,7 @@ def build_archive(out: Path = DEFAULT_OUT) -> Path:
 
     atlas_bytes = encode_image(atlas)
     build_bytes = codec.serialize_build({"name": BANK, "symbols": symbols}, ["atlas-0.tex"], placements)
-    check = codec.parse_build(build_bytes)
-    assert check["symbol_count"] == len(symbols)
+    build_bytes = _fit_head(build_bytes)
 
     out = Path(out)
     out.parent.mkdir(parents=True, exist_ok=True)

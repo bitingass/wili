@@ -3,6 +3,7 @@
 -- Keep each build within the two atlas samplers of the standard animation shader.
 local DARK_BANK = "wili_blade_dark"
 local DRIVE_BANK = "wili_blade_drive"
+local NEWMOON_BANK = "wili_blade_newmoon"
 local function NewOverlay(owner, offset, bank)
     local fx = CreateEntity()
     fx.entity:AddTransform()
@@ -15,6 +16,7 @@ local function NewOverlay(owner, offset, bank)
     fx.entity:SetParent(owner.entity)
     fx.AnimState:SetBank(bank)
     fx.AnimState:SetBuild(bank)
+    fx.wili_trail_bank = bank
     fx.AnimState:SetFinalOffset(offset)
     return fx
 end
@@ -49,6 +51,11 @@ local function AttackLayer(fx, owner, offset, clip, frame, alpha, light, bank)
     end
     if not (fx and fx:IsValid()) then
         fx = NewOverlay(owner, offset, bank)
+    elseif fx.wili_trail_bank ~= bank then
+        fx.AnimState:SetBank(bank)
+        fx.AnimState:SetBuild(bank)
+        fx.wili_trail_bank = bank
+        fx.clip = nil
     end
     fx.AnimState:SetLightOverride(light)
     fx.AnimState:SetMultColour(1, 1, 1, alpha)
@@ -123,8 +130,9 @@ local function Update(t, edge)
             else
                 Hide(t.shadow)
             end
+            local inkbank = t.newmoon and attack == "stab" and NEWMOON_BANK or t.inkbank
             t.ink = AttackLayer(t.ink, owner, 3, t.darkprefix .. "dark_" .. attack,
-                frame, t.inkalpha, .16, t.inkbank)
+                frame, t.inkalpha, .16, inkbank)
             t.edge = AttackLayer(t.edge, owner, 4, t.prefix .. attack,
                 frame, t.alpha, t.light, DRIVE_BANK)
             if attack == "sweep" and t.shine and frame >= 6 and frame <= 11 then
@@ -162,6 +170,7 @@ local function Attach(edge, upgraded, phases, moon_edge_alpha, moon_edge_light_f
                     t.alpha = moon_edge_alpha[phase]
                     t.darkprefix = not upgraded and phase == "new" and "silver_plain_" or t.prefix
                     t.inkbank = upgraded and DRIVE_BANK or DARK_BANK
+                    t.newmoon = upgraded and phase == "new"
                     t.shine = thin_glints[phase]
                     t.inkalpha = ink_alpha[phase] or (1 - t.alpha^2)
                     t.light = moon_edge_light_for(phase, upgraded)

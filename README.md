@@ -1,6 +1,6 @@
 # 饥荒联机版角色 Mod：月影刺客 · 葳丽（Wili）
 
-> 当前版本：**1.2.23** ｜ 兼容《饥荒联机版》（Don't Starve Together）
+> 当前版本 **1.2.24** ｜ 兼容《饥荒联机版》（Don't Starve Together）
 
 ---
 
@@ -27,7 +27,7 @@
 
 1. **恩赐解脱**：葳丽擅长抓住敌人的弱点。使用白名单内的暗影／月亮近战武器或银月弯刀攻击时，有几率秒杀敌人（包括 BOSS）；概率可在 Mod 设置中调整（默认 4%，可关闭）。
 2. **突袭**：葳丽可以出其不意地攻击敌人。使用白名单内的月亮／暗影近战武器或银月弯刀攻击时，可从回旋镖射程内突袭，停在距目标中心约 1.5 个游戏单位处。已在该距离内时原地攻击。长距离瞬移会留下冷蓝残影并播放音效。原版武器卸下后恢复原始攻击距离，银月弯刀保留自身射程。
-3. **复仇**：当葳丽受到攻击时，有设定概率开启持续 13 秒的无敌（触发概率可在 Mod 设置中按 0%–100% 每档 1% 自定义，默认 13%）。无敌期间穿戴防具受击不掉耐久，且不会因再次受击被提前打断；触发无敌的第一击仍正常结算，主动攻击的武器耐久与随时间消耗的燃料不受影响。
+3. **复仇**　受击时有概率获得 13 秒无敌。触发概率沿用世界的模组设置，默认 13%，可按 1% 一档在 0%–100% 之间调整。触发的第一击正常结算。无敌期间再次受击不会刷新或打断效果，也不会损耗身上防具的耐久。主动攻击和燃料消耗照常。头焰随月相呈现黑红暗影或带淡彩的白色月光，无敌即将结束时从下往上熄灭。
 4. **夜行者**：葳丽更爱在黑暗中杀人。采用鼹鼠帽式个人夜视：地表黑夜（含满月）及洞穴中自动启用黑蓝色夜视，地表白天和黄昏不加滤镜；仅影响葳丽自己的画面，不为队友提供照明；生效时保留原版查理免疫，睡眠期间自动暂停以兼容冬季盛宴礼物，死亡使用原生幽灵视野，复活后自动恢复。
 5. **成熟**：没有什么事情能让葳丽感到害怕和高兴。夜晚神志下降速度为 0.1 倍，与怪物战斗负光环神志下降速度为 0.1 倍，采花不恢复神志（仍保留玫瑰扎伤）。
 6. **冷血者**：葳丽体温变化速率是正常人的两倍，但在酷暑和严寒中受到的伤害有所降低。
@@ -61,7 +61,7 @@ Wili came from an all-female assassin alliance and was sent to the Constant afte
 - **Abilities**:
   1. Configurable chance to instantly kill enemies (including bosses) when attacking with eligible shadow/lunar melee weapons or her Silver Moon Scimitar.
   2. Blink-strike to targets from boomerang range with eligible shadow/lunar melee weapons or her scimitar, stopping about 1.5 units from the target's center. Wili stays put if already within that distance. Long blinks leave cold-blue afterimages and play a sound.
-  3. **Revenge**: Configurable chance (`0%–100%` in `1%` steps, default `13%`) on being hit to gain `13` seconds of invincibility. While invincible, worn armor and helmets do not lose durability from incoming hits and subsequent hits do not prematurely cancel invincibility; the triggering hit still consumes durability normally.
+  3. **Revenge** grants 13 seconds of invincibility after a hit, with a default chance of 13% (adjustable from 0% to 100% in 1% steps). The triggering hit resolves normally. Further hits neither damage worn armor nor refresh or cancel the effect. Depending on the moon phase, black flames streaked with red or pearly white flames envelop Wili’s head. They burn out from the chin upward as invincibility ends.
   4. **Personal Night Vision**: Dark-blue night vision activates automatically during surface night (including full moons) and at all times in caves, leaving surface day/dusk untouched. Does not illuminate the world for teammates; pauses while sleeping so Winter's Feast gifts can be delivered; preserves Charlie immunity and native ghost vision.
   5. **Poise**: Ordinary hits do not stagger Wili, and combat knockback/knockdown are prevented. Damage still applies normally; electric stun, waking from sleep, and escape from swallowing or suspension keep vanilla behavior.
   6. **Composure**: Very slow sanity drain (`0.1x` night and negative aura), but picking flowers does not restore sanity.
@@ -110,6 +110,14 @@ Wili came from an all-female assassin alliance and was sent to the Constant afte
 ---
 
 ## 更新日志（Changelog）
+
+### 1.2.24 正式版（2026-12-29）
+
+- **复仇头焰**　无敌触发时，火焰从下巴向上包裹头部。八个月相各有变化，无月时是黑红暗影，满月时是带淡彩的白焰。临近结束时，火焰从下往上逐渐熄灭。
+- **动作衔接**　头焰随奔跑、前刺和转身改变方向。跑停时增加三帧过渡，火焰逐渐回到直立燃烧的状态。
+- **持物与外观**　修复普通武器、工具和空手跑停时短暂摆出专武架势的问题。收小头部并移除发辫，同步调整眼睛位置。
+- **无月刀光**　银月弯刀·觉醒的无月前刺改用与刀背暗焰一致的黑红刃光，横扫保持原样。
+- **复仇概率**　沿用原有模组设置，默认 13%，无敌持续 13 秒。月相只改变头焰外观。
 
 ### 1.2.23 正式版（2026-12-27）
 

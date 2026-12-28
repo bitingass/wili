@@ -1,13 +1,15 @@
 {
-  "revision": "1.2.23",
+  "revision": "1.2.24",
   "game_test_confirmed_by_user": null,
   "animation_builds": [
     {
       "archive": "anim/wili.zip",
       "source": "anim/wili",
       "frames": 170,
-      "runtime_sha256": "aaaf8d4392efbe1b261b9fb3cb2497a627d681495b65e2b9b0f61185f6e3a997",
-      "source_archive": "anim/wili/wili_drape.zip"
+      "runtime_sha256": "185da4ee18be761f14fcb3dda00c5e5d91be98dd050808d5f53ed220a70c1a78",
+      "source_archive": "anim/wili/wili_drape.zip",
+      "head_scale": 0.855,
+      "hide_hairpigtails": true
     },
     {
       "archive": "anim/ghost_wili_build.zip",
@@ -105,7 +107,7 @@
       "format": "bc3"
     }
   ],
-  "notes": "Release 1.2.23. Standard grip and unarmed locomotion for ordinary items, moon-phase contact flashes on both blades, and an awakened sweep centered on Wili.",
+  "notes": "Revenge flames use the current moon phase and retain the fuel cycle through run stops. The ordinary run stop settles into the standing pose. New moon thrusts on the awakened blade use the dark red trail.",
   "previous_revision_game_test_confirmed_by_user": "2026-12-20",
   "previous_game_test_confirmed_by_user": {
     "date": "2026-10-20",
@@ -146,7 +148,7 @@
     "ground_scale_adjustment": 1.0431,
     "extra_outline_radius": 2.15,
     "base_release": "1.2.4",
-    "hit_fx": "wili_blade_trail (silver_impact_* / prism_impact_* 6-frame moon-phase contact flashes) + split wili_blade_drive / wili_blade_dark swing overlays",
+    "hit_fx": "wili_blade_trail (silver_impact_* / prism_impact_* 6-frame moon-phase contact flashes) + split wili_blade_drive / wili_blade_dark swing overlays + wili_blade_newmoon (awakened new moon thrust only)",
     "particle_enhancement": {
       "shard_counts": [
         4,
@@ -210,7 +212,7 @@
     "archive": "anim/wili_body_fit.zip",
     "builder": "art/tools/build_wili_body_fit.py",
     "recipe": "anim/wili_body_fit/recipe.json",
-    "runtime_sha256": "a80df028236290718c8d4c60d08f45467a465d14c7819161d9d3409c5ecf55c4",
+    "runtime_sha256": "91804c89b5461b6384bae13d5e2004ead1b811574148e7c072b69c95f265d96d",
     "body_scale": 1.1,
     "head_scale": 1.0,
     "weapon_scale": 1.0,
@@ -270,14 +272,15 @@
       "wili_carry_walk_pre",
       "wili_carry_walk_pst",
       "wili_carry_whip"
-    ]
+    ],
+    "notes": "The base motion scale is unchanged. The head and eye builds supply the final 0.855 scale. The three wili_carry_run_pst clips now terminate at the ordinary idle pose."
   },
-  "release_date": "2026-12-27",
+  "release_date": "2026-12-29",
   "eye_anim": {
     "archive": "anim/wili_eye_anim.zip",
     "builder": "art/tools/build_wili_eye_anim.py",
     "source": "anim/wili/eye_anim",
-    "runtime_sha256": "951618ef38839ded42e72855cfb8f6c90843b008e36995e125dd51e7778b1c83",
+    "runtime_sha256": "3f968887390c6004538f2f2624de8ce37eb2427a3c4c45d0c9922a7b6f2e6f4b",
     "symbols": 8,
     "gaze_steps": 5,
     "blink_stages": 3,
@@ -287,7 +290,8 @@
     ],
     "lunacy_face_12": "front_lunacy.png",
     "frontal_face_x_offset": -3.49,
-    "mirror_symmetric_front_eyes": true
+    "mirror_symmetric_front_eyes": true,
+    "head_scale": 0.855
   },
   "eclipse_shiv_awakened": {
     "archive": "anim/wili_eclipse_shiv_awakened.zip",
@@ -357,6 +361,894 @@
         "silver_sweep"
       ],
       "notes": "30 Hz phase-matched projected blade trails. White core with prism highlights on the awakened edges."
+    },
+    {
+      "archive": "anim/wili_blade_newmoon.zip",
+      "runtime_sha256": "8bde9048c746fd4b4b3af9a6b38e3b26aaf5133961bda32e86f816e5f6006b92",
+      "max_atlases": 1,
+      "clips": [
+        "prism_dark_stab"
+      ]
+    },
+    {
+      "archive": "anim/wili_revenge_m0_0.zip",
+      "runtime_sha256": "7d05cdfd3bf7de0f6bc9ef9fab603e3d8b5017a09c4c5f789a3f9776d18bd33d",
+      "max_atlases": 1
+    },
+    {
+      "archive": "anim/wili_revenge_m0_1.zip",
+      "runtime_sha256": "c170acdd73cd1687841742257dc5aa2c873cc8930408f8354137548c0ac70640",
+      "max_atlases": 1
+    },
+    {
+      "archive": "anim/wili_revenge_m0_10.zip",
+      "runtime_sha256": "0497d737b9558aab4f7398c1001d242c88b517092fae181bb547ad00e60d6fde",
+      "max_atlases": 1
+    },
+    {
+      "archive": "anim/wili_revenge_m0_11.zip",
+      "runtime_sha256": "b68dfe652f348768fdbd51bcf969963a5ca26acd916536c14637a302671429f5",
+      "max_atlases": 1
+    },
+    {
+      "archive": "anim/wili_revenge_m0_12.zip",
+      "runtime_sha256": "ccec23f1fc5844082a4f32ab71bb46913e365a192e272b7e3711b784411e9dc3",
+      "max_atlases": 1
+    },
+    {
+      "archive": "anim/wili_revenge_m0_13.zip",
+      "runtime_sha256": "f489177aa839f440e175c9855ff8c2724b07390b2b3826197f5fc3e016f7702a",
+      "max_atlases": 1
+    },
+    {
+      "archive": "anim/wili_revenge_m0_14.zip",
+      "runtime_sha256": "7e1bcc38e6deb09b94d363f9173d6f4e10ea00c44a52c59423a474f62da554b1",
+      "max_atlases": 1
+    },
+    {
+      "archive": "anim/wili_revenge_m0_15.zip",
+      "runtime_sha256": "c83b36640e816cadc44ce1600b44cb01a26eadb7a825b2ecf0d670bdf142463e",
+      "max_atlases": 1
+    },
+    {
+      "archive": "anim/wili_revenge_m0_16.zip",
+      "runtime_sha256": "223d437a5a90201896c4bdebb67992ce304927255d5b62439ffb1c8fb2c2159e",
+      "max_atlases": 1
+    },
+    {
+      "archive": "anim/wili_revenge_m0_2.zip",
+      "runtime_sha256": "04ee7faa42004218a05a83c4edef8373b82d51ac147e4e83ed16ca08a486cdfe",
+      "max_atlases": 1
+    },
+    {
+      "archive": "anim/wili_revenge_m0_3.zip",
+      "runtime_sha256": "9d6e4902ef51c036a9e1b75eedc899ad1774ffd38dd4d85bdfe2a5e13bb5baae",
+      "max_atlases": 1
+    },
+    {
+      "archive": "anim/wili_revenge_m0_4.zip",
+      "runtime_sha256": "1bddecfff7cbd479a260df63e04adfc3e2c7754790b500b41bb3a5860775bc68",
+      "max_atlases": 1
+    },
+    {
+      "archive": "anim/wili_revenge_m0_5.zip",
+      "runtime_sha256": "59008aa536e36e1108a3c77c50c5df150ff650ad8831e4a11602d2fc016f8e9d",
+      "max_atlases": 1
+    },
+    {
+      "archive": "anim/wili_revenge_m0_6.zip",
+      "runtime_sha256": "63728ccfa4cdba14b58f196e25779be975568a5c9f87c9eb5e084051e3bc7485",
+      "max_atlases": 1
+    },
+    {
+      "archive": "anim/wili_revenge_m0_7.zip",
+      "runtime_sha256": "f9657b10183cefda158a2c2827b851c03f625a78fa8a8b804420790e581d21eb",
+      "max_atlases": 1
+    },
+    {
+      "archive": "anim/wili_revenge_m0_8.zip",
+      "runtime_sha256": "b1b72ed1519a6d4ebf1ada5ebcfbf442023e7b8b5f84f5c3b30ff3a1ea6650e1",
+      "max_atlases": 1
+    },
+    {
+      "archive": "anim/wili_revenge_m0_9.zip",
+      "runtime_sha256": "af23cb391f723c6b0ca653f9a72878252a9f8745106d5f2049d48df65daaa8cf",
+      "max_atlases": 1
+    },
+    {
+      "archive": "anim/wili_revenge_m0_stop0.zip",
+      "runtime_sha256": "e77bdb437960ab2984b8958261200560022b1fbcd381a3329b98135b42e9acbf",
+      "max_atlases": 1
+    },
+    {
+      "archive": "anim/wili_revenge_m0_stop1.zip",
+      "runtime_sha256": "18818e6cad75dd6585daa09d7e29a2b4449c8af7da213a0723402c4e6108ba78",
+      "max_atlases": 1
+    },
+    {
+      "archive": "anim/wili_revenge_m0_stop2.zip",
+      "runtime_sha256": "d9b7643f384e31342f56d1a3532565d46b52ae8f9439837fcf7af5bc3aa099c9",
+      "max_atlases": 1
+    },
+    {
+      "archive": "anim/wili_revenge_m0_stop3.zip",
+      "runtime_sha256": "f6aae15bf06ccab2a5ecaa34f71550cbcbf7299be3b85cff6a8ac96a67871e31",
+      "max_atlases": 1
+    },
+    {
+      "archive": "anim/wili_revenge_m1_0.zip",
+      "runtime_sha256": "50ae9c66ef8e121c043912735f12801178b1364e6c445599c7e7d75bd3aac922",
+      "max_atlases": 1
+    },
+    {
+      "archive": "anim/wili_revenge_m1_1.zip",
+      "runtime_sha256": "5fa7af87ad3b94bea266175e888ca7f4cd46f176af4edef8853c79c8a7eabe52",
+      "max_atlases": 1
+    },
+    {
+      "archive": "anim/wili_revenge_m1_10.zip",
+      "runtime_sha256": "388ed8da7415b825d49cebdfb46826df9dcf914af3a624ae4e27dd9074297716",
+      "max_atlases": 1
+    },
+    {
+      "archive": "anim/wili_revenge_m1_11.zip",
+      "runtime_sha256": "c8ea773872dc5e4fed250e38224c7d4e1913def4cd96a025524ef97fcdee6517",
+      "max_atlases": 1
+    },
+    {
+      "archive": "anim/wili_revenge_m1_12.zip",
+      "runtime_sha256": "c812c3f9b5b962057cf3792651134c8db623158b77483fe69d6c7cbbcc8731e9",
+      "max_atlases": 1
+    },
+    {
+      "archive": "anim/wili_revenge_m1_13.zip",
+      "runtime_sha256": "e10ba8eae62c7040d19fb1be0feb7b24e846f11ba6eeb6b1455e12d480c185b5",
+      "max_atlases": 1
+    },
+    {
+      "archive": "anim/wili_revenge_m1_14.zip",
+      "runtime_sha256": "221a957ba6079bf5ed7c123888567b7323ecc5b34aae14dab787f04d9d386209",
+      "max_atlases": 1
+    },
+    {
+      "archive": "anim/wili_revenge_m1_15.zip",
+      "runtime_sha256": "7a0bd904e3a27b28e69f9682b1f2f21a126078753b353cd656cb65364d2bb2ef",
+      "max_atlases": 1
+    },
+    {
+      "archive": "anim/wili_revenge_m1_16.zip",
+      "runtime_sha256": "8ad2eb38c3437983435a09c68dad539c97dbafe42aa9d5700b4feb5984e2cbb9",
+      "max_atlases": 1
+    },
+    {
+      "archive": "anim/wili_revenge_m1_2.zip",
+      "runtime_sha256": "43f2b8cd4dd412ac7dec8cfba8e845dc9e86a129fdc945d3b51d7732994e3e96",
+      "max_atlases": 1
+    },
+    {
+      "archive": "anim/wili_revenge_m1_3.zip",
+      "runtime_sha256": "e7043c8d9fe67c83e2be2835247339d2a85889fe72abc8297a5f5a585c08360d",
+      "max_atlases": 1
+    },
+    {
+      "archive": "anim/wili_revenge_m1_4.zip",
+      "runtime_sha256": "2ec5a371aad803356453e5ca9a5ef1df6980fcd63367518e60d38396f9788629",
+      "max_atlases": 1
+    },
+    {
+      "archive": "anim/wili_revenge_m1_5.zip",
+      "runtime_sha256": "9fecb0d13cb68f8bdc90ec3e1661d6cc3fbc7151971b5e7b9cd5e26652cbe575",
+      "max_atlases": 1
+    },
+    {
+      "archive": "anim/wili_revenge_m1_6.zip",
+      "runtime_sha256": "e1665f2c929ccaf0f97160eb77a3675a0956c4983edeecf9e96db465ae08c22a",
+      "max_atlases": 1
+    },
+    {
+      "archive": "anim/wili_revenge_m1_7.zip",
+      "runtime_sha256": "ca61a007ac0f21aa7eac0bdf355f34f6d055fd97cec5884ce609402907c2b664",
+      "max_atlases": 1
+    },
+    {
+      "archive": "anim/wili_revenge_m1_8.zip",
+      "runtime_sha256": "8496a11be633ce65ac677558989e60d6a6c3c7cc073be56f509833c26b471f65",
+      "max_atlases": 1
+    },
+    {
+      "archive": "anim/wili_revenge_m1_9.zip",
+      "runtime_sha256": "3e93c92b1407f09ae180ac46699628379df33d2b419ccee4615cbdd59e1865de",
+      "max_atlases": 1
+    },
+    {
+      "archive": "anim/wili_revenge_m1_stop0.zip",
+      "runtime_sha256": "0de314bee6daaee929f2abe3afbce5ee9bcfd5ab722fd30e3e583d1c4648ef13",
+      "max_atlases": 1
+    },
+    {
+      "archive": "anim/wili_revenge_m1_stop1.zip",
+      "runtime_sha256": "86080cfb0b76490c3f907e851ba925890c79da4f01e83a0a49632d9630466907",
+      "max_atlases": 1
+    },
+    {
+      "archive": "anim/wili_revenge_m1_stop2.zip",
+      "runtime_sha256": "aa8e5fb54824f51fffb0e3445f01634a25af2b898f3fec20bf6a0d2fa9de5eda",
+      "max_atlases": 1
+    },
+    {
+      "archive": "anim/wili_revenge_m1_stop3.zip",
+      "runtime_sha256": "6a7d5e8d6daf2e5b876ce73cce3b135f85754dd7924725138e81b636dec50a3e",
+      "max_atlases": 1
+    },
+    {
+      "archive": "anim/wili_revenge_m2_0.zip",
+      "runtime_sha256": "f8949305e04c542d5dd2fde000818e7f57da24cfd66f3d69e74e307bbc0b784c",
+      "max_atlases": 1
+    },
+    {
+      "archive": "anim/wili_revenge_m2_1.zip",
+      "runtime_sha256": "cd5fec5635e666ef7346609b272d01aa4eb6f8ebd761052285428de1daab4ee6",
+      "max_atlases": 1
+    },
+    {
+      "archive": "anim/wili_revenge_m2_10.zip",
+      "runtime_sha256": "df0ce1552f0a69a43fbed1fe4642ce4a57984dacefb3d0f7bc566fc666b6a979",
+      "max_atlases": 1
+    },
+    {
+      "archive": "anim/wili_revenge_m2_11.zip",
+      "runtime_sha256": "60467ee0ee25b020e7685d4a31eb5e170e68bce36cd9c2de7c7bb38728b681e8",
+      "max_atlases": 1
+    },
+    {
+      "archive": "anim/wili_revenge_m2_12.zip",
+      "runtime_sha256": "569ca8ef88b6e7cddc7ff3b3f236ee7a91afb3f247b765d7561bd02d7545b6f0",
+      "max_atlases": 1
+    },
+    {
+      "archive": "anim/wili_revenge_m2_13.zip",
+      "runtime_sha256": "d8b11201f010bae9f50b9c53caef1168260cb622e85194714e2c2362b3b100b1",
+      "max_atlases": 1
+    },
+    {
+      "archive": "anim/wili_revenge_m2_14.zip",
+      "runtime_sha256": "d06c0175b6495f1f7813f93205e7c523b36a8766ab2533115ad7c4e9aaf47c75",
+      "max_atlases": 1
+    },
+    {
+      "archive": "anim/wili_revenge_m2_15.zip",
+      "runtime_sha256": "2f254097a0bd4ceda3a8365b277a6914d99e3d7b46133a10233a7e82693f39e5",
+      "max_atlases": 1
+    },
+    {
+      "archive": "anim/wili_revenge_m2_16.zip",
+      "runtime_sha256": "919792e27a77c290e6497355cfc62ab0d2f21fd00601a62cc368b77861fe743a",
+      "max_atlases": 1
+    },
+    {
+      "archive": "anim/wili_revenge_m2_17.zip",
+      "runtime_sha256": "b9c58b4395af4657f915207bf21d1a9e4870d4c7ea5f36b005c6220a3826bd8d",
+      "max_atlases": 1
+    },
+    {
+      "archive": "anim/wili_revenge_m2_18.zip",
+      "runtime_sha256": "0274a633fc142cdb4b6e36f42f1f6dbb9ca53046b98164e612ae144b73a155e9",
+      "max_atlases": 1
+    },
+    {
+      "archive": "anim/wili_revenge_m2_2.zip",
+      "runtime_sha256": "6485424af83cb2a2d2c22c9a7c5fce7f96e19099d26e0e9a3cea30942d911898",
+      "max_atlases": 1
+    },
+    {
+      "archive": "anim/wili_revenge_m2_3.zip",
+      "runtime_sha256": "b5a98d9e42b98be94c61bfd03502b92ed4d9432e54ed4f055b7f6f6f76f738a3",
+      "max_atlases": 1
+    },
+    {
+      "archive": "anim/wili_revenge_m2_4.zip",
+      "runtime_sha256": "f185ca8e89271598465e2d7dd4caa6ebdb49e8f95eeabecf404ad717de9e5a4f",
+      "max_atlases": 1
+    },
+    {
+      "archive": "anim/wili_revenge_m2_5.zip",
+      "runtime_sha256": "236ee3b29733f31d6779d3667643e73243ab8f40af869114f16b359aa811602b",
+      "max_atlases": 1
+    },
+    {
+      "archive": "anim/wili_revenge_m2_6.zip",
+      "runtime_sha256": "e926e194524bc831f822f0b78115775a74aa3960c2dde3c3672f7128eb36f77a",
+      "max_atlases": 1
+    },
+    {
+      "archive": "anim/wili_revenge_m2_7.zip",
+      "runtime_sha256": "57be01f1facef76bb1da93e32bae8021164ffddc2ae5b0b98614f0ecf5e93117",
+      "max_atlases": 1
+    },
+    {
+      "archive": "anim/wili_revenge_m2_8.zip",
+      "runtime_sha256": "8d22463b32d3feb7fa91ae4c65ea0115f87df954727acac5c4d3ae45b47d418d",
+      "max_atlases": 1
+    },
+    {
+      "archive": "anim/wili_revenge_m2_9.zip",
+      "runtime_sha256": "5e4a4a36c556156d1272d1dee6f5a09a56910391b1eb7cf6e0a030abf324ae35",
+      "max_atlases": 1
+    },
+    {
+      "archive": "anim/wili_revenge_m2_stop0.zip",
+      "runtime_sha256": "04ee8fe5c7c510c3a0117781376f81ec2851851ed6c3290afc08713455853e8e",
+      "max_atlases": 1
+    },
+    {
+      "archive": "anim/wili_revenge_m2_stop1.zip",
+      "runtime_sha256": "9468fc7e842e17491501fa9498b2ea98859d681bab684f2f59b898224023d9d1",
+      "max_atlases": 1
+    },
+    {
+      "archive": "anim/wili_revenge_m2_stop2.zip",
+      "runtime_sha256": "18af6c5a39a271275f5faf5d192d0b5bc94668e321ead24fd4f09f8ca6543bec",
+      "max_atlases": 1
+    },
+    {
+      "archive": "anim/wili_revenge_m2_stop3.zip",
+      "runtime_sha256": "95502f58ba6c6e24b5600268269a3f93bfb748da13d125df80f43f2d4ccd19ab",
+      "max_atlases": 1
+    },
+    {
+      "archive": "anim/wili_revenge_m3_0.zip",
+      "runtime_sha256": "b3dcf447c3759365aea8511fc55732e2cda6f6f38b435023ea0b781cdb483444",
+      "max_atlases": 1
+    },
+    {
+      "archive": "anim/wili_revenge_m3_1.zip",
+      "runtime_sha256": "1b727aa21a1fae7c46a611ff1373e0c44a56c0d611ce1d5add7dc9c23d62f959",
+      "max_atlases": 1
+    },
+    {
+      "archive": "anim/wili_revenge_m3_10.zip",
+      "runtime_sha256": "30b04b62e62a9c13803760852d0f4bbf6d7a1ece76bc8341e7be686dc5523288",
+      "max_atlases": 1
+    },
+    {
+      "archive": "anim/wili_revenge_m3_11.zip",
+      "runtime_sha256": "c86a9daf7e5867c0d825cf629371f05d820edbdc55643131921a308d2d161845",
+      "max_atlases": 1
+    },
+    {
+      "archive": "anim/wili_revenge_m3_12.zip",
+      "runtime_sha256": "0e68bd24a3faf0824eb247d571a2fb0d1e73f55f298db9f2d6293d81f1734d48",
+      "max_atlases": 1
+    },
+    {
+      "archive": "anim/wili_revenge_m3_13.zip",
+      "runtime_sha256": "fbcb4bae18cbfc49b07be8cf9879715814e45c1171019cb28509edc050fb050a",
+      "max_atlases": 1
+    },
+    {
+      "archive": "anim/wili_revenge_m3_14.zip",
+      "runtime_sha256": "efc8ff0e77592f663e734267a3ff5a187e930aa147f59627e436b4b922c25246",
+      "max_atlases": 1
+    },
+    {
+      "archive": "anim/wili_revenge_m3_15.zip",
+      "runtime_sha256": "880b69446642e69cf9071a5a9aea2e2e7b971f36c7586df824fb6040d52a6013",
+      "max_atlases": 1
+    },
+    {
+      "archive": "anim/wili_revenge_m3_16.zip",
+      "runtime_sha256": "3586c84062d85f86c6109ece80c116d399a21d7f5e5181aae82e403225f83476",
+      "max_atlases": 1
+    },
+    {
+      "archive": "anim/wili_revenge_m3_17.zip",
+      "runtime_sha256": "5327ac02258e757f4fdbe603adf99863dace4855a8b568fa62f9c581e9b2c755",
+      "max_atlases": 1
+    },
+    {
+      "archive": "anim/wili_revenge_m3_18.zip",
+      "runtime_sha256": "49eb53f4744cc67ab99fe09b96329b6122c46b27120cf8aa188c9507d168e510",
+      "max_atlases": 1
+    },
+    {
+      "archive": "anim/wili_revenge_m3_2.zip",
+      "runtime_sha256": "83436cfe61f89bd19d145188dd622c08a80f29024f18812a8ec3de721b673d50",
+      "max_atlases": 1
+    },
+    {
+      "archive": "anim/wili_revenge_m3_3.zip",
+      "runtime_sha256": "d83f4ccd9a0c99e18de93324392b4a9d0c1fd1eee75338484bc2c0340363fcd0",
+      "max_atlases": 1
+    },
+    {
+      "archive": "anim/wili_revenge_m3_4.zip",
+      "runtime_sha256": "d8e8bd98eeab121d4165c4e7ff0e1ca160a7457676895b1be3864bf32e4ec724",
+      "max_atlases": 1
+    },
+    {
+      "archive": "anim/wili_revenge_m3_5.zip",
+      "runtime_sha256": "ea4314167d7178ffe5ec599fe3a637ad0f649815ebb7c9f1e25409c1dc20cc16",
+      "max_atlases": 1
+    },
+    {
+      "archive": "anim/wili_revenge_m3_6.zip",
+      "runtime_sha256": "fa74e3d1cbab7004db915114373964134494043b3e7580c12dbb12d836404177",
+      "max_atlases": 1
+    },
+    {
+      "archive": "anim/wili_revenge_m3_7.zip",
+      "runtime_sha256": "408f1d639e780c1d0eb9b86db2f7ba2c8e1eb3122cbbf7a4c79a45652a42b8ed",
+      "max_atlases": 1
+    },
+    {
+      "archive": "anim/wili_revenge_m3_8.zip",
+      "runtime_sha256": "00d2145e220172d2531299751c8fce897fc482caf135cfe2239aebe1646fbd26",
+      "max_atlases": 1
+    },
+    {
+      "archive": "anim/wili_revenge_m3_9.zip",
+      "runtime_sha256": "9b42a1756073658c393d4f2577f5ee974857e97cc8f1343518f53d6d52d346a2",
+      "max_atlases": 1
+    },
+    {
+      "archive": "anim/wili_revenge_m3_stop0.zip",
+      "runtime_sha256": "b62e61506137839dbee1913efd2fecf2efea9209656c1760ab6a0c01c8fde658",
+      "max_atlases": 1
+    },
+    {
+      "archive": "anim/wili_revenge_m3_stop1.zip",
+      "runtime_sha256": "c37667c580f4e2f9feaaa90b9b7a47c528556e7d07b19a7f7bf6c393bd607b97",
+      "max_atlases": 1
+    },
+    {
+      "archive": "anim/wili_revenge_m3_stop2.zip",
+      "runtime_sha256": "ed8c1b96c013758deeb910ae272261691a68e08ffb1bce907a3542ec12d7faaa",
+      "max_atlases": 1
+    },
+    {
+      "archive": "anim/wili_revenge_m3_stop3.zip",
+      "runtime_sha256": "9fb78e0f27c5d9681e29a995d495f9920efc3b1f6a279e441c78b4c4b762c804",
+      "max_atlases": 1
+    },
+    {
+      "archive": "anim/wili_revenge_m4_0.zip",
+      "runtime_sha256": "4f20ab434006f68916cbfe7606a7d65fbf3f4cb4465ec5f3cc0c048fc5623254",
+      "max_atlases": 1
+    },
+    {
+      "archive": "anim/wili_revenge_m4_1.zip",
+      "runtime_sha256": "e8b19d81c4100a6a71710fd019b32eabdc223a3c2b2335f7f86c6a1b3702e1b1",
+      "max_atlases": 1
+    },
+    {
+      "archive": "anim/wili_revenge_m4_10.zip",
+      "runtime_sha256": "710c4fb1f5acea06480f6b7fc9a9ee77f57b906dbb14f5224a00e622afa260a8",
+      "max_atlases": 1
+    },
+    {
+      "archive": "anim/wili_revenge_m4_11.zip",
+      "runtime_sha256": "28297f945cc0ecc8a4e861f3984d7e6dfe3fd7bef68c5c1e6cd638d1b8c38e7a",
+      "max_atlases": 1
+    },
+    {
+      "archive": "anim/wili_revenge_m4_12.zip",
+      "runtime_sha256": "3dd608da8c8afbdaa87e0dcd320f623605c4ab08356cd1157f4e72e4e02e0c5a",
+      "max_atlases": 1
+    },
+    {
+      "archive": "anim/wili_revenge_m4_13.zip",
+      "runtime_sha256": "672e0aeb210d196d5844089ba83c71f2d1ca347d23cf8d6f18a712f9111f4628",
+      "max_atlases": 1
+    },
+    {
+      "archive": "anim/wili_revenge_m4_14.zip",
+      "runtime_sha256": "e8c9914ac98dae6937636909be0d97bc000cf64b4caf8a84960143bf44f5fd62",
+      "max_atlases": 1
+    },
+    {
+      "archive": "anim/wili_revenge_m4_15.zip",
+      "runtime_sha256": "6c87b1eeee8922c3cbcaeb91d26c64a60312ad2741ccba5f102fc1c80fddd1cd",
+      "max_atlases": 1
+    },
+    {
+      "archive": "anim/wili_revenge_m4_16.zip",
+      "runtime_sha256": "4fb4798b2134496e142c8260cc6b348d143c1e2a23b3a9e04da0d10cca35ae9c",
+      "max_atlases": 1
+    },
+    {
+      "archive": "anim/wili_revenge_m4_17.zip",
+      "runtime_sha256": "b1394cb8d32a9c835604048737ea31a8bc9f54ee87ede413e096a5fb490c6abc",
+      "max_atlases": 1
+    },
+    {
+      "archive": "anim/wili_revenge_m4_18.zip",
+      "runtime_sha256": "7d8f924fb11f1eb5eb6e72232847cf21b75ac0280eb768cb3c9793b19210d4d0",
+      "max_atlases": 1
+    },
+    {
+      "archive": "anim/wili_revenge_m4_2.zip",
+      "runtime_sha256": "322b0096185e20e0952a3428ac1582a7b770ac74a09b16e030192f9cf2b7fa2b",
+      "max_atlases": 1
+    },
+    {
+      "archive": "anim/wili_revenge_m4_3.zip",
+      "runtime_sha256": "debe8155b96b90324de0ad6196c518c7367d6c64c587b52bce486c50b7639a29",
+      "max_atlases": 1
+    },
+    {
+      "archive": "anim/wili_revenge_m4_4.zip",
+      "runtime_sha256": "e76839a15ddff3a8858bad394792cf7eeb26ef8df4d208001271152709e17c55",
+      "max_atlases": 1
+    },
+    {
+      "archive": "anim/wili_revenge_m4_5.zip",
+      "runtime_sha256": "2d4b9674ddec033dd138aa75ec9d45008aa534a6ae86743b36697c71b6ad02ee",
+      "max_atlases": 1
+    },
+    {
+      "archive": "anim/wili_revenge_m4_6.zip",
+      "runtime_sha256": "0819358f1755111b8f78445381bb0cfc9ebbcb5d21dde0f91ec03a10993bcf7d",
+      "max_atlases": 1
+    },
+    {
+      "archive": "anim/wili_revenge_m4_7.zip",
+      "runtime_sha256": "2747835bfa1c63e220ab0cb70eaefb9957bb72986d306c68988e760251364311",
+      "max_atlases": 1
+    },
+    {
+      "archive": "anim/wili_revenge_m4_8.zip",
+      "runtime_sha256": "bdaf2cf075fdb617e1f5a06a4ddc2a29953107c4465520994e70d1c74faa1dc0",
+      "max_atlases": 1
+    },
+    {
+      "archive": "anim/wili_revenge_m4_9.zip",
+      "runtime_sha256": "6b112403fa24333d847c09ee66d429aa7a32d8c07767735143f52ab48f926ddb",
+      "max_atlases": 1
+    },
+    {
+      "archive": "anim/wili_revenge_m4_stop0.zip",
+      "runtime_sha256": "1051ba40d1fc751c8de7b436c4d9298fd574fb0f248ef540a4496b8a08a9c02a",
+      "max_atlases": 1
+    },
+    {
+      "archive": "anim/wili_revenge_m4_stop1.zip",
+      "runtime_sha256": "373ff09ae01ffaa458ba88252503e1be850fd38dba522bc1489aab8433aa2c07",
+      "max_atlases": 1
+    },
+    {
+      "archive": "anim/wili_revenge_m4_stop2.zip",
+      "runtime_sha256": "8b4cdb7b4046c6e52453ae6f463235f64cbf66c30450fad84d698f184e96e02a",
+      "max_atlases": 1
+    },
+    {
+      "archive": "anim/wili_revenge_m4_stop3.zip",
+      "runtime_sha256": "f10b74077959a9db416d77bdedc8b5b109f5d7c7fb1fe73f17f36b53007dd49f",
+      "max_atlases": 1
+    },
+    {
+      "archive": "anim/wili_revenge_m5_0.zip",
+      "runtime_sha256": "ea1e3784d61c5fffaf6c8aaf504f3011f9af277a8a5af5b84efba556524ddc3f",
+      "max_atlases": 1
+    },
+    {
+      "archive": "anim/wili_revenge_m5_1.zip",
+      "runtime_sha256": "a0b3c7519eb7e4f7a24ff2933fbdffc1dae3acf61d84be762383a75cbb6d077b",
+      "max_atlases": 1
+    },
+    {
+      "archive": "anim/wili_revenge_m5_10.zip",
+      "runtime_sha256": "fd4904c4b37c0863e1c402919ab0c7b036bc440d8ca636c65df7bdfa96a7c06b",
+      "max_atlases": 1
+    },
+    {
+      "archive": "anim/wili_revenge_m5_11.zip",
+      "runtime_sha256": "6c996a1effe3a6fb91debd73be9d90433f2b604c8e88a9043b7c67d74263ce90",
+      "max_atlases": 1
+    },
+    {
+      "archive": "anim/wili_revenge_m5_12.zip",
+      "runtime_sha256": "23ec230a9b1aead29fd3dfe89381d97149f7eeab8119dfa2e3038690650283bd",
+      "max_atlases": 1
+    },
+    {
+      "archive": "anim/wili_revenge_m5_13.zip",
+      "runtime_sha256": "85d9d68d480605d569816df52b3c3c94af20b6e5e36174310a7cfd8937543e30",
+      "max_atlases": 1
+    },
+    {
+      "archive": "anim/wili_revenge_m5_14.zip",
+      "runtime_sha256": "5400a037f156e9d6fc6f13e7afee7f9aff048a300d35eac15a43400cc2cbd81d",
+      "max_atlases": 1
+    },
+    {
+      "archive": "anim/wili_revenge_m5_15.zip",
+      "runtime_sha256": "062e6f72255341d45fcddac97df062f4f0798653e80886818dc501cbd7fd1f6c",
+      "max_atlases": 1
+    },
+    {
+      "archive": "anim/wili_revenge_m5_16.zip",
+      "runtime_sha256": "f154b3ddc3c0c667980fef92c856808fb16595f1d78c20d86c52bd37787adca3",
+      "max_atlases": 1
+    },
+    {
+      "archive": "anim/wili_revenge_m5_17.zip",
+      "runtime_sha256": "0f061a317d4f8e0c4eb7e44b5ab6ae0f77378762733ad95b88664811fedeeb99",
+      "max_atlases": 1
+    },
+    {
+      "archive": "anim/wili_revenge_m5_18.zip",
+      "runtime_sha256": "8a5b627e6aeef343ce33784d83be6f1ffa28af585d684e869715cf7627fce919",
+      "max_atlases": 1
+    },
+    {
+      "archive": "anim/wili_revenge_m5_2.zip",
+      "runtime_sha256": "9f2b6bd67deafd64784e61a9cc6cbffb87e60130608f43ab503278327564cc8f",
+      "max_atlases": 1
+    },
+    {
+      "archive": "anim/wili_revenge_m5_3.zip",
+      "runtime_sha256": "ca2e9df3e4ae5c7d5340f0591104b568add9134851c54f6f22e74d41051ab992",
+      "max_atlases": 1
+    },
+    {
+      "archive": "anim/wili_revenge_m5_4.zip",
+      "runtime_sha256": "1ae8729500b5f0a10c4b03fcef789f49cee4a80dd16f3567b5ba9729e7d9380d",
+      "max_atlases": 1
+    },
+    {
+      "archive": "anim/wili_revenge_m5_5.zip",
+      "runtime_sha256": "321a2739c5c989db41cfdbd07c7c3ea1377a7721943d001d353e5d0d94d1cf08",
+      "max_atlases": 1
+    },
+    {
+      "archive": "anim/wili_revenge_m5_6.zip",
+      "runtime_sha256": "d040ed237dfbdb183dd8aaea81b9592814815b3d03488e513043a9d7023067d7",
+      "max_atlases": 1
+    },
+    {
+      "archive": "anim/wili_revenge_m5_7.zip",
+      "runtime_sha256": "071f6aad8a42bcf2945fe16460f92238be0c4f73f687a10b9c0fc2d310817204",
+      "max_atlases": 1
+    },
+    {
+      "archive": "anim/wili_revenge_m5_8.zip",
+      "runtime_sha256": "9d5ac18c2df7e0d52b95818278bb1c2461bcbeaf8569bb97f4a3bdaff766e2fe",
+      "max_atlases": 1
+    },
+    {
+      "archive": "anim/wili_revenge_m5_9.zip",
+      "runtime_sha256": "df8e634287dbb7065ca92be7ff4c05a77a912da6f7b317ecf6248de58085c88e",
+      "max_atlases": 1
+    },
+    {
+      "archive": "anim/wili_revenge_m5_stop0.zip",
+      "runtime_sha256": "856df1f0e38f5b84603a54826db3c0012065a3d83d81b092799144fdf26fea50",
+      "max_atlases": 1
+    },
+    {
+      "archive": "anim/wili_revenge_m5_stop1.zip",
+      "runtime_sha256": "eb11b1c5bb0339162a6e684e169da579952dd11ea5e5d5fbf0cd248f309d3dda",
+      "max_atlases": 1
+    },
+    {
+      "archive": "anim/wili_revenge_m5_stop2.zip",
+      "runtime_sha256": "1da56f33ea1b61f08b82c310e76b34caa4818817b0b528e3b2c122b5168544f7",
+      "max_atlases": 1
+    },
+    {
+      "archive": "anim/wili_revenge_m5_stop3.zip",
+      "runtime_sha256": "8bd77074e1a945e25739dd83b2855d1d1bae585ba2aec381fb24f6e21f6ca04b",
+      "max_atlases": 1
+    },
+    {
+      "archive": "anim/wili_revenge_m6_0.zip",
+      "runtime_sha256": "df5e197036fd2d5733395a5b6665e129f7a79fb9e9166dd11846e25b009b32a4",
+      "max_atlases": 1
+    },
+    {
+      "archive": "anim/wili_revenge_m6_1.zip",
+      "runtime_sha256": "2f671b7a492a003664f0cf589ba4e2bdcbd2f118129868c94d64f0ea4ecc66d8",
+      "max_atlases": 1
+    },
+    {
+      "archive": "anim/wili_revenge_m6_10.zip",
+      "runtime_sha256": "e6671b79e873920a72dfb7402b4e77d7e6c2d978d3678ca4c1ada3a20ee49176",
+      "max_atlases": 1
+    },
+    {
+      "archive": "anim/wili_revenge_m6_11.zip",
+      "runtime_sha256": "d533d613789287af6533b3bda6a080eeed0b2af61552a58a820794463668ce41",
+      "max_atlases": 1
+    },
+    {
+      "archive": "anim/wili_revenge_m6_12.zip",
+      "runtime_sha256": "ea510fa79364e89ed15ca69a3eda47d3576905ef23598072e4b2af4305674fb4",
+      "max_atlases": 1
+    },
+    {
+      "archive": "anim/wili_revenge_m6_13.zip",
+      "runtime_sha256": "fd42441156bce56ce18c42e9b95af0701c0a176b25fec4f909d7179770db4452",
+      "max_atlases": 1
+    },
+    {
+      "archive": "anim/wili_revenge_m6_14.zip",
+      "runtime_sha256": "9fc07fca0f2b2e610eaa6790cf6abe4f5a5e3590c79ecd978eeff74d4bd3600f",
+      "max_atlases": 1
+    },
+    {
+      "archive": "anim/wili_revenge_m6_15.zip",
+      "runtime_sha256": "69c2b8106ae3465755e9374080ec2a4e14b0423a32e870eb2173b80b9eb09004",
+      "max_atlases": 1
+    },
+    {
+      "archive": "anim/wili_revenge_m6_16.zip",
+      "runtime_sha256": "d32c34bf0d6fc4410c3c4ddefd2de463f4bc9a5aca00274befc9b53acb508152",
+      "max_atlases": 1
+    },
+    {
+      "archive": "anim/wili_revenge_m6_2.zip",
+      "runtime_sha256": "2e17772525cad176adfa12093478b8c9221fcbabc6dc5bc662264c9bb59a8c2c",
+      "max_atlases": 1
+    },
+    {
+      "archive": "anim/wili_revenge_m6_3.zip",
+      "runtime_sha256": "8ca3080e0cf38b9d9104060ca9995999f808ac888c5fa3267b0ce61eafc353b5",
+      "max_atlases": 1
+    },
+    {
+      "archive": "anim/wili_revenge_m6_4.zip",
+      "runtime_sha256": "6e8b7c509cf8c1afe105fa23e8679ecbdb592daa7dd112f1781ebfa9baa619b8",
+      "max_atlases": 1
+    },
+    {
+      "archive": "anim/wili_revenge_m6_5.zip",
+      "runtime_sha256": "1a63a01c9e2ee4bb15ad7229bd7da6fb0b9b23277596bc71351df27d07e2455b",
+      "max_atlases": 1
+    },
+    {
+      "archive": "anim/wili_revenge_m6_6.zip",
+      "runtime_sha256": "1c79f3393ec2b1b18de9dcbb12cd72b3f2483f257272e5d45c6533d30a830d17",
+      "max_atlases": 1
+    },
+    {
+      "archive": "anim/wili_revenge_m6_7.zip",
+      "runtime_sha256": "e9c7b80a11be745159e220ee5b61249f5912b1bf3d14efacba6429584d935205",
+      "max_atlases": 1
+    },
+    {
+      "archive": "anim/wili_revenge_m6_8.zip",
+      "runtime_sha256": "c0f15ed2c6e4de99d0e4dd3be46fe38bd5cf163d028b110f1784ad3e127c5532",
+      "max_atlases": 1
+    },
+    {
+      "archive": "anim/wili_revenge_m6_9.zip",
+      "runtime_sha256": "b79d4f33e4b878975cffeed502ce6fabd395ca42c1862c16f5eaef37bad3516f",
+      "max_atlases": 1
+    },
+    {
+      "archive": "anim/wili_revenge_m6_stop0.zip",
+      "runtime_sha256": "1141486bb6c66455dedb512588ba2db717e95420d27cf26fdd316cc6d7556e85",
+      "max_atlases": 1
+    },
+    {
+      "archive": "anim/wili_revenge_m6_stop1.zip",
+      "runtime_sha256": "470608acbb98b8cdf057b0ae170737df8036a50ed4793c467e0f69f41aa410d2",
+      "max_atlases": 1
+    },
+    {
+      "archive": "anim/wili_revenge_m6_stop2.zip",
+      "runtime_sha256": "3e3babd460de444710bb99968afad9034820c33c00753d1e97b2073ce11e3494",
+      "max_atlases": 1
+    },
+    {
+      "archive": "anim/wili_revenge_m6_stop3.zip",
+      "runtime_sha256": "16d797f85842e2eefb6088f15f5760ff8713aa18e6acf500fb7bff2bfa9327d7",
+      "max_atlases": 1
+    },
+    {
+      "archive": "anim/wili_revenge_m7_0.zip",
+      "runtime_sha256": "eb68336d293974dc275d97de35cda021b3d790e230504359960e7fcd08438795",
+      "max_atlases": 1
+    },
+    {
+      "archive": "anim/wili_revenge_m7_1.zip",
+      "runtime_sha256": "27f72b3bec5eb6d67775cdc96268e805f8f0dfabd0c74f6608377788faca4f0e",
+      "max_atlases": 1
+    },
+    {
+      "archive": "anim/wili_revenge_m7_10.zip",
+      "runtime_sha256": "ddf34b5bc8d581ff3f09f70518e94e895683820f986265c6112ef40dcc9f6c16",
+      "max_atlases": 1
+    },
+    {
+      "archive": "anim/wili_revenge_m7_11.zip",
+      "runtime_sha256": "b18887a5d5738824f92700fb5fbabcdcc72c2b0e9950c846e178913f6b81f54b",
+      "max_atlases": 1
+    },
+    {
+      "archive": "anim/wili_revenge_m7_12.zip",
+      "runtime_sha256": "81a2d42266a9cc35887a3e9ace427c70cef0906fd0dd3d30748a0ea05d1d62ba",
+      "max_atlases": 1
+    },
+    {
+      "archive": "anim/wili_revenge_m7_13.zip",
+      "runtime_sha256": "53c802e7bec4b59bf6376335d2728fe81223d15eacffee1ca2b7bfedba01665f",
+      "max_atlases": 1
+    },
+    {
+      "archive": "anim/wili_revenge_m7_14.zip",
+      "runtime_sha256": "ee9cd2f0a58a75e75eb0971e94abfd75ea8f171242f58f4449044d0f9ad4d3f6",
+      "max_atlases": 1
+    },
+    {
+      "archive": "anim/wili_revenge_m7_15.zip",
+      "runtime_sha256": "1c5d79300d795e9bd172e553749a3ceef4612d126b8aa046ae65035ecea1bc3a",
+      "max_atlases": 1
+    },
+    {
+      "archive": "anim/wili_revenge_m7_16.zip",
+      "runtime_sha256": "b340260cf57575538b472444ea9b6e1df5bcb08ff8a17e05d9ebaf066bd3ea82",
+      "max_atlases": 1
+    },
+    {
+      "archive": "anim/wili_revenge_m7_2.zip",
+      "runtime_sha256": "5b0832958c87fe4118ff717b974ae009f0c4c0c69eb961c24389eaef69bd2620",
+      "max_atlases": 1
+    },
+    {
+      "archive": "anim/wili_revenge_m7_3.zip",
+      "runtime_sha256": "c6569575fbffcb3835b8162d710ec0bd3c7c6bdd9cc375acce5692797e0bc20c",
+      "max_atlases": 1
+    },
+    {
+      "archive": "anim/wili_revenge_m7_4.zip",
+      "runtime_sha256": "2c73b7775a8befcdccc9f0b657a278e80f3b042629a076862be0b915509597ca",
+      "max_atlases": 1
+    },
+    {
+      "archive": "anim/wili_revenge_m7_5.zip",
+      "runtime_sha256": "170b9e420cfac7abab3f6d0ad861aed227d125299739e77ec24f8df8716136cd",
+      "max_atlases": 1
+    },
+    {
+      "archive": "anim/wili_revenge_m7_6.zip",
+      "runtime_sha256": "2c4872d10ea6648e5e45b11bca98e0e44f314fc7864dfa3b19653736301760fa",
+      "max_atlases": 1
+    },
+    {
+      "archive": "anim/wili_revenge_m7_7.zip",
+      "runtime_sha256": "86db211f55bf8a6c500f1df7c0d76e5bd8d136e441aaa913ab42bf8465bbfc44",
+      "max_atlases": 1
+    },
+    {
+      "archive": "anim/wili_revenge_m7_8.zip",
+      "runtime_sha256": "4fc80a705c6ed56a2ff15143ea96e2c2e90860efed04079c3bac4d8ef8668dfa",
+      "max_atlases": 1
+    },
+    {
+      "archive": "anim/wili_revenge_m7_9.zip",
+      "runtime_sha256": "206c7ea348e99333457e5a34a06f1006a773626cb9a2b7a5824d160e08bce55c",
+      "max_atlases": 1
+    },
+    {
+      "archive": "anim/wili_revenge_m7_stop0.zip",
+      "runtime_sha256": "07a105957f810d95f802366b817ac17859150a9d24cf800ac715210028512c51",
+      "max_atlases": 1
+    },
+    {
+      "archive": "anim/wili_revenge_m7_stop1.zip",
+      "runtime_sha256": "50b133e186eef52ea439e877ae3229050dd44a0180b7a5cae9caef4ab37c5cfe",
+      "max_atlases": 1
+    },
+    {
+      "archive": "anim/wili_revenge_m7_stop2.zip",
+      "runtime_sha256": "062a90d3cf9ef02f2c02545eb3ada28a750178305460dab2491e261f19a1c1db",
+      "max_atlases": 1
+    },
+    {
+      "archive": "anim/wili_revenge_m7_stop3.zip",
+      "runtime_sha256": "1c3994bcfb8f10c324f4995eb5bbbddc4ece6a62bf66f83f6d8d127d03cfd1a2",
+      "max_atlases": 1
     }
   ]
 }
