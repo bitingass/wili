@@ -764,7 +764,7 @@ TUNING.STARTING_ITEM_IMAGE_OVERRIDE["scimitar"] = {
     atlas = "images/inventoryimages/scimitar.xml",
     image = "scimitar.tex"
 }
-PrefabFiles = {"wili", "wili_none", "scimitar", "wili_blink_trail"}
+PrefabFiles = {"wili", "wili_none", "scimitar", "wili_blink_trail", "wili_soul_release"}
 --- 制作栏部分
 local wilitab = AddRecipeTab("wili's Tab", 996, "images/modicon.xml", "modicon.tex", "wili_builder")
 local scimitar_recipe = AddRecipe("scimitar", {Ingredient("nightmarefuel", 2), Ingredient("goldnugget", 2),

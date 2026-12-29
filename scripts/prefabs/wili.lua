@@ -4,6 +4,7 @@ local BodyFit = require "wili_body_fit"
 local EyeAnim = require "wili_eye_anim"
 local Revenge = require "wili_revenge"
 local WiliSilence = require "wili_silence"
+local Soul = require "wili_soul"
 
 local WILI_SPEED_MULTIPLIER = 2.25
 
@@ -41,6 +42,7 @@ for k, v in pairs(TUNING.GAMEMODE_STARTING_ITEMS) do
 end
 local prefabs = FlattenTree(start_inv, true)
 table.insert(prefabs, "wili_blink_trail")
+table.insert(prefabs, "wili_soul_release")
 
 local MOONVISION_SOURCE = "wili_moonvision"
 local IDENTITY_COLOURCUBE = "images/colour_cubes/identity_colourcube.tex"
@@ -299,10 +301,12 @@ local oneshot_rate = TUNING.CHARACTER_PREFAB_MODCONFIGDATA["oneshotRate"]
 local ONESHOT_CHANCE = 1 + (-1.0) * oneshot_rate
 
 local changedamage = function(inst, data)
+    Soul.clear(inst)
     local hand = inst.components.inventory:GetEquippedItem(EQUIPSLOTS.HANDS)
     if hand and math.random() >= ONESHOT_CHANCE and oneshot_weapons[hand.prefab] then
         inst.SoundEmitter:PlaySound("wili/skill/coup_de_grace")
         inst.components.combat.damagemultiplier = 99999
+        Soul.arm(inst, data and data.target)
     else
         inst.components.combat.damagemultiplier = 2
     end
@@ -754,6 +758,7 @@ local master_postinit = function(inst)
     inst.components.sanity.night_drain_mult = 0.1
     inst.components.sanity.neg_aura_mult = 0.1
     inst:ListenForEvent("onattackother", changedamage)
+    inst:ListenForEvent("killed", Soul.on_killed)
     inst:ListenForEvent("equip", changeweapon)
     inst:ListenForEvent("unequip", recoverweapon)
 
