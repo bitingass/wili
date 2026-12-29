@@ -497,16 +497,7 @@ local function ApplyEyeboneRestriction(inst)
 end
 AddPrefabPostInit("wili", ApplyEyeboneRestriction)
 
--- 改进的随机种子生成函数
-local function better_random_seed()
-    local time_seed = GLOBAL.tonumber(GLOBAL.tostring(GLOBAL.os.time()):reverse():sub(1, 6))
-    local line_seed = GLOBAL.tonumber(GLOBAL.tostring(GLOBAL.debug.getinfo(1).currentline):reverse())
-    return time_seed + line_seed
-end
-
--- 在脚本开始时设置一次随机数种子
-math.randomseed(better_random_seed())
-
+local PRD = require "wili_prd"
 local invincibility_rate = GetModConfigData("invincibility_rate")
 if invincibility_rate == nil then
     invincibility_rate = 0.13
@@ -563,11 +554,10 @@ local function CancelRevengeTask(inst)
 end
 
 local function onAttacked(inst, data)
-    if invincibility_rate <= 0 or not IsLivingWili(inst) or
-        inst._wili_revenge_task ~= nil or inst.components.health:IsInvincible() then
+    if not IsLivingWili(inst) or inst._wili_revenge_task ~= nil or inst.components.health:IsInvincible() then
         return
     end
-    if math.random() < invincibility_rate then
+    if PRD.roll(inst, "revenge", invincibility_rate) then
         inst.components.health:SetInvincible(true)
         inst._wili_revenge_task = inst:DoTaskInTime(13, function()
             inst._wili_revenge_task = nil

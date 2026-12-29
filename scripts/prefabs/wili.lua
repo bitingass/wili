@@ -5,6 +5,7 @@ local EyeAnim = require "wili_eye_anim"
 local Revenge = require "wili_revenge"
 local WiliSilence = require "wili_silence"
 local Soul = require "wili_soul"
+local PRD = require "wili_prd"
 
 local WILI_SPEED_MULTIPLIER = 2.25
 
@@ -256,7 +257,8 @@ local function onbecameghost(inst)
 end
 
 -- When loading or spawning the character
-local function onload(inst)
+local function onload(inst, data)
+    PRD.load(inst, data)
     inst:ListenForEvent("ms_respawnedfromghost", onbecamehuman)
     inst:ListenForEvent("ms_becameghost", onbecameghost)
 
@@ -288,30 +290,54 @@ local common_postinit = function(inst)
     RefreshWiliNightVision(inst)
 end
 
-local function better_random_seed()
-    local time_seed = tonumber(tostring(os.time()):reverse():sub(1, 6))
-    local line_seed = tonumber(tostring(debug.getinfo(1).currentline):reverse())
-    return time_seed + line_seed
-end
-
--- 在脚本开始时设置一次随机数种子
-math.randomseed(better_random_seed())
-
 local oneshot_rate = TUNING.CHARACTER_PREFAB_MODCONFIGDATA["oneshotRate"]
-local ONESHOT_CHANCE = 1 + (-1.0) * oneshot_rate
+local BASE_DAMAGE_MULT = 2
+local ONESHOT_DAMAGE_MULT = 99999
 
-local changedamage = function(inst, data)
-    Soul.clear(inst)
-    local hand = inst.components.inventory:GetEquippedItem(EQUIPSLOTS.HANDS)
-    if hand and math.random() >= ONESHOT_CHANCE and oneshot_weapons[hand.prefab] then
-        inst.SoundEmitter:PlaySound("wili/skill/coup_de_grace")
-        inst.components.combat.damagemultiplier = 99999
-        Soul.arm(inst, data and data.target)
-    else
-        inst.components.combat.damagemultiplier = 2
+-- Combat announces a primary attack after its range check, then calculates
+-- damage. Scope the roll and the pre-death pose to that call, even if a hit
+-- listener starts another attack before the first one returns.
+local function InstallOneShot(inst)
+    local combat = inst.components.combat
+    local do_attack = combat.DoAttack
+    local old_mult = combat.customdamagemultfn
+    local active
+
+    local function FinishAttack(parent, parent_hit, ok, ...)
+        active, inst._wili_soul_hit = parent, parent_hit
+        if not ok then error((...), 0) end
+        return ...
+    end
+
+    combat.DoAttack = function(self, target, ...)
+        local parent, parent_hit = active, inst._wili_soul_hit
+        active = { target = target or self.target }
+        Soul.clear(inst)
+        return FinishAttack(parent, parent_hit, pcall(do_attack, self, target, ...))
+    end
+
+    inst:ListenForEvent("onattackother", function(player, data)
+        if not active or active.checked or not data or data.target ~= active.target then return end
+        active.checked = true
+        local weapon = data.weapon
+        if weapon and oneshot_weapons[weapon.prefab]
+            and weapon == player.components.inventory:GetEquippedItem(EQUIPSLOTS.HANDS)
+            and PRD.roll(player, "oneshot", oneshot_rate) then
+            active.weapon = weapon
+            player.SoundEmitter:PlaySound("wili/skill/coup_de_grace")
+            Soul.arm(player, data.target)
+        end
+    end)
+
+    -- The native multiplier affects ordinary damage before flat bonuses.
+    -- Consume it once, before hooks, reflections or the secondary sweep run.
+    combat.customdamagemultfn = function(player, target, weapon, mult, mount)
+        local proc = active and weapon and active.weapon == weapon and active.target == target and mult ~= nil
+        if proc then active.weapon = nil end
+        local factor = old_mult and old_mult(player, target, weapon, mult, mount) or 1
+        return proc and factor * (ONESHOT_DAMAGE_MULT / BASE_DAMAGE_MULT) or factor
     end
 end
-
 
 -- 下面代码是由于一些武器本身有特殊效果，因此需要将源代码移植
 -- Wili supplies the drain below. Only restore the skin effect here,
@@ -742,7 +768,7 @@ local master_postinit = function(inst)
     inst.components.locomotor:SetExternalSpeedMultiplier(inst, "wili_speed_mod", WILI_SPEED_MULTIPLIER)
 
     -- Damage multiplier (optional)
-    inst.components.combat.damagemultiplier = 2
+    inst.components.combat.damagemultiplier = BASE_DAMAGE_MULT
     inst.components.combat.min_attack_period = 0.5
     inst.components.combat:SetAttackPeriod(0.5)
 
@@ -757,11 +783,12 @@ local master_postinit = function(inst)
     -- Reduced sanity drain
     inst.components.sanity.night_drain_mult = 0.1
     inst.components.sanity.neg_aura_mult = 0.1
-    inst:ListenForEvent("onattackother", changedamage)
+    InstallOneShot(inst)
     inst:ListenForEvent("killed", Soul.on_killed)
     inst:ListenForEvent("equip", changeweapon)
     inst:ListenForEvent("unequip", recoverweapon)
 
+    inst.OnSave = PRD.save
     inst.OnLoad = onload
     inst.OnNewSpawn = onload
 

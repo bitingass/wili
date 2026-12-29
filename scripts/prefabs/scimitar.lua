@@ -1,4 +1,5 @@
 local BlinkOnHit = require "wili_blink"
+local PRD = require "wili_prd"
 local ScimitarUpgrade = require "wili_scimitar_upgrade"
 
 local BladeTrail = require "wili_blade_trail"
@@ -407,17 +408,7 @@ local function onunequip(inst, owner)
 end
 
 local gem = {"redgem", "bluegem", "purplegem", "greengem", "orangegem", "yellowgem", "opalpreciousgem"}
--- local gem = {"opalpreciousgem"}
-local function better_random_seed()
-    local time_seed = tonumber(tostring(os.time()):reverse():sub(1, 6))
-    local line_seed = tonumber(tostring(debug.getinfo(1).currentline):reverse())
-    return time_seed + line_seed
-end
-
-math.randomseed(better_random_seed())
-
 local gem_gen_rate = TUNING.CHARACTER_PREFAB_MODCONFIGDATA["gemGenRate"]
-local GEM_DROP_CHANCE = 1 + (-1.0) * gem_gen_rate -- x%
 local GEM_OFFSET_RADIUS = 2
 local GEM_OFFSET_ATTEMPTS = 3
 local GEM_DROP_SOUND = "aqol/new_test/gem"
@@ -488,11 +479,9 @@ local function SweepNearby(inst, owner, hit)
     for _, v in ipairs(enemies) do
         if not (inst:IsValid() and owner:IsValid()) then break end
         if v ~= hit.primary and v ~= owner and IsSweepEnemy(owner, combat, v) then
-            -- Use the weapon's damage against this enemy, including planar
-            -- damage and alignment. Cancel only Wili's primary kill roll.
-            -- Never re-enter DoAttack, OnAttack, or the primary proc chain.
-            local mult = combat.damagemultiplier == 99999 and 2 / 99999 or 1
-            local damage, special = combat:CalcDamage(v, inst, mult)
+            -- Secondary hits bypass DoAttack and use normal damage, including
+            -- planar damage and this enemy's alignment bonus.
+            local damage, special = combat:CalcDamage(v, inst, 1)
             -- Save contact before damage can remove a defeated victim.
             local x, y, z, facing = ContactPoint(owner, v)
             pending, confirmed = v, false
@@ -506,9 +495,9 @@ local function SweepNearby(inst, owner, hit)
     owner:RemoveEventCallback("onhitother", OnSecondaryHit)
 end
 
-local function TryDropGem(target)
+local function TryDropGem(owner, target)
     -- 宝石掉落逻辑
-    if math.random() >= GEM_DROP_CHANCE then
+    if PRD.roll(owner, "gem", gem_gen_rate) then
         local gem_to_spawn = gem[math.random(#gem)]
         local pt = target:GetPosition()
         local st_pt = FindWalkableOffset(pt, math.random() * 2 * math.pi, GEM_OFFSET_RADIUS, GEM_OFFSET_ATTEMPTS)
@@ -533,7 +522,7 @@ local function onattack(inst, owner, target)
         hit = nil
     end
     local landed = BlinkOnHit(inst, owner, target)
-    if landed then TryDropGem(target) end
+    if landed then TryDropGem(owner, target) end
     if hit and owner:IsValid() and inst:IsValid() then
         SweepNearby(inst, owner, hit)
     end
