@@ -3,6 +3,9 @@
 local atlas = require "wili_revenge_atlas"
 local M = { builds = atlas.builds }
 local DUR = 13
+-- Ignition leads into idle frame zero at the same 20 Hz.
+local IGNITE_FRAMES, HZ = 16, 20
+local IGNITE_TIME = IGNITE_FRAMES / HZ
 local phase_index = {
     new = 0, waxing_quarter = 1, waxing_half = 2, waxing_threequarter = 3,
     full = 4, waning_threequarter = 5, waning_half = 6, waning_quarter = 7,
@@ -20,11 +23,33 @@ end
 
 local prefix = "wili_scimitar_"
 local gaits = { run = {}, walk = {} }
+table.insert(gaits.run, { "wili_weapon_run_loop", "wili_weapon_run_pre", "wili_weapon_run_pst" })
 for kind, names in pairs(gaits) do
     for _, base in ipairs({ prefix, "wili_carry_", "" }) do
         local p = base .. kind
         table.insert(names, { p .. "_loop", p .. "_pre", p .. "_pst" })
     end
+    -- Hat-adjusted clips share the same motion and timing as their originals.
+    for j = 1, #names do
+        local n = names[j]
+        if n[1] ~= kind .. "_loop" then
+            for _, suffix in ipairs({ "_ct", "_sp", "_fa", "_ba", "_fb", "_bb", "_gf" }) do
+                table.insert(names, { n[1] .. suffix, n[2] .. suffix, n[3] .. suffix })
+            end
+        end
+    end
+end
+local idle_names = {}
+for _, base in ipairs({ "idle_loop", "wili_carry_idle_loop", prefix .. "idle_loop" }) do
+    for _, suffix in ipairs({ "", "_ct", "_sp", "_fa", "_ba", "_fb", "_bb", "_gf" }) do
+        table.insert(idle_names, base .. suffix)
+    end
+end
+local function in_idle(anim)
+    for _, name in ipairs(idle_names) do
+        if anim:IsCurrentAnimation(name) then return true end
+    end
+    return false
 end
 local function gait(anim, kind)
     for _, names in ipairs(gaits[kind]) do
@@ -51,7 +76,7 @@ local function pose(anim, state, t)
     local stab = anim:IsCurrentAnimation(prefix .. "guard_atk")
     if chain then state.linked = true
     elseif not stab or frame > 1 then state.linked = nil end
-    if t < .565 then return "in", math.min(9, math.floor(t*10/.565)) end
+    if t < IGNITE_TIME then return "in", math.min(IGNITE_FRAMES-1, math.floor(t*HZ)) end
     if t >= DUR-1.2 then return "out", math.min(15, math.floor((t-DUR+1.2)*16/1.2)) end
     if stab then
         if state.linked and frame < 2 then return "next", frame end
@@ -62,12 +87,10 @@ local function pose(anim, state, t)
         return "link", frame
     end
     -- A shared cycle keeps the fuel in phase when switching movement speeds.
-    local tick = math.floor((t-.565)*20)
+    local tick = math.floor((t-IGNITE_TIME)*HZ)
     local i = tick % 24
     local speed, stopping = gait(anim, "run")
-    if settle and (stopping or anim:IsCurrentAnimation("idle_loop")
-        or anim:IsCurrentAnimation("wili_carry_idle_loop")
-        or anim:IsCurrentAnimation(prefix .. "idle_loop")) then
+    if settle and (stopping or in_idle(anim)) then
         -- Each group of three consecutive cels relaxes the wind. Use the
         -- absolute tick for the deadline so wrapping from 23 to 0 is safe.
         if tick >= settle+3 then
@@ -86,6 +109,53 @@ local function pose(anim, state, t)
     return "idle", i
 end
 
+-- A blink is rendered later, possibly after the owner has changed pose or
+-- the effect has ended. Send one immutable cel, never a second revenge timer.
+local clips = { "in", "idle", "run", "walk", "settle", "stab", "link", "next", "out" }
+local clip_id = {}
+for id, name in ipairs(clips) do clip_id[name] = id - 1 end
+local function head_id(m, clip, i)
+    -- 32 slots per clip (currently at most 24 frames). Zero is the normal head.
+    return 1 + (m * #clips + clip_id[clip]) * 32 + i
+end
+
+function M.snapshot(inst)
+    local s = inst and inst._wili_revenge_fx
+    if not s or not s.started then return 0 end
+    local t = math.max(0, GetTime() - s.started)
+    if t >= DUR or inst:HasTag("playerghost") or inst:HasTag("dead") then return 0 end
+    if s.render then return s.head or 0 end
+    -- Dedicated servers never install the display updater. Sample the same
+    -- attack and clock without advancing the owner's pose bookkeeping.
+    local clip, i = pose(inst.AnimState, { linked = s.linked, settle = s.settle }, t)
+    return head_id(moon(), clip, i)
+end
+
+local function hide_face(a)
+    a:OverrideSymbol("face", atlas.blank, "wr_hidden")
+    a:OverrideSymbol("cheeks", atlas.blank, "wr_hidden")
+end
+
+local function put_head(a, m, clip, i, symbol, setlight)
+    local build = atlas.builds[atlas.pages[m][clip][i+1]]
+    a:OverrideSymbol("headbase", build, symbol)
+    a:OverrideSymbol("headbase_hat", build, symbol)
+    if setlight then
+        a:SetSymbolLightOverride("headbase", light[m])
+        a:SetSymbolLightOverride("headbase_hat", light[m])
+    end
+end
+
+function M.apply_snapshot(a, id)
+    if not id or id == 0 then return false end
+    local key, i = math.floor((id-1)/32), (id-1)%32
+    local m, clip = math.floor(key/#clips), clips[key%#clips + 1]
+    if not (atlas.pages[m] and atlas.pages[m][clip][i+1]) then return false end
+    hide_face(a)
+    put_head(a, m, clip, i, string.format("wr%d_%s_%02d", m, clip, i), true)
+    return true
+end
+
 local function clear(inst, state)
     if state.post then
         local loop = inst.components.updatelooper
@@ -93,7 +163,7 @@ local function clear(inst, state)
         state.post = nil
     end
     state.since, state.symbol, state.phase, state.linked = nil, nil, nil, nil
-    state.settle = nil
+    state.settle, state.head = nil, nil
     if not inst._wili_flame_active then return end
     inst._wili_flame_active = nil
     local a = inst.AnimState
@@ -119,22 +189,14 @@ local function update(inst)
     end
     local a, m = inst.AnimState, moon()
     local clip, i = pose(a, s, t)
-    local page = atlas.pages[m][clip][i+1]
     local symbol = string.format("wr%d_%s_%02d", m, clip, i)
     if s.symbol == symbol then return end
     if not inst._wili_flame_active then
         inst._wili_flame_active = true
-        a:OverrideSymbol("face", atlas.blank, "wr_hidden")
-        a:OverrideSymbol("cheeks", atlas.blank, "wr_hidden")
+        hide_face(a)
     end
-    local build = atlas.builds[page]
-    a:OverrideSymbol("headbase", build, symbol)
-    a:OverrideSymbol("headbase_hat", build, symbol)
-    if s.phase ~= m then
-        a:SetSymbolLightOverride("headbase", light[m])
-        a:SetSymbolLightOverride("headbase_hat", light[m])
-        s.phase = m
-    end
+    put_head(a, m, clip, i, symbol, s.phase ~= m)
+    s.phase, s.head = m, head_id(m, clip, i)
     s.symbol = symbol
 end
 
@@ -178,6 +240,7 @@ end
 function M.stop(inst)
     local s = inst._wili_revenge_fx
     if not s then return end
+    s.started = nil
     if s.clock then s.clock:Cancel(); s.clock = nil end
     if inst:IsValid() then
         if s.remaining:value() ~= 0 then s.remaining:set(0) end
@@ -189,6 +252,7 @@ function M.start(inst)
     local s = inst._wili_revenge_fx
     if not s or s.clock then return end
     local started = GetTime()
+    s.started = started
     s.remaining:set(DUR*10)
     sync(inst)
     s.clock = inst:DoPeriodicTask(.5, function(player)

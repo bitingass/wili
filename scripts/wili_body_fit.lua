@@ -50,8 +50,7 @@ local function is_guard_weapon(item)
     return item ~= nil and (item.prefab == "scimitar" or item.prefab == "scimitar_upgraded")
 end
 
--- The ordinary clips reuse the scimitar pose. ARM_normal has a matching
--- empty arm, ARM_carry has a tool-friendly shaft angle. Use no combat tags.
+-- Keep the normal grip and the empty-hand fallback on the weapon run.
 local GAIT = {
     run_pre = "wili_scimitar_run_pre",
     run_loop = "wili_scimitar_run_loop",
@@ -66,6 +65,84 @@ local STOP = { walk_loop = "walk_pst", run_loop = "run_pst" }
 local WALK_STATES = { walk_start = true, walk = true, walk_stop = true }
 local RUN_STATES = { run_start = true, run = true, run_stop = true }
 local RUN = { run_pre = true, run_loop = true, run_pst = true }
+local WEAPON_RUN = {}
+for base in pairs(RUN) do WEAPON_RUN[base] = "wili_weapon_" .. base end
+
+-- Corrections are opt-in for each prefab and build. A plain hat entry
+-- never applies to a different skin, even when they share an inventory slot.
+-- _ct and _fa centre the front, _ba the back, _fb and _bb both views.
+-- _gf is for caddie caps. _sp has its own front and rear brim pivots.
+local HAT_FITS = {
+    balloonhat = { base = "_ct" },
+    bat_bosscorpsehat = { base = "_bb" },
+    deserthat = { base = "_fa" },
+    dragonheadhat = { base = "_fa" },
+    earmuffshat = { base = "_ct" },
+    featherhat = { base = "_fa", featherhat_exotic = "_fa" },
+    footballhat = { base = "_ct", footballhat_hockey = "_fa" },
+    goggleshat = { base = "_fa" },
+    mask_ancient_handmaidhat = { base = "_ct" },
+    mask_dollbrokenhat = { base = "_ct" },
+    mask_dollhat = { base = "_ct" },
+    mask_kinghat = { base = "_fb" },
+    mask_mirrorhat = { base = "_fb" },
+    mask_princesshat = { base = "_fb" },
+    mask_queenhat = { base = "_ba" },
+    mask_treehat = { base = "_ba" },
+    mermhat = { base = "_fa" },
+    polly_rogershat = { base = "_fa" },
+    rainhat = { rainhat_cowboy = "_ct" },
+    tophat = { base = "_ct", tophat_minigolf_green = "_gf", tophat_minigolf_purple = "_gf", tophat_minigolf_red = "_gf", tophat_spiked = "_sp", tophat_western = "_ct" },
+    walrushat = { walrushat_minigolf_green = "_gf", walrushat_minigolf_purple = "_gf", walrushat_minigolf_red = "_gf" },
+    walterhat = { walterhat_20s = "_fa", walterhat_ancient = "_fa" },
+    winterhat = { winterhat_plum_pudding = "_bb", winterhat_rooster = "_bb", winterhat_rooster_alt = "_bb" },
+    yoth_knighthat = { base = "_ct" },
+}
+local HAT_STYLES = { "_ct", "_sp", "_fa", "_ba", "_fb", "_bb", "_gf" }
+local function hat_suffix(inv)
+    local hat = EQUIPSLOTS.HEAD and inv:GetEquippedItem(EQUIPSLOTS.HEAD)
+    local map = hat and HAT_FITS[hat.prefab]
+    if not map then return "" end
+    local build = hat.GetSkinBuild and hat:GetSkinBuild()
+    if build and build ~= "" and build ~= hat.prefab .. "_none" then
+        return map[build] or ""
+    end
+    local name = hat.skinname or (hat.GetSkinName and hat:GetSkinName())
+    if name and name ~= "" and name ~= hat.prefab .. "_none" then
+        return map[name] or ""
+    end
+    return map.base or ""
+end
+
+local hat_gaits, variants_for = {}, {}
+local function bind_variants(name)
+    if variants_for[name] then return variants_for[name] end
+    local names = {}
+    for i, suffix in ipairs(HAT_STYLES) do names[i] = name .. suffix end
+    variants_for[name] = names
+    return names
+end
+for _, set in ipairs({ GAIT, CARRY, WEAPON_RUN }) do
+    local variants = { [""] = set }
+    for _, suffix in ipairs(HAT_STYLES) do variants[suffix] = {} end
+    for base, name in pairs(set) do
+        local names = bind_variants(name)
+        for i, suffix in ipairs(HAT_STYLES) do variants[suffix][base] = names[i] end
+    end
+    hat_gaits[set] = variants
+end
+
+local function playing_variant(anim, name)
+    if anim:IsCurrentAnimation(name) then return true end
+    for _, clip in ipairs(variants_for[name]) do
+        if anim:IsCurrentAnimation(clip) then return true end
+    end
+    return false
+end
+
+local function is_guard_loop(anim)
+    return playing_variant(anim, GUARD_LOOP)
+end
 
 -- nil excludes nonlocal players, special movement modes and foreign banks.
 local function walk_set(inst, base)
@@ -90,13 +167,22 @@ local function walk_set(inst, base)
         or (inst.IsChannelCasting and inst:IsChannelCasting()) then
         return
     end
-    return is_guard_weapon(inv:GetEquippedItem(EQUIPSLOTS.HANDS)) and GAIT or CARRY
+    local hand = inv:GetEquippedItem(EQUIPSLOTS.HANDS)
+    local set = is_guard_weapon(hand) and GAIT
+        or (RUN[base] and hand and hand:HasTag("weapon") and WEAPON_RUN) or CARRY
+    return hat_gaits[set][hat_suffix(inv)]
+end
+
+local function playing_gait(anim, base)
+    return anim:IsCurrentAnimation(base) or playing_variant(anim, GAIT[base])
+        or playing_variant(anim, CARRY[base])
+        or (WEAPON_RUN[base] and playing_variant(anim, WEAPON_RUN[base]))
 end
 
 -- A hand swap need not restart a movement state. Only reconstruct a queue
 -- that we know is the standard loop + soft stop. Never flush a mod's queue.
 local function refresh_walk(inst, data)
-    if data and data.eslot ~= EQUIPSLOTS.HANDS then return end
+    if data and data.eslot ~= EQUIPSLOTS.HANDS and data.eslot ~= EQUIPSLOTS.HEAD then return end
     local anim = inst.AnimState
     local st = tracked[anim]
     local walk = st and st.walk
@@ -104,12 +190,11 @@ local function refresh_walk(inst, data)
     local poses = walk_set(inst, walk.base)
     if poses == nil then return end
     local base, loop, stop = walk.base, walk.loop, walk.stop
-    if stop and (anim:IsCurrentAnimation(stop) or anim:IsCurrentAnimation(GAIT[stop]) or anim:IsCurrentAnimation(CARRY[stop])) then
+    if stop and playing_gait(anim, stop) then
         base, loop = stop, false
     end
     if anim:IsCurrentAnimation(poses[base]) then return end
-    if not (anim:IsCurrentAnimation(base) or anim:IsCurrentAnimation(GAIT[base])
-        or anim:IsCurrentAnimation(CARRY[base])) then return end
+    if not playing_gait(anim, base) then return end
 
     local old_len = anim.GetCurrentAnimationLength and anim:GetCurrentAnimationLength() or 0
     local time = anim:GetCurrentAnimationTime()
@@ -126,8 +211,14 @@ local function refresh_walk(inst, data)
 end
 
 local function is_idle_loop(anim)
-    return anim:IsCurrentAnimation("idle_loop") or anim:IsCurrentAnimation(GUARD_LOOP)
-        or anim:IsCurrentAnimation(CARRY_LOOP)
+    return playing_variant(anim, "idle_loop") or is_guard_loop(anim)
+        or playing_variant(anim, CARRY_LOOP)
+end
+
+local idle_names = {}
+for _, name in ipairs({ "idle_loop", GUARD_LOOP, CARRY_LOOP }) do
+    idle_names[name] = name
+    for _, clip in ipairs(bind_variants(name)) do idle_names[clip] = name end
 end
 
 -- Only replace an ordinary loop actually selected by the local idle state.
@@ -146,11 +237,12 @@ local function idle_loop(inst)
     local inventory = inst.components.inventory or inst.replica.inventory
     local item = inventory and inventory:GetEquippedItem(EQUIPSLOTS.HANDS)
     sg.statemem.wili_idle_loop = true
-    if is_guard_weapon(item) then return GUARD_LOOP end
+    local suffix = inventory and hat_suffix(inventory) or ""
+    if is_guard_weapon(item) then return GUARD_LOOP .. suffix end
     if item and not inventory:IsHeavyLifting() and not (inst.IsChannelCasting and inst:IsChannelCasting()) then
-        return CARRY_LOOP
+        return CARRY_LOOP .. suffix
     end
-    return "idle_loop"
+    return "idle_loop" .. suffix
 end
 
 -- Server item_out starts AFTER the hand slot is filled. A ground pickup of
@@ -282,7 +374,7 @@ local function queue_draw(st, clip, loop)
             d.nextclip = clip
             if st.owner.AnimState:IsCurrentAnimation(map.pickup) then return map[clip] end
             return clip
-        elseif sg.currentstate.name == "idle" and (clip == "idle_loop" or clip == GUARD_LOOP or clip == CARRY_LOOP)
+        elseif sg.currentstate.name == "idle" and idle_names[clip]
             and sg.statemem.wili_queued_idle == clip then
             d.idle, d.loop, d.mem = true, loop, sg.statemem
             return clip
@@ -350,7 +442,7 @@ local function check_queued_idle(inst, mem)
 end
 
 refresh_idle = function(inst, data)
-    if (data and data.eslot ~= EQUIPSLOTS.HANDS) or not (inst.sg and inst.sg.statemem.wili_idle_loop) then
+    if (data and data.eslot ~= EQUIPSLOTS.HANDS and data.eslot ~= EQUIPSLOTS.HEAD) or not (inst.sg and inst.sg.statemem.wili_idle_loop) then
         return
     end
     local anim, mem = inst.AnimState, inst.sg.statemem
@@ -362,7 +454,7 @@ refresh_idle = function(inst, data)
             -- A hand equip updates ARM_carry before Wilson processes the
             -- queued item_out event. Neither idle is safe in between: both
             -- already contain swap_object, while the draw starts empty.
-            if clip == GUARD_LOOP and data and is_guard_weapon(data.item)
+            if idle_names[clip] == GUARD_LOOP and data and is_guard_weapon(data.item)
                 and not data.no_animation and not data.item.projectileowner then
                 local st = tracked[anim]
                 local inv = st and draw_inventory(inst)
@@ -371,7 +463,7 @@ refresh_idle = function(inst, data)
                     -- server draw. Wilson takes over on item_out; a client
                     -- without that state can finish into guard on its own.
                     anim:PlayAnimation(DRAW.item_out, false)
-                    anim:PushAnimation(GUARD_LOOP, true)
+                    anim:PushAnimation(clip, true)
                     st.draw = { base = "item_out", mem = mem, map = DRAW, primed = true }
                     return
                 end
@@ -628,7 +720,7 @@ local function preserve_scimitar_run_footstep(state)
     local orig_ontimeout = state.ontimeout
     state.ontimeout = function(inst, ...)
         if inst.prefab == "wili"
-            and inst.AnimState:IsCurrentAnimation(GAIT.run_loop)
+            and playing_variant(inst.AnimState, GAIT.run_loop)
             and inst.sg ~= nil and inst.sg.timeinstate < 15 * FRAMES then
             second_step(inst)
         end
@@ -652,6 +744,7 @@ end
 return {
     GUARD_LOOP = GUARD_LOOP,
     is_guard_weapon = is_guard_weapon,
+    is_guard_loop = is_guard_loop,
     is_idle_loop = is_idle_loop,
     common_init = common_init,
     master_init = master_init,

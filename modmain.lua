@@ -170,7 +170,7 @@ local function UseScimitarAttack(sg)
     state.onenter = function(inst, ...)
         -- Sample the visible pose before the native state starts atk_pre.
         local from_guard = inst.prefab == "wili" and inst.sg.laststate == sg.states.idle
-            and inst.AnimState:IsCurrentAnimation(BodyFit.GUARD_LOOP)
+            and BodyFit.is_guard_loop(inst.AnimState)
         -- Read the outgoing pose before Wilson replaces it with atk_pre.
         -- Late clicks use the original recovery, never jump back to a cut.
         local anim = inst.AnimState
@@ -513,6 +513,47 @@ if invincibility_rate == nil then
 end
 
 local WiliRevenge = require "wili_revenge"
+local REVENGE_PANIC_RADIUS = 6
+local REVENGE_PANIC_SECONDS = 3
+local PANIC_MUST = { "_health" }
+local PANIC_EXCLUDE = {
+    "INLIMBO", "epic", "player", "playerghost", "companion", "player_aligned",
+    "domesticated", "structure", "wall", "FX",
+}
+
+-- Use the creature's own panic behaviour. Epic scares can break follower loyalty.
+local function CanPanicWildlife(inst, target)
+    if target == inst or not target:IsValid() or not target.entity:IsVisible() then
+        return false
+    end
+    local c = target.components
+    if not (c.hauntable and c.hauntable.panicable and c.health) or c.health:IsDead() then
+        return false
+    end
+    -- IsAlly alone does not protect another player's followers in PvP.
+    local leader = c.follower and c.follower:GetLeader()
+    if leader and leader:HasTag("player") then return false end
+    if c.rideable and c.rideable:IsBeingRidden() then return false end
+    return not inst.components.combat:IsAlly(target)
+end
+
+local function PanicNearbyWildlife(inst)
+    local x, y, z = inst.Transform:GetWorldPosition()
+    local nearby = GLOBAL.TheSim:FindEntities(x, y, z, REVENGE_PANIC_RADIUS, PANIC_MUST, PANIC_EXCLUDE)
+    for _, target in ipairs(nearby) do
+        if CanPanicWildlife(inst, target) then
+            local c = target.components
+            c.hauntable:Panic(REVENGE_PANIC_SECONDS)
+            if c.sleeper and c.sleeper:IsAsleep() then
+                c.sleeper:WakeUp()
+            end
+            if target:IsValid() and target.brain then
+                target.brain:ForceUpdate()
+            end
+        end
+    end
+end
+
 local function CancelRevengeTask(inst)
     WiliRevenge.stop(inst)
     if inst._wili_revenge_task ~= nil then
@@ -536,6 +577,7 @@ local function onAttacked(inst, data)
             WiliRevenge.stop(inst)
         end)
         WiliRevenge.start(inst)
+        PanicNearbyWildlife(inst)
     end
 end
 

@@ -1,9 +1,11 @@
 local BANK = "wili_blink_afterimage"
+local Revenge = require "wili_revenge"
 local assets = {
     Asset("ANIM", "anim/wili_blink_afterimage.zip"),
     Asset("ANIM", "anim/wili.zip"),
     Asset("ANIM", "anim/wili_body_fit.zip"),
     Asset("ANIM", "anim/wili_eye_anim.zip"),
+    Asset("ANIM", "anim/swap_scimitar.zip"),
     Asset("ANIM", "anim/wili_eclipse_shiv.zip"),
     Asset("ANIM", "anim/wili_eclipse_shiv_awakened.zip"),
     Asset("SOUNDPACKAGE", "sound/wili_blink.fev"),
@@ -63,7 +65,7 @@ end
 local HIT_FRAME = 4
 local FADE = { .76, .58, .40, .24, .10 }
 
-local function DrawPose(echo, pose, symbol, frame, opacity)
+local function DrawPose(echo, pose, symbol, frame, opacity, head)
     local anim = echo.AnimState
     anim:SetBank("wili_body_fit")
     anim:SetBuild("wili")
@@ -73,8 +75,14 @@ local function DrawPose(echo, pose, symbol, frame, opacity)
     anim:Hide("LANTERN_OVERLAY")
     anim:Hide("ARM_normal")
     anim:Show("ARM_carry")
-    anim:OverrideSymbol("face", "wili_eye_anim", "face_center")
-    anim:OverrideSymbol("swap_object", pose.build, symbol)
+    if not Revenge.apply_snapshot(anim, head) then
+        anim:OverrideSymbol("face", "wili_eye_anim", "face_center")
+    end
+    if pose.build then
+        anim:OverrideSymbol("swap_object", pose.build, symbol)
+    else
+        anim:HideSymbol("swap_object")
+    end
     anim:PlayAnimation(pose.clip, false)
     anim:Pause()
     anim:SetFrame(frame)
@@ -102,6 +110,12 @@ local function DrawLegacy(echo, clip, opacity)
     echo.AnimState:PlayAnimation(clip)
 end
 
+-- The old blink texture is a single baked figure. Reuse its original pose
+-- and grip (art/tools/build_blink_afterimage.py) when the head must change.
+local LEGACY_POSES = {
+    [1] = { clip = "wili_scimitar_atk" },
+    [2] = { clip = "wili_scimitar_atk", build = "swap_scimitar" },
+}
 local function DrawTrail(inst)
     inst._draw_pending = nil
     local kind = inst._kind:value()
@@ -115,13 +129,16 @@ local function DrawTrail(inst)
     local count = dx * dx + dz * dz >= 25 and 3 or 2
     local pose = POSES[kind]
     local symbol = pose and BladeSymbol()
+    local head = inst._head:value()
     for i = 0, count - 1 do
         local along = i / count
         local echo = CreateEcho(x + along * dx, y + along * dy, z + along * dz, facing)
         local opacity = 0.60 + 0.36 * i / (count - 1)
         if pose then
             -- The earliest echo is furthest from contact, the last is F10.
-            DrawPose(echo, pose, symbol, HIT_FRAME - (count - 1 - i), opacity)
+            DrawPose(echo, pose, symbol, HIT_FRAME - (count - 1 - i), opacity, head)
+        elseif head ~= 0 and LEGACY_POSES[kind] then
+            DrawPose(echo, LEGACY_POSES[kind], "swap_spear", 9, opacity, head)
         else
             DrawLegacy(echo, kind == 2 and "blink_scimitar" or "blink", opacity)
         end
@@ -134,12 +151,13 @@ local function QueueTrail(inst)
     end
 end
 
-local function SetRoute(inst, x, y, z, dx, dy, dz, facing, scimitar, weapon, anim)
+local function SetRoute(inst, x, y, z, dx, dy, dz, facing, scimitar, weapon, anim, owner)
     inst.Transform:SetPosition(x, y, z)
     inst.Transform:SetRotation(facing)
     inst._dx:set(dx)
     inst._dy:set(dy)
     inst._dz:set(dz)
+    inst._head:set(Revenge.snapshot(owner))
     inst._kind:set(RouteKind(scimitar, weapon, anim))
     if not TheNet:IsDedicated() then
         QueueTrail(inst)
@@ -156,6 +174,7 @@ local function fn()
     inst._dx = net_float(inst.GUID, "wili_blink_trail.dx")
     inst._dy = net_float(inst.GUID, "wili_blink_trail.dy")
     inst._dz = net_float(inst.GUID, "wili_blink_trail.dz")
+    inst._head = net_ushortint(inst.GUID, "wili_blink_trail.head")
     -- Zero until the origin, rotation and all offsets have been set.
     inst._kind = net_tinybyte(inst.GUID, "wili_blink_trail.kind", "wilitrailready")
     inst.entity:SetPristine()
