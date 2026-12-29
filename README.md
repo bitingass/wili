@@ -1,6 +1,6 @@
 # 饥荒联机版角色 Mod：月影刺客 · 葳丽（Wili）
 
-> 当前版本 **1.2.26** ｜ 兼容《饥荒联机版》（Don't Starve Together）
+> 当前版本 **1.2.27** ｜ 兼容《饥荒联机版》（Don't Starve Together）
 
 ---
 
@@ -35,6 +35,8 @@
 8. **受击保护**：普通受击不会产生硬直，免疫攻击造成的击退、击飞和击倒；伤害仍正常结算。电击、睡眠唤醒与被吞噬或悬挂后的脱身流程保留原机制。
 9. **暗影与月亮造物**：拥有专属制作栏，可直接制作暗影／月亮相关材料（绝望石、纯粹恐惧、暗影碎布、月石、月亮碎片、注能月亮碎片、纯粹辉煌、亮茄外壳）、暗影／亮茄锻造台、各类宝石互转及唤月者魔杖。
 
+**触发概率**　秒杀、宝石生成和复仇无敌按玩家、按效果分别累计。每次判定未触发，下一次的触发概率就会提高，触发后该项重新累计。模组设置决定各项的长期平均概率，进度随角色存档保留。
+
 ### 专属武器：银月弯刀（蚀隙 · 禁忌的雙生）
 
 在暗杀一名炼金术士的过程中，葳丽发现了这把弯刀；它由灵魂与稀有材料锻造而成，可以在接触鲜血的过程中凝练宝石，并随世界当天八阶段月相展现月影双生形态。
@@ -68,6 +70,7 @@ Wili came from an all-female assassin alliance and was sent to the Constant afte
   7. **Cold-Blooded**: Body temperature changes twice as fast, while overheating and freezing damage is reduced.
   8. **Solitary**: Cannot befriend pigmen, bunnymen, or rock lobsters, and cannot pick up Chester's Eye Bone or Hutch's Star-Sky.
   9. **Shadow & Lunar Crafting**: Dedicated crafting tab for shadow/lunar materials, forges, gem conversions, and the Moon Caller's Staff.
+- **Trigger chances** — Instant kills, gem drops and Revenge each have a separate counter per player. Each unsuccessful roll raises the chance of triggering that effect on the next roll. A success resets its counter. Progress persists across saves, and the configured rates remain the long-term averages.
 - **Exclusive Weapon — Silver Moon Scimitar ("Forbidden Twins")**:
   - Damage `44`, indestructible, Wili-only.
   - Configurable chance to spawn a random gem (including Iridescent Gem) on attack (default `4%`).
@@ -110,6 +113,12 @@ Wili came from an all-female assassin alliance and was sent to the Constant afte
 ---
 
 ## 更新日志（Changelog）
+
+### 1.2.27 正式版（2026-12-30）
+
+- **减少连续触发和长时间不触发**　秒杀、宝石生成和复仇无敌改用伪随机分布。每次未触发都会提高该项下次判定的概率，触发后重新累计。三项的长期平均概率仍由模组设置决定，默认分别为 4%、4% 和 13%。
+- **独立保存进度**　每名玩家的三项效果分别计数，存读档和地表、洞穴之间切换时保留进度。调整某项概率后，该项重新累计。模组不再重置游戏的全局随机种子。
+- **修复秒杀倍率残留**　秒杀加成只对当前攻击的主目标生效一次。觉醒弯刀横扫波及的其他目标按正常伤害结算，后续攻击也不会继承上一次的秒杀倍率。
 
 ### 1.2.26 正式版（2026-12-29）
 
