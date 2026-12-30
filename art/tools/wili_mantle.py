@@ -31,10 +31,12 @@ FRONT = (
 BACK = (
     (-32, -23, -17, -9, 3, 11, 18, 29),
     [
-        (-73, Z, Z, Z, Z, Z, Z, Z, Z),
-        (-63, (-9, -6), (-9, -6), (-3, -3), Z, Z, (4, -3), (12, -6), (12, -6)),
-        (-55, (-11, -6), (-11, -6), (-4, -3), Z, Z, (6, -3), (15, -6), (15, -6)),
-        (-46, (-10, -5), (-10, -5), (-3, -2), Z, Z, (4, -2), (12, -5), (13, -5)),
+        # Cover both extremes of the idle swing, including the outer sleeve
+        # points. The collar rises less than the shoulders to keep its arc.
+        (-73, (-7, -8), (-7, -8), (-6, -4), (-2, -4), (2, -4), (5, -4), (6, -8), (6, -8)),
+        (-63, (-10, -15), (-10, -15), (-6, -12), (-2, -4), (2, -4), (6, -11), (12, -14), (12, -14)),
+        (-55, (-16, -8), (-16, -8), (-4, -6), Z, Z, (6, -6), (20, -8), (20, -8)),
+        (-46, (-12, -6), (-12, -6), (-3, -2), Z, Z, (4, -2), (12, -6), (14, -6)),
         (-37, (-8, -7), (-6, -5), (-1, 0), Z, Z, (1, 0), (7, -5), (10, -7)),
         (-29, (-5, -12), (-2, -8), Z, Z, Z, Z, (3, -6), (7, -12)),
         (-23, (-4, -14), (-2, -9), Z, Z, Z, Z, (1, -4), (6, -12)),
@@ -72,8 +74,8 @@ BASE_FRAME = {v: k[0] for k, v in POSES.items()}
 
 def _lift(panel, left, right):
     pins, rows = panel
-    # Vertices on the neck and waist stay fixed. The hanging points of the
-    # cloth travel farther than its shoulder line when the elbow rises.
+    # The rear collar follows the shoulder slightly. The hanging points of
+    # the cloth travel farther than its shoulder line when the elbow rises.
     def point(y, dx, dy):
         if not dx:
             return dx, dy
@@ -227,6 +229,10 @@ def _fit(frame, src, mesh, panel):
         tail = mesh[96:]
     pins, controls = panel
     rows = [grid[0]]
+    if frame["frame"] in BACK_FRAMES or BASE_FRAME.get(frame["frame"]) == 6:
+        # Subdivide the top edge above the raised shoulders. A single fan
+        # from the old corners would fold across the lower neck pins.
+        rows[0] = [_sample(grid, xs, ys, x, top) for x in (left, *pins, right)]
     for y, *offsets in controls:
         row = []
         for x, (dx, dy) in zip([left, *pins, right], [offsets[0], *offsets, offsets[-1]], strict=True):
