@@ -224,7 +224,7 @@
   "source_commit_for_attack": "25c199847f9d529ceb0f41bff1f4658ea7b1dd48",
   "held_forearm_scale": 0.94,
   "frontal_head_local_x_offset": -3.5,
-  "hat_local_y_offset": 22.0,
+  "hat_local_y_offset": 30.0,
   "lunacy_face_anchor": [
     5.45,
     -63.2
@@ -233,5 +233,7 @@
     "idle_inaction_lunacy",
     "idle_lunacy_loop",
     "idle_lunacy_pre"
-  ]
+  ],
+  "hat_front_local_x_offset": 2.0,
+  "hat_back_local_x_offset": -7.0
 }

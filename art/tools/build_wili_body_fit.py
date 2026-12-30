@@ -2,8 +2,8 @@
 
 The body is 1.10x; head artwork and held objects retain their dimensions.
 Normal held idle/running closes the elbow five degrees and shortens its forearm 6%.
-Worn hats (swap_hat frames 0-2) are seated +22 local-Y units lower to match Wili's head proportions,
-and frontal worn hats (swap_hat frame 0) are centered +7.5 local-X units onto Wili's feet plumb line.
+Worn hats (swap_hat frames 0-2) use Wili's face, profile and rear-hair anchors.
+Special idle and gait variants are maintained by wili_hat_fit.py.
 Frontal lunacy idle clips keep the face anchored inside Wili's skin opening between bangs and mask.
 """
 from pathlib import Path
@@ -13,6 +13,7 @@ import numpy as np
 
 import render_workshop_native as rig
 from build_wili_scimitar_attack import serialize
+from wili_hat_fit import HAT_BACK_LOCAL_X_OFFSET, HAT_FRONT_LOCAL_X_OFFSET, HAT_LOCAL_Y_OFFSET
 
 ROOT=Path(__file__).resolve().parents[2]
 BANK='wili_body_fit'
@@ -20,8 +21,6 @@ BODY_SCALE=1.10
 CARRY_ANGLE=5.
 CARRY_FOREARM_SCALE=.94
 FRONT_HEAD_OFFSET=-3.5
-HAT_LOCAL_Y_OFFSET=22.
-HAT_FRONT_LOCAL_X_OFFSET=7.5
 REST_CLIPS={'idle_loop','run_pre','run_loop','run_pst'}
 LUNACY_FACE_CLIPS={'idle_lunacy_pre','idle_lunacy_loop','idle_inaction_lunacy'}
 LUNACY_FACE_ANCHOR=np.array((5.45,-63.20))
@@ -84,10 +83,11 @@ def head_symbol(name):
     return name in HEAD or name.startswith(('swap_hat_','swap_face_','beard_','hair_'))
 
 
-def hat_offset(element,symbol_name,offset_y=HAT_LOCAL_Y_OFFSET,offset_x=HAT_FRONT_LOCAL_X_OFFSET):
-    """Seat worn hats onto Wili's head: +22 local-Y (frames 0-2) and +7.5 local-X on frontal frame 0."""
+def hat_offset(element,symbol_name,offset_y=HAT_LOCAL_Y_OFFSET,offset_x=HAT_FRONT_LOCAL_X_OFFSET,
+               back_x=HAT_BACK_LOCAL_X_OFFSET):
+    """Seat each worn cel in its own basis, including mirrored back views."""
     if symbol_name=='swap_hat' and element['frame'] in (0,1,2):
-        dx=offset_x if element['frame']==0 else 0.
+        dx=(offset_x,0.,back_x)[element['frame']]
         return basis(element)@np.array((dx,offset_y))
     return np.zeros(2)
 
@@ -279,6 +279,7 @@ def build(out):
               'frontal_head_local_x_offset':FRONT_HEAD_OFFSET,
               'hat_local_y_offset':HAT_LOCAL_Y_OFFSET,
               'hat_front_local_x_offset':HAT_FRONT_LOCAL_X_OFFSET,
+              'hat_back_local_x_offset':HAT_BACK_LOCAL_X_OFFSET,
               'lunacy_face_anchor':LUNACY_FACE_ANCHOR.tolist(),
               'lunacy_face_clips':sorted(LUNACY_FACE_CLIPS),
               'elbow_clips':sorted(REST_CLIPS),'ground_planes':planes,
@@ -300,7 +301,7 @@ def patch_hat_offset(source_zip,out_zip,offset_y=HAT_LOCAL_Y_OFFSET,offset_x=0.)
                 sym=names[e['symbol']].lower()
                 if sym!='swap_hat':continue
                 if e['frame'] in (0,1,2):
-                    delta=hat_offset(e,sym,offset_y,offset_x)
+                    delta=hat_offset(e,sym,offset_y,offset_x,back_x=0.)
                     if np.any(delta!=0.):
                         store(e,basis(e),xy(e)+delta)
                         patched+=1

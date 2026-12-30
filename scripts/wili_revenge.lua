@@ -1,6 +1,7 @@
 -- Visual companion to the existing revenge timer. The server only sends
 -- remaining tenths; peers follow their own displayed animation frames.
 local atlas = require "wili_revenge_atlas"
+local control = require "wili_revenge_control"
 local M = { builds = atlas.builds }
 local DUR = 13
 -- Ignition leads into idle frame zero at the same 20 Hz.
@@ -65,7 +66,7 @@ local function gait(anim, kind)
     return 0
 end
 
-local function pose(anim, state, t)
+local function pose(anim, state, t, history_only)
     -- Only a stop or its queued idle can inherit wind from the last run.
     -- All other clips, including attack and burn-out, interrupt it immediately.
     local settle = state.settle
@@ -76,7 +77,18 @@ local function pose(anim, state, t)
     local stab = anim:IsCurrentAnimation(prefix .. "guard_atk")
     if chain then state.linked = true
     elseif not stab or frame > 1 then state.linked = nil end
-    if t < IGNITE_TIME then return "in", math.min(IGNITE_FRAMES-1, math.floor(t*HZ)) end
+    if t < IGNITE_TIME then
+        if history_only then return end
+        local i = math.min(IGNITE_FRAMES-1, math.floor(t*HZ))
+        -- The last three ignition cels normally straighten into idle. Build
+        -- wind instead, using the first settling group from gentle to strong.
+        -- Re-evaluate the gait each tick so stopping mid-ignition still works.
+        if i >= IGNITE_FRAMES-3 then
+            local speed = gait(anim, "run")
+            if speed >= .75 then return "settle", IGNITE_FRAMES-1-i end
+        end
+        return "in", i
+    end
     if t >= DUR-1.2 then return "out", math.min(15, math.floor((t-DUR+1.2)*16/1.2)) end
     if stab then
         if state.linked and frame < 2 then return "next", frame end
@@ -105,8 +117,18 @@ local function pose(anim, state, t)
         state.settle = tick - tick%3 + 3
         return "run", i
     end
+    if history_only then return end
     if speed > .23 or gait(anim, "walk") > .35 then return "walk", math.floor(i/2) end
     return "idle", i
+end
+
+-- A dedicated server needs the previous run/attack even if nobody blinked
+-- during it. Keep only that history; leave moon, atlas and rendering to peers.
+local function track_history(inst)
+    local s = inst._wili_revenge_fx
+    if not s.started then return end
+    local t = GetTime() - s.started
+    if t < DUR-1.2 then pose(inst.AnimState, s, t, true) end
 end
 
 -- A blink is rendered later, possibly after the owner has changed pose or
@@ -238,10 +260,12 @@ function M.install(inst)
 end
 
 function M.stop(inst)
+    control.stop(inst)
     local s = inst._wili_revenge_fx
     if not s then return end
     s.started = nil
     if s.clock then s.clock:Cancel(); s.clock = nil end
+    if not s.render then clear(inst, s) end
     if inst:IsValid() then
         if s.remaining:value() ~= 0 then s.remaining:set(0) end
         if s.render then clear(inst, s) end
@@ -254,7 +278,14 @@ function M.start(inst)
     local started = GetTime()
     s.started = started
     s.remaining:set(DUR*10)
-    sync(inst)
+    if s.render then
+        sync(inst)
+    else
+        if not inst.components.updatelooper then inst:AddComponent("updatelooper") end
+        s.post = track_history
+        inst.components.updatelooper:AddPostUpdateFn(s.post)
+        track_history(inst)
+    end
     s.clock = inst:DoPeriodicTask(.5, function(player)
         local left = DUR - (GetTime() - started)
         if not player._wili_revenge_task or left <= 0 or
@@ -264,5 +295,6 @@ function M.start(inst)
             s.remaining:set(math.max(1, math.floor(left*10+.5)))
         end
     end)
+    control.start(inst)
 end
 return M

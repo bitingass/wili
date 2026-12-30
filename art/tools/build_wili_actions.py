@@ -16,6 +16,7 @@ from zipfile import ZipFile
 
 import build_wili_run_perspective as run
 import wili_guard
+import wili_hat_fit
 from wili_action_legs import check_ankles, fit_legs
 from wili_action_upper import fit_upper
 from wili_free_arm import check_arm_joins, check_swing, sync_free_arm
@@ -89,6 +90,8 @@ def verify_actions(folder):
         def read(name, facing=8):
             return run._decode_clip_record(data, lookup[name, facing][0])
 
+        if filename == BODY and not wili_hat_fit.is_fitted(data, lookup, names):
+            raise ValueError("Unfitted hat anchors in " + filename)
         check_joins(read, names, filename == BODY)
         wili_guard.check_guard(read, names, filename == BODY, run.HAT_SUFFIXES)
         rests = {}
@@ -139,6 +142,10 @@ def verify_actions(folder):
 
 
 def patch_bank(data, body):
+    if body:
+        # The secondary archive is also a native Wilson input. Do not seat
+        # hats there, or a full native rebuild would apply the offsets twice.
+        data = wili_hat_fit.refit(data)
     spans, lookup, _, names = run.index_clips(data)
     out = bytearray(data)
     stats = Counter(records=len(spans))

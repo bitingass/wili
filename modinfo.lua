@@ -31,7 +31,7 @@ local invincibility_rate_options = {}
 for percent = 0, 100 do
     invincibility_rate_options[#invincibility_rate_options + 1] = {
         description = percent == 0 and "关闭" or (percent == 13 and "13%（默认）" or percent .. "%"),
-        hover = "受到攻击时有" .. percent .. "%概率获得13秒无敌",
+        hover = "受到攻击时有" .. percent .. "%概率获得13秒无敌和免控",
         data = percent / 100
     }
 end
@@ -81,7 +81,7 @@ configuration_options = {{
 }, {
     name = "invincibility_rate",
     label = "无敌触发概率",
-    hover = "受到攻击时获得13秒无敌的概率，0%为关闭",
+    hover = "受到攻击时获得13秒无敌和免控的概率，0%为关闭",
     options = invincibility_rate_options,
     default = 0.13
 }, {

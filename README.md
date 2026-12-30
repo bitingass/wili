@@ -27,12 +27,12 @@
 
 1. **恩赐解脱**：葳丽擅长抓住敌人的弱点。使用白名单内的暗影／月亮近战武器或银月弯刀攻击时，有几率秒杀敌人（包括 BOSS）；概率可在 Mod 设置中调整（默认 4%，可关闭）。秒杀主目标时，带淡彩的月白轮廓和红黑轮廓会从目标身上短暂剥离。
 2. **突袭**：葳丽可以出其不意地攻击敌人。使用白名单内的月亮／暗影近战武器或银月弯刀攻击时，可从回旋镖射程内突袭，停在距目标中心约 1 个游戏单位处。已在该距离内时原地攻击。长距离瞬移会留下冷蓝残影并播放音效。复仇期间，残影会保留瞬移当刻的头焰形态和月相配色。原版武器卸下后恢复原始攻击距离，银月弯刀保留自身射程。
-3. **复仇**　受击时有概率获得 13 秒无敌。触发概率沿用世界的模组设置，默认 13%，可按 1% 一档在 0%–100% 之间调整。触发的第一击正常结算。触发瞬间，以葳丽为中心，半径 6 个游戏单位内可受惊的野生生物（包括中立动物）会恐慌 3 秒。玩家、玩家随从、驯养动物和首领不受影响。无敌期间再次受击不会刷新或打断效果，也不会损耗身上防具的耐久。主动攻击和燃料消耗照常。头焰随月相呈现黑红暗影或带淡彩的白色月光，无敌即将结束时从下往上熄灭。
+3. **复仇**　受击时有概率获得 13 秒无敌。触发概率沿用世界的模组设置，默认 13%，可按 1% 一档在 0%–100% 之间调整。触发的第一击正常结算。触发瞬间，以葳丽为中心，半径 6 个游戏单位内可受惊的野生生物（包括中立动物）会恐慌 3 秒。玩家、玩家随从、驯养动物和首领不受影响。无敌期间再次受击不会刷新或打断效果，也不会损耗身上防具的耐久。复仇期间免疫熊獾哈欠、昏睡、冰冻、电击、黏住和定身等控制，结束时恢复原有状态。主动攻击、使用帐篷或睡袋以及燃料消耗照常。头焰随月相呈现黑红暗影或带淡彩的白色月光，奔跑点燃时会逐渐向后飘。
 4. **夜行者**：葳丽更爱在黑暗中杀人。采用鼹鼠帽式个人夜视：地表黑夜（含满月）及洞穴中自动启用黑蓝色夜视，地表白天和黄昏不加滤镜；仅影响葳丽自己的画面，不为队友提供照明；生效时保留原版查理免疫，睡眠期间自动暂停以兼容冬季盛宴礼物，死亡使用原生幽灵视野，复活后自动恢复。
 5. **成熟**：没有什么事情能让葳丽感到害怕和高兴。夜晚神志下降速度为 0.1 倍，与怪物战斗负光环神志下降速度为 0.1 倍，采花不恢复神志（仍保留玫瑰扎伤）。
 6. **冷血者**：葳丽体温变化速率是正常人的两倍，但在酷暑和严寒中受到的伤害有所降低。
 7. **孤独**：葳丽在被陷害之后不再相信任何人。给猪人、兔人、石虾喂食物也不会和它们成为朋友；无法捡起切斯特的眼骨和哈奇的星空。
-8. **受击保护**：普通受击不会产生硬直，免疫攻击造成的击退、击飞和击倒；伤害仍正常结算。电击、睡眠唤醒与被吞噬或悬挂后的脱身流程保留原机制。
+8. **受击保护**：普通受击不会产生硬直，免疫攻击造成的击退、击飞和击倒；伤害仍正常结算。未触发复仇时，电击照常生效。睡眠唤醒与被吞噬或悬挂后的脱身流程保留原机制。
 9. **暗影与月亮造物**：拥有专属制作栏，可直接制作暗影／月亮相关材料（绝望石、纯粹恐惧、暗影碎布、月石、月亮碎片、注能月亮碎片、纯粹辉煌、亮茄外壳）、暗影／亮茄锻造台、各类宝石互转及唤月者魔杖。
 
 **触发概率**　秒杀、宝石生成和复仇无敌按玩家、按效果分别累计。每次判定未触发，下一次的触发概率就会提高，触发后该项重新累计。模组设置决定各项的长期平均概率，进度随角色存档保留。
@@ -63,9 +63,9 @@ Wili came from an all-female assassin alliance and was sent to the Constant afte
 - **Abilities**:
   1. Configurable chance to instantly kill enemies (including bosses) when attacking with eligible shadow/lunar melee weapons or her Silver Moon Scimitar. When the strike instantly kills the primary target, pearly white and red-black outlines briefly pull away from its body.
   2. Blink-strike to targets from boomerang range with eligible shadow/lunar melee weapons or her scimitar, stopping about 1 unit from the target's center. Wili stays put if already within that distance. Long blinks leave cold-blue afterimages and play a sound. During Revenge, each afterimage retains the flame shape and moon-phase colors Wili had when she blinked.
-  3. **Revenge** grants 13 seconds of invincibility after a hit, with a default chance of 13% (adjustable from 0% to 100% in 1% steps). The triggering hit resolves normally. When Revenge triggers, susceptible wild creatures within 6 units of Wili panic for 3 seconds, including neutral animals. Players, their followers, domesticated animals and bosses are unaffected. Further hits neither damage worn armor nor refresh or cancel the effect. Depending on the moon phase, black flames streaked with red or pearly white flames envelop Wili’s head. They burn out from the chin upward as invincibility ends.
+  3. **Revenge** grants 13 seconds of invincibility after a hit, with a default chance of 13% (adjustable from 0% to 100% in 1% steps). The triggering hit resolves normally. When Revenge triggers, susceptible wild creatures within 6 units of Wili panic for 3 seconds, including neutral animals. Players, their followers, domesticated animals and bosses are unaffected. Further hits neither damage worn armor nor refresh or cancel the effect. While Revenge is active, Wili resists Bearger’s yawn, forced sleep, freezing, electric stun, pinning and roots. She can still use tents and bed rolls. Depending on the moon phase, black flames streaked with red or pearly white flames envelop Wili’s head. They gradually trail behind her when ignited while running.
   4. **Personal Night Vision**: Dark-blue night vision activates automatically during surface night (including full moons) and at all times in caves, leaving surface day/dusk untouched. Does not illuminate the world for teammates; pauses while sleeping so Winter's Feast gifts can be delivered; preserves Charlie immunity and native ghost vision.
-  5. **Poise**: Ordinary hits do not stagger Wili, and combat knockback/knockdown are prevented. Damage still applies normally; electric stun, waking from sleep, and escape from swallowing or suspension keep vanilla behavior.
+  5. **Poise**: Ordinary hits do not stagger Wili, and combat knockback/knockdown are prevented. Outside Revenge, damage and electric stun still apply. Waking from sleep and escaping a creature that has swallowed or suspended Wili keep their usual behavior.
   6. **Composure**: Very slow sanity drain (`0.1x` night and negative aura), but picking flowers does not restore sanity.
   7. **Cold-Blooded**: Body temperature changes twice as fast, while overheating and freezing damage is reduced.
   8. **Solitary**: Cannot befriend pigmen, bunnymen, or rock lobsters, and cannot pick up Chester's Eye Bone or Hutch's Star-Sky.

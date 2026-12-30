@@ -68,28 +68,19 @@ local RUN = { run_pre = true, run_loop = true, run_pst = true }
 local WEAPON_RUN = {}
 for base in pairs(RUN) do WEAPON_RUN[base] = "wili_weapon_" .. base end
 
--- Corrections are opt-in for each prefab and build. A plain hat entry
--- never applies to a different skin, even when they share an inventory slot.
--- _ct and _fa centre the front, _ba the back, _fb and _bb both views.
--- _gf is for caddie caps. _sp has its own front and rear brim pivots.
+-- Regular crowns sit lower. Keep masks, eyepieces and open-top ornaments
+-- at half the extra depth (_ba and _fb); their artwork targets the face or
+-- full hair silhouette. The caddie and spiked hats have custom brim pivots.
 local HAT_FITS = {
     balloonhat = { base = "_ct" },
     bat_bosscorpsehat = { base = "_bb" },
-    deserthat = { base = "_fa" },
     dragonheadhat = { base = "_fa" },
-    earmuffshat = { base = "_ct" },
-    featherhat = { base = "_fa", featherhat_exotic = "_fa" },
-    footballhat = { base = "_ct", footballhat_hockey = "_fa" },
-    goggleshat = { base = "_fa" },
-    mask_ancient_handmaidhat = { base = "_ct" },
-    mask_dollbrokenhat = { base = "_ct" },
-    mask_dollhat = { base = "_ct" },
-    mask_kinghat = { base = "_fb" },
-    mask_mirrorhat = { base = "_fb" },
-    mask_princesshat = { base = "_fb" },
+    featherhat = { base = "_fa" },
+    footballhat = { base = "_ct", footballhat_hockey = "_fa",
+        footballhat_adventure = "_ba", footballhat_rw_gustree = "_ba" },
     mask_queenhat = { base = "_ba" },
     mask_treehat = { base = "_ba" },
-    mermhat = { base = "_fa" },
+    molehat = { base = "_fb", molehat_goggles = "_ba" },
     polly_rogershat = { base = "_fa" },
     rainhat = { rainhat_cowboy = "_ct" },
     tophat = { base = "_ct", tophat_minigolf_green = "_gf", tophat_minigolf_purple = "_gf", tophat_minigolf_red = "_gf", tophat_spiked = "_sp", tophat_western = "_ct" },
@@ -98,20 +89,43 @@ local HAT_FITS = {
     winterhat = { winterhat_plum_pudding = "_bb", winterhat_rooster = "_bb", winterhat_rooster_alt = "_bb" },
     yoth_knighthat = { base = "_ct" },
 }
+-- Inventory replicas can arrive before the open_top_hat tag is available.
+for _, prefab in ipairs({
+    "earmuffshat", "ruinshat", "flowerhat", "kelphat", "eyebrellahat",
+    "goggleshat", "mermhat", "alterguardianhat", "scrap_monoclehat",
+    "roseglasseshat", "ghostflowerhat", "shadow_thrall_parasitehat",
+}) do
+    HAT_FITS[prefab] = { base = "_ba" }
+end
+for _, prefab in ipairs({ "wathgrithrhat", "wathgrithr_improvedhat" }) do
+    HAT_FITS[prefab] = {
+        [prefab .. "_flower"] = "_ba", [prefab .. "_lunar"] = "_ba",
+        [prefab .. "_valkyrie"] = "_ba",
+    }
+end
+for _, prefab in ipairs({
+    "deserthat", "moonstorm_goggleshat", "nutrientsgoggleshat",
+    "plantregistryhat", "inspectacleshat", "eyemaskhat", "batnosehat",
+}) do
+    HAT_FITS[prefab] = { base = "_fb" }
+end
 local HAT_STYLES = { "_ct", "_sp", "_fa", "_ba", "_fb", "_bb", "_gf" }
 local function hat_suffix(inv)
     local hat = EQUIPSLOTS.HEAD and inv:GetEquippedItem(EQUIPSLOTS.HEAD)
-    local map = hat and HAT_FITS[hat.prefab]
-    if not map then return "" end
-    local build = hat.GetSkinBuild and hat:GetSkinBuild()
-    if build and build ~= "" and build ~= hat.prefab .. "_none" then
-        return map[build] or ""
+    if not (hat and hat.prefab) then return "" end
+    local map = HAT_FITS[hat.prefab]
+    if map then
+        -- Skin names can differ from their animation build. Unlisted skins
+        -- inherit their prefab's fit instead of reverting to the generic one.
+        local name = hat.GetSkinName and hat:GetSkinName()
+        local build = hat.GetSkinBuild and hat:GetSkinBuild()
+        local style = map[name] or map[build] or map[hat.skinname]
+        if style then return style end
     end
-    local name = hat.skinname or (hat.GetSkinName and hat:GetSkinName())
-    if name and name ~= "" and name ~= hat.prefab .. "_none" then
-        return map[name] or ""
-    end
-    return map.base or ""
+    if hat.HasTag and hat:HasTag("open_top_hat") then return "_ba" end
+    if map and map.base then return map.base end
+    if string.sub(hat.prefab, 1, 5) == "mask_" then return "_fb" end
+    return ""
 end
 
 local hat_gaits, variants_for = {}, {}
