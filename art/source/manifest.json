@@ -6,7 +6,7 @@
       "archive": "anim/wili.zip",
       "source": "anim/wili",
       "frames": 189,
-      "runtime_sha256": "1e05b22930436b9dc3bdb22202a777daebbd4935a992dde6646adfa9d736db26",
+      "runtime_sha256": "9fddadb44db25a17a5997031f5b558092e253c8b5dd456b0b7cbfdadd41175a9",
       "source_archive": "anim/wili/wili_drape.zip",
       "head_scale": 0.855,
       "hide_hairpigtails": true
@@ -199,7 +199,7 @@
   "blink_afterimage": {
     "archive": "anim/wili_blink_afterimage.zip",
     "builder": "art/tools/build_blink_afterimage.py",
-    "runtime_sha256": "0889fba671dd9fbafa973957a776e9798898d9020013b7dc391e5fc18541268c"
+    "runtime_sha256": "a00d226b8662886b3671506025466cf8a8d09e5b4478703bedeb14520cc98488"
   },
   "eclipse_shiv": {
     "archive": "anim/wili_eclipse_shiv.zip",

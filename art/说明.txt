@@ -42,10 +42,12 @@ python3 art/tools/build_wili_actions.py --install
 
 正背面斗篷
 正面和背面的披肩向两侧展开，肩头盖住袖根，下沿露出袖口。转身图只延伸靠近镜头的一边。专武攻击中随身体扭转的披肩沿用原有摆动，腰带和衣摆保持原位。build_wili_actions.py 按实际躯干图号将正面持刀侧的大臂和袖片排到披肩下面，保留前臂、手和刀的层次。
-日常构建直接使用 wili_drape.zip。重新调整披肩时，将 c2c6191 的 anim 目录放在 art/.work/before 和 art/.work/mantle 两处，从仓库根目录依次运行
-python3 art/tools/wili_mantle.py art/.work/before/wili.zip art/.work/mantle/wili.zip
+日常构建直接使用 wili_drape.zip。披肩原稿位于 art/source/illustrations/body/mantle.png，参考同目录的 torso-v1.png 重绘。第一行对应躯干 0、1、2，第二行对应 6、8、7。请保留透明画布大小和各图位置。六张图共用 atlas-0.tex 右下方的空白区，随动作变形的 45 帧按原有网格挂点取样。
+重新绘制披肩后，将 6387b39 的 anim/wili.zip 放在 art/.work/fitted/wili.zip，将当前的 anim/wili_body_fit.zip 与 anim/wili_scimitar_attack.zip 放在 art/.work/mantle 下。从仓库根目录依次运行
+python3 art/tools/build_wili_mantle.py art/.work/fitted/wili.zip art/.work/mantle/wili.zip
 python3 art/tools/build_wili_actions.py --source art/.work/mantle
-第一步只改人物网格，第二步整理动作图层并重建瞬移残影。检查 art/.work/actions 后，给第二条命令加 --install 可同步运行包和源文件。
+第一步生成贴图和纹理坐标，第二步校验动作并重建瞬移残影。检查 art/.work/actions 后，给第二条命令加 --install 可同步运行包和源文件。
+如需修改原有网格，可先用 wili_mantle.py 从 c2c6191 的人物包生成上述 fitted 输入，再运行这两步。
 
 全动作腿脚和持物摆臂校验
 python3 art/tools/build_wili_actions.py --verify-only
