@@ -740,6 +740,17 @@ def _extract_idle_pose(idle_frame: dict | None, names: dict[int, str], kind: str
     return pose
 
 
+def _ease_start_elbow(arm: tuple, idle: tuple, stride: tuple, t: float) -> tuple:
+    """Retime only the projected upper-arm length. Keep the shoulder, angle and wrist."""
+    sx, sy, ex, ey = arm[:4]
+    span = math.hypot(ex - sx, ey - sy)
+    if span < 1e-5:
+        return arm
+    length = _lerp(math.dist(idle[:2], idle[2:4]), math.dist(stride[:2], stride[2:4]), t)
+    scale = length / span
+    return sx, sy, sx + (ex - sx) * scale, sy + (ey - sy) * scale, *arm[4:]
+
+
 def _blend_poses(pose_a: dict, pose_b: dict, t: float, is_pst: bool = False) -> dict:
     """Smoothly blend two canonical poses (t=0 -> idle pose_a, t=1 -> run pose_b)."""
     out = {}
@@ -1305,6 +1316,15 @@ def apply_front_run_clip(
         for fi, fr in enumerate(frames):
             w = weights[fi]
             pose = _blend_poses(idle_pose, loop0_pose, w)
+            if kind == "wili_carry" and fi > 0:
+                # Match the rear start's easing without slowing the body or the hands.
+                # Equipped free arms inherit this reference through sync_free_arm.
+                arm_t = _smoothstep(fi / nframes)
+                for side in ("L", "R"):
+                    key = f"normal_{side}"
+                    pose[key] = _ease_start_elbow(
+                        pose[key], idle_pose[f"free_{side}"], loop0_pose[key], arm_t
+                    )
             _apply_pose_to_frame(fr, names, pose, kind, is_run_frame=(w > 0.35))
     elif sub == "run_pst":
         idle_pose = _extract_idle_pose(idle_ref_frame, names, kind)
