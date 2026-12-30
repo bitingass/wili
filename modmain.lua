@@ -475,27 +475,11 @@ end
 AddPrefabPostInit("flower", PreventWiliFlowerSanity)
 AddPrefabPostInit("flower_rose", PreventWiliFlowerSanity)
 
--- prevent cx picking up Chester's Eyebone
-local function PreventEyebonePickup(inst)
-    if inst and inst.components.inventory then
-        inst:ListenForEvent("itemget", function(inst, data)
-            if data.item and (data.item.prefab == "chester_eyebone" or data.item.prefab == "hutch_fishbowl") then
-                inst.components.inventory:DropItem(data.item)
-                WiliSilence.SayGameplayHint(inst, GLOBAL.GetString(inst, "ANNOUNCE_WILI_NO_FOLLOWERS"))
-            end
-        end)
-    end
-end
-
--- Apply the restriction to the custom character
-local function ApplyEyeboneRestriction(inst)
-    if inst.prefab == "wili" then
-        inst:DoTaskInTime(0, function()
-            PreventEyebonePickup(inst)
-        end)
-    end
-end
-AddPrefabPostInit("wili", ApplyEyeboneRestriction)
+local Solitary = require "wili_solitary"
+AddPrefabPostInit("wili", Solitary.install)
+AddPrefabPostInit("polly_rogershat", Solitary.hat)
+AddPrefabPostInit("salty_doghat", Solitary.hat)
+AddPrefabPostInit("cursed_monkey_token", Solitary.token)
 
 local PRD = require "wili_prd"
 local invincibility_rate = GetModConfigData("invincibility_rate")

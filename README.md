@@ -31,7 +31,7 @@
 4. **夜行者**：葳丽更爱在黑暗中杀人。采用鼹鼠帽式个人夜视：地表黑夜（含满月）及洞穴中自动启用黑蓝色夜视，地表白天和黄昏不加滤镜；仅影响葳丽自己的画面，不为队友提供照明；生效时保留原版查理免疫，睡眠期间自动暂停以兼容冬季盛宴礼物，死亡使用原生幽灵视野，复活后自动恢复。
 5. **成熟**：没有什么事情能让葳丽感到害怕和高兴。夜晚神志下降速度为 0.1 倍，与怪物战斗负光环神志下降速度为 0.1 倍，采花不恢复神志（仍保留玫瑰扎伤）。
 6. **冷血者**：葳丽体温变化速率是正常人的两倍，但在酷暑和严寒中受到的伤害有所降低。
-7. **孤独**：葳丽在被陷害之后不再相信任何人。给猪人、兔人、石虾喂食物也不会和它们成为朋友；无法捡起切斯特的眼骨和哈奇的星空。
+7. **孤独**：葳丽在被陷害之后不再相信任何人。给猪人、兔人、石虾喂食物也不会和它们成为朋友。切斯特的眼骨、哈奇的星空、波莉·罗杰的帽子和咸狗帽在拾取时都会被丢回地面，两顶帽子也无法穿戴。地上的诅咒饰品会跳过葳丽寻找其他玩家。主动拾取仍会受到诅咒。
 8. **受击保护**：普通受击不会产生硬直，免疫攻击造成的击退、击飞和击倒；伤害仍正常结算。未触发复仇时，电击照常生效。睡眠唤醒与被吞噬或悬挂后的脱身流程保留原机制。
 9. **暗影与月亮造物**：拥有专属制作栏，可直接制作暗影／月亮相关材料（绝望石、纯粹恐惧、暗影碎布、月石、月亮碎片、注能月亮碎片、纯粹辉煌、亮茄外壳）、暗影／亮茄锻造台、各类宝石互转及唤月者魔杖。
 
@@ -68,7 +68,7 @@ Wili came from an all-female assassin alliance and was sent to the Constant afte
   5. **Poise**: Ordinary hits do not stagger Wili, and combat knockback/knockdown are prevented. Outside Revenge, damage and electric stun still apply. Waking from sleep and escaping a creature that has swallowed or suspended Wili keep their usual behavior.
   6. **Composure**: Very slow sanity drain (`0.1x` night and negative aura), but picking flowers does not restore sanity.
   7. **Cold-Blooded**: Body temperature changes twice as fast, while overheating and freezing damage is reduced.
-  8. **Solitary**: Cannot befriend pigmen, bunnymen, or rock lobsters, and cannot pick up Chester's Eye Bone or Hutch's Star-Sky.
+  8. **Solitary**: Cannot befriend pigmen, bunnymen, or rock lobsters. Wili drops Chester's Eye Bone, Hutch's Star-Sky, Polly Roger's Hat, and Salty Dog's Hat on pickup and cannot wear either hat. Loose Accursed Trinkets skip Wili when seeking a player. Picking one up deliberately still applies the curse.
   9. **Shadow & Lunar Crafting**: Dedicated crafting tab for shadow/lunar materials, forges, gem conversions, and the Moon Caller's Staff.
 - **Trigger chances** — Instant kills, gem drops and Revenge each have a separate counter per player. Each unsuccessful roll raises the chance of triggering that effect on the next roll. A success resets its counter. Progress persists across saves, and the configured rates remain the long-term averages.
 - **Exclusive Weapon — Silver Moon Scimitar ("Forbidden Twins")**:
@@ -218,7 +218,7 @@ Wili came from an all-female assassin alliance and was sent to the Constant afte
 - **沉默刺客机制（取消角色语音交互）**：
   - 新增 `scripts/wili_silence.lua`，全面静音葳丽的所有角色人声音效（说话、受伤、死亡、打哈欠、表情/唱歌语音、落水惨叫、幽灵嚎叫/语声），移除原本借用的薇洛语音库且无 FMOD 缺音警告、不影响同服其他玩家。
   - 取消检查物品、自动播报、战斗喊话等所有普通台词气泡，并在 `wilson` / `wilsonghost` 状态机中拦截葳丽的 `ontalk` 说话与哑剧动作（避免借用韦斯哑剧手势），凸显刺客的沉默无言。
-  - 完整保留战斗/技能/环境音效（恩赐解脱秒杀音效、瞬移掠风声、掉宝石音效、专武觉醒合成音效、受击物理打击声等）、联机手动打字聊天（`Y/U`），以及关键玩法限制提示文字（专武升级需满级 4 级暗影槌、拒绝拾取切斯特眼骨/哈奇星空，均静默显示且无说话动作）。
+  - 完整保留战斗/技能/环境音效（恩赐解脱秒杀音效、瞬移掠风声、掉宝石音效、专武觉醒合成音效、受击物理打击声等）、联机手动打字聊天（`Y/U`），以及关键玩法限制提示文字（专武升级需满级 4 级暗影槌、拒绝拾取切斯特眼骨、哈奇星空及两顶随从帽，均静默显示且无说话动作）。
 - **「科技树全解锁」Mod 配置开关**：
   - 在 Mod 设置中新增 `unlock_tech_tree`（「科技树全解锁」）开关，默认 **开启**（保留科学 3 / 魔法 3 / 远古 4 科技加成），选择 **关闭** 时不再自带科技加成、按原版流程解锁科技（专属制作栏仍正常保留）。
 
