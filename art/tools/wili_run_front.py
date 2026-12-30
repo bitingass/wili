@@ -907,13 +907,11 @@ def _pair_arm_group(elems: list[dict], names: dict[int, str], layer_set: set[str
 
 def _is_free_carry_part(e: dict, symbol: str) -> bool:
     """Distinguish the screen-left sleeve from the item grip on ARM_carry."""
-    # Both upper arms face the same way after the correction. Their sprites
-    # differ, but the two skin overlays both use frame 0 at their own pivot.
-    if symbol == "arm_upper":
-        return e["frame"] == 0
-    if symbol == "arm_upper_skin":
+    # Both hands now inherit the empty swing's mirroring. The grip uses
+    # frame 1. Its two clothing overlays share frame 0 with the free arm.
+    if symbol in ("arm_upper_skin", "arm_lower_cuff"):
         return e["matrix"][4] < 0.0
-    return _det2(e["matrix"]) < 0.0
+    return symbol in ("arm_upper", "arm_lower", "hand") and e["frame"] == 0
 
 
 def _apply_pose_to_frame(frame: dict, names: dict[int, str], pose: dict, kind: str, is_run_frame: bool) -> None:

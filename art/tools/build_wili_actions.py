@@ -1,0 +1,184 @@
+"""Upgrade Wili's action banks and the native sprite fallback.
+
+Run after the stance/locomotion builder. Original and custom attack clips
+live in separate banks. Even an animation loaded by another mod must use
+the current boots when it requests the original artwork indices.
+"""
+from __future__ import annotations
+
+import argparse
+import hashlib
+import json
+import shutil
+from collections import Counter
+from pathlib import Path
+from zipfile import ZipFile
+
+import build_wili_run_perspective as run
+from wili_action_legs import check_ankles, fit_legs
+from wili_action_upper import fit_upper
+from wili_free_arm import check_swing, sync_free_arm
+
+ROOT = Path(__file__).resolve().parents[2]
+BODY = "wili_body_fit.zip"
+ATTACK = "wili_scimitar_attack.zip"
+BLINK = "wili_blink_afterimage.zip"
+BONES = {"leg": (9, 10), "foot": (7,)}
+TOGGLE_LAYERS = {"arm_normal", "head_hat", "head", "hair_pigtails", "swap_body"}
+
+
+def legacy(frame, names, name):
+    """Shock's X-ray cels show bones, not clothing."""
+    pairs = [(names[e["symbol"]], e["frame"]) for e in frame["elements"]
+             if names[e["symbol"]] in ("leg", "foot")]
+    if name == "shock" and pairs and all(
+            i in BONES[symbol] for symbol, i in pairs):
+        return False
+    return any(i < 20 for _, i in pairs)
+
+
+def verify_actions(folder):
+    """Check every clip, including equipment variants and the secondary bank.
+
+    This runs in --verify-manifest, so keep the read-only path stdlib-only.
+    """
+    allowed = {part: set().union(*(v[part] for v in run.FITTED_SPRITES.values()))
+               for part in BONES}
+    stances = set(run.BASE_RUN_CLIPS + run.BASE_IDLE_CLIPS + run.BASE_WALK_CLIPS)
+    count = Counter()
+    for filename in (BODY, ATTACK):
+        with ZipFile(folder / filename) as z:
+            data = z.read("anim.bin")
+        spans, lookup, _, names = run.index_clips(data)
+        for name, facing, start, stop in spans:
+            clip = run._decode_clip_record(data, start)
+            count["records"] += 1
+            # The stance builder uses its own contact and swing pivots.
+            stance = filename == BODY and run._split_hat_variant(name)[0] in stances
+            for i, frame in enumerate(clip["frames"]):
+                count["frames"] += 1
+                if not stance and name != "shock":
+                    check_ankles(frame, names, f"{filename} {name} ({facing}) #{i}")
+                for e in frame["elements"]:
+                    symbol, fid = names[e["symbol"]], e["frame"]
+                    if symbol not in allowed:
+                        continue
+                    if name == "shock" and fid in BONES[symbol]:
+                        continue
+                    if fid not in allowed[symbol] or names[e["layer"]].lower() in TOGGLE_LAYERS:
+                        raise ValueError(f"{filename} {name} ({facing}) #{i}: "
+                                         f"{symbol}:{fid} on {names[e['layer']]}")
+        if filename == BODY:
+            for facing in (8, 5, 2):
+                for suffix in ("", *run.HAT_SUFFIXES):
+                    def loop(family):
+                        key = f"wili_{family}_run_loop{suffix}", facing
+                        return run._decode_clip_record(data, lookup[key][0])
+
+                    empty = loop("carry")
+                    for family in ("carry", "weapon", "scimitar"):
+                        check_swing(loop(family), empty, names, family == "scimitar")
+                        count["run_loops"] += 1
+    return dict(count)
+
+
+def patch_bank(data, body):
+    spans, lookup, tail, names = run.index_clips(data)
+    out = bytearray(data[:24])
+    stats = Counter(records=len(spans))
+    for name, facing, start, stop in spans:
+        clip = run._decode_clip_record(data, start)
+        base, suffix = run._split_hat_variant(name)
+        stats["frames"] += len(clip["frames"])
+        for frame in clip["frames"]:
+            if legacy(frame, names, name):
+                fit_upper(frame, names, name, facing)
+                # Borrowed layers could hide a boot on equipping a hat or weapon.
+                for e in frame["elements"]:
+                    if names[e["symbol"]] in BONES and names[e["layer"]].lower() in TOGGLE_LAYERS:
+                        e["layer"] = e["symbol"]
+                fit_legs(frame, names, 1. if body else 1/1.1, name)
+                stats["fitted_frames"] += 1
+        if body and facing in (2, 8) and base in run.BASE_RUN_CLIPS:
+            phase = base.split("_")[-1]
+            ref = run._decode_clip_record(data, lookup[f"wili_carry_run_{phase}{suffix}", facing][0])
+            sync_free_arm(clip, ref, names, "scimitar" in base, phase)
+        record = run._encode_clip_record(clip)
+        if len(record) != stop - start:
+            raise ValueError(f"Unexpected structural change in {name} ({facing})")
+        stats["modified_records"] += int(record != data[start:stop])
+        out.extend(record)
+    out.extend(data[tail:])
+    return bytes(out), stats
+
+
+def patch_archive(src, dst):
+    with ZipFile(src) as z:
+        raw = z.read("anim.bin")
+        info = z.getinfo("anim.bin")
+    patched, stats = patch_bank(raw, src.name == BODY)
+    run._atomic_write_zip(dst, info, patched)
+    return dict(stats)
+
+
+def build(src, dst):
+    import build_wili_front_run_sprites as sprites
+    from build_blink_afterimage import build_archive
+
+    if src.resolve() == dst.resolve():
+        raise ValueError("Stage into a separate directory before installing")
+    dst.mkdir(parents=True, exist_ok=True)
+    with ZipFile(src / "wili.zip") as z:
+        build = sprites.parse_build_bin(z.read("build.bin"))
+        sprites.patch_fallbacks(build)
+        entries = [(i, sprites.serialize_build_bin(build) if i.filename == "build.bin"
+                    else z.read(i)) for i in z.infolist()]
+    with ZipFile(dst / "wili.zip", "w") as z:
+        for info, payload in entries:
+            z.writestr(info, payload)
+    sprites.verify_archive(src / "wili.zip", dst / "wili.zip")
+    for filename in (ATTACK, BODY):
+        print(filename, patch_archive(src / filename, dst / filename), flush=True)
+    swap = src / "swap_scimitar.zip"
+    build_archive(dst / BLINK, dst / "wili.zip", dst / BODY,
+                  swap if swap.exists() else ROOT / "anim/swap_scimitar.zip")
+
+
+def install(folder):
+    """Synchronize the runtime, editable mirrors and SHA-256 manifest."""
+    source = ROOT / "art/source"
+    path = source / "manifest.json"
+    manifest = json.loads(path.read_text(encoding="utf-8"))
+    character = next(e for e in manifest["animation_builds"] if e["archive"] == "anim/wili.zip")
+    attack = next(e for e in manifest["animation_only_archives"] if e["archive"] == f"anim/{ATTACK}")
+    body, blink = manifest["body_fit"], manifest["blink_afterimage"]
+    for record in (character, attack, body, blink):
+        archive = folder / Path(record["archive"]).name
+        shutil.copyfile(archive, ROOT / record["archive"])
+        record["runtime_sha256"] = hashlib.sha256(archive.read_bytes()).hexdigest()
+    shutil.copyfile(folder / "wili.zip", source / character["source_archive"])
+    with ZipFile(folder / "wili.zip") as z:
+        character["frames"] = int.from_bytes(z.read("build.bin")[12:16], "little")
+    with ZipFile(folder / ATTACK) as z:
+        (source / attack["source"]).write_bytes(z.read("anim.bin"))
+    body["action_builder"] = "art/tools/build_wili_actions.py"
+    blink.pop("source_archive", None)
+    blink.pop("reference_release", None)
+    path.write_text(json.dumps(manifest, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
+
+
+if __name__ == "__main__":
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--source", type=Path, default=ROOT / "anim")
+    parser.add_argument("--out", type=Path, default=ROOT / "art/.work/actions")
+    mode = parser.add_mutually_exclusive_group()
+    mode.add_argument("--install", action="store_true", help="Install verified output and update sources")
+    mode.add_argument("--verify-only", action="store_true", help="Check the two input banks without writing")
+    args = parser.parse_args()
+    if args.verify_only:
+        print(verify_actions(args.source))
+    else:
+        build(args.source, args.out)
+        print(verify_actions(args.out))
+        if args.install:
+            install(args.out)

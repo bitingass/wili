@@ -33,6 +33,7 @@ from zipfile import ZIP_DEFLATED, ZipFile
 
 from wili_run_back import apply_back_run_clip
 from wili_run_front import apply_front_run_clip
+from wili_free_arm import PARTS, sync_free_arm
 from wili_side_fit import apply_side_fit, clear_guard_boot, fit_side_arms
 from wili_stance import apply_stance
 
@@ -260,33 +261,26 @@ def _validate_patched_clip(
             if abs(m[6] - expected_z) > 1e-3:
                 z_errors += 1
 
-        # Verify determinant sign multisets match except for intentional perspective fixes:
-        #   - On f=2 carry/weapon pre/loop/pst[0..4], baseline ARM_carry free right arm (frame=0,
-        #     arm_upper/arm_upper_skin/arm_lower/arm_lower_cuff) had an inverted det>0 vs idle_loop[0]
-        #     and pst[5..7] (det<0); wili_run_back aligns it to idle's det<0 to remove shoulder flip pops.
-        #   - The front free sleeve on the carry layer now matches the idle shoulder.
-        #   - The two views have their own leg and foot frames. Check IDs and handedness below.
+        # The free arm now uses the handedness of the empty-hand frame.
+        # Compare everything else, including the actual grip, by slot.
         for key, osigns in orig_signs.items():
-            ln = names.get(key[0], "").lower()
-            sn = names.get(key[1], "").lower()
-            fr_idx = key[2]
-            if sn in ("leg", "foot") and facing in (2, 8):
+            layer, symbol, fid = key
+            sn = names[symbol]
+            if sn in ("leg", "foot"):
                 continue
             nsigns = new_signs.get(key, [])
             if sorted(osigns) == sorted(nsigns):
                 continue
-            carry_free = (
-                base_name.startswith(("wili_carry_run_", "wili_weapon_run_"))
-                and (not base_name.endswith("_pst") or fi < 5)
-                and ln == "arm_carry"
-                and fr_idx == 0
-            )
-            if carry_free and facing == 2 and sn in ("arm_upper", "arm_upper_skin", "arm_lower", "arm_lower_cuff"):
-                continue
-            if carry_free and facing == 8:
-                if sn == "arm_upper" and osigns == [-1] and nsigns == [1]:
-                    continue
-                if sn == "arm_upper_skin" and sorted(osigns) == [-1, 1] and sorted(nsigns) == [1, 1]:
+            if sn in PARTS and names[layer] != "ARM_normal" and len(osigns) == len(nsigns):
+                side = 1 if (facing == 8) == base_name.startswith("wili_scimitar_") else -1
+
+                def grip_signs(frame):
+                    return sorted(1 if _mat_det(e["matrix"]) > 0 else -1
+                                  for e in frame["elements"]
+                                  if (e["layer"], e["symbol"], e["frame"]) == key
+                                  and e["matrix"][4] * side < 0)
+
+                if grip_signs(ofr) == grip_signs(nfr):
                     continue
             det_errors += 1
 
@@ -363,8 +357,8 @@ def _check_stance(clips: dict, names: dict[int, str]) -> None:
                     raise ValueError(f"Discontinuous {symbol} in {name} facing={facing}")
 
 
-def patch_anim_bytes(data: bytes, *, side_only: bool = False) -> tuple[bytes, dict]:
-    """Build idle references first so that both gaits can use the fitted stance."""
+def index_clips(data: bytes):
+    """Index ANIM v4 without retaining millions of decoded elements."""
     magic, version, tot_elems, tot_frames, tot_events, count = struct.unpack_from("<4s5I", data)
     if magic != b"ANIM" or version != 4:
         raise ValueError(f"Unsupported anim.bin header: {magic!r} v{version}")
@@ -402,6 +396,13 @@ def patch_anim_bytes(data: bytes, *, side_only: bool = False) -> tuple[bytes, di
     if p != len(data):
         raise ValueError(f"Trailing bytes in anim.bin: {p} != {len(data)}")
 
+    return spans, span_by_key, hash_table_start, names
+
+
+def patch_anim_bytes(data: bytes, *, side_only: bool = False) -> tuple[bytes, dict]:
+    """Build idle references first so that both gaits can use the fitted stance."""
+    spans, span_by_key, hash_table_start, names = index_clips(data)
+    magic, version, tot_elems, tot_frames, tot_events, count = struct.unpack_from("<4s5I", data)
     # Pass 2: fit the standing clips before building any transitions.
     pose_facings = () if side_only else TARGET_FACINGS
     patched_map: dict[tuple[str, int], dict] = {}
@@ -437,7 +438,7 @@ def patch_anim_bytes(data: bytes, *, side_only: bool = False) -> tuple[bytes, di
             fit_side_arms(side, names, base, loop)
 
     # Pass 3: derive the front and rear running poses and hat variants.
-    for base_name in BASE_RUN_CLIPS:
+    for base_name in sorted(BASE_RUN_CLIPS):  # Build the empty swing before both weapon families.
         idle_name = _idle_clip_for_base(base_name)
         for fac in pose_facings:
             key = (base_name, fac)
@@ -455,6 +456,10 @@ def patch_anim_bytes(data: bytes, *, side_only: bool = False) -> tuple[bytes, di
                 nel = len(fr["elements"])
                 for idx, e in enumerate(fr["elements"]):
                     e["matrix"][6] = 10.0 * idx / nel - 5.0
+            phase = base_name.rsplit("_", 1)[1]
+            empty = transformed if base_name.startswith("wili_carry_") else patched_map[
+                f"wili_carry_run_{phase}", fac]
+            sync_free_arm(transformed, empty, names, base_name.startswith("wili_scimitar_"), phase)
             _validate_patched_clip(orig, transformed, names)
 
             patched_map[key] = transformed

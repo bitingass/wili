@@ -17,8 +17,8 @@ Packing & Binary Guarantees:
     (2 texels per world unit, 4px-aligned BC3 rects).
   - Packed ONLY into unused empty tiles of `atlas-head-tips.tex` (page 1, 2048x512).
   - `atlas-0.tex` is copied 100% BYTE-FOR-BYTE UNTOUCHED.
-  - All existing frame IDs (`leg:0..10`, `foot:0..7`, `headbase:0..3`, `hand:0..25`,
-    `torso:0..93`, etc.) and their vertices are preserved verbatim.
+  - Native leg and boot IDs reuse the new UVs with the original rig's pivots.
+    The electric shock skeleton, head, hands and all unrelated art stay intact.
   - Untouched 4x4 BC3 blocks of `atlas-head-tips.tex` mip 0 are spliced byte-identically
     from the source atlas (zero generational BC3 loss on `headbase:0..3` & `hand:13,25`),
     while mips 1..11 are cleanly regenerated via `art/tools/encode_ktex.py`.
@@ -955,6 +955,80 @@ def serialize_build_bin(build: dict) -> bytes:
     return bytes(data)
 
 
+# Native Wilson actions and other mods can play on the Wili skin without
+# going through our pose builder. Keep their frame numbers, including the
+# extra airborne foot poses in run_monkey_loop. The X-ray flash in shock
+# deliberately uses skeletal leg:9/10 and foot:7 and must remain independent.
+#
+# (donor, x, y, angle in degrees, local x scale, local y scale). Offsets are
+# in the old symbol's coordinates, not offsets from the frame's atlas box.
+_FALLBACKS = {
+    "leg": {
+        0: (21, -2.8, 0, 0, 1, 1),
+        1: (21, -4, 0, 0, 1, 1),
+        2: (21, 0, 0, 0, 1, 1),  # Far leg was a seven-pixel strip.
+        3: (24, -4, 0, 0, 1, 1),
+        4: (26, -1, 0, 0, 1, 1),
+        5: (21, -4, 3, 0, 1, 1),
+        6: (27, -2, 0, 0, 1, 1),
+        7: (27, -5, 0, -37, .96, .72),
+        8: (22, -1, 1, 6, 1, 1),
+    },
+    "foot": {
+        # Keep the standing sole edges at y=20, 24.9, 22.5 and 25.9.
+        0: (20, -4, 5, 0, 1, 1),
+        1: (26, -3.5, 3.5, -3.78, 1, 1),
+        2: (26, .7, 1.1, -3.78, .96, 1),
+        3: (22, -4, 10.9, 0, 1, 1),
+        # Turn the boot about the cuff for the three oblique toe poses.
+        4: (26, -18.5, -15, -28, -.88, .94),
+        5: (26, -7, 5, -24, .95, .96),
+        6: (26, .5, 8, 38, -.95, .96),
+        # Monkey leaps have a much wider X scale and a separate shoe pivot.
+        8: (24, -6, -17, 0, .76, 1),
+        9: (26, -8, -11, -15, .68, .9),
+        10: (24, -5, -13, -20, .86, 1),
+        11: (23, 9, 1, 0, .9, 1),
+    },
+}
+
+
+def patch_fallbacks(build: dict) -> None:
+    """Fit native frame IDs to the same artwork as the custom animations."""
+    vertices = build["vertices"]
+    symbols = {s["name"]: s for s in build["symbols"]}
+    for name, poses in _FALLBACKS.items():
+        frames = symbols[name]["frames"]
+        by_id = {f["frame"]: f for f in frames}
+        for fid, (donor, tx, ty, angle, sx, sy) in poses.items():
+            source = by_id[donor]
+            if fid not in by_id:
+                if name != "foot" or fid not in (8, 9, 10, 11):
+                    raise ValueError(f"Missing native frame {name}:{fid}")
+                by_id[fid] = dict(frame=fid, duration=1, vertex_start=len(vertices), vertex_count=6)
+                frames.append(by_id[fid])
+                vertices.extend([None] * 6)
+            target = by_id[fid]
+            if source["vertex_count"] != 6 or target["vertex_count"] != 6:
+                raise ValueError(f"Expected a single quad for {name}:{fid} and {name}:{donor}")
+            start = source["vertex_start"]
+            co, si = math.cos(math.radians(angle)), math.sin(math.radians(angle))
+            quad = []
+            for v in vertices[start:start + 6]:
+                # Match the precision of a donor read back from BILD v6.
+                x, y, z, u, uv_y, page = struct.unpack("<6f", struct.pack("<6f", *v))
+                quad.append((tx + co*sx*x - si*sy*y, ty + si*sx*x + co*sy*y, z, u, uv_y, page))
+            if sx < 0:
+                # Keep both triangles front-facing when mirroring the toe.
+                quad = [quad[j] for j in (0, 2, 1, 3, 5, 4)]
+            xs, ys = zip(*(v[:2] for v in quad))
+            target.update(x=(min(xs) + max(xs))/2, y=(min(ys) + max(ys))/2,
+                          w=max(xs) - min(xs), h=max(ys) - min(ys))
+            dst = target["vertex_start"]
+            vertices[dst:dst + 6] = quad
+        frames.sort(key=lambda f: f["frame"])
+
+
 def _patch_page1_ktex(orig_ktex: bytes, sprites: dict[tuple[str, int], Image.Image]) -> tuple[bytes, Image.Image]:
     """Paste custom sprites into empty 4px-aligned tiles of `atlas-head-tips.tex`.
 
@@ -1092,6 +1166,7 @@ def patch_wili_archive(
                 })
         sym["frames"].sort(key=lambda f: f["frame"])
 
+    patch_fallbacks(changed)
     new_build_bin = serialize_build_bin(changed)
     parsed_check = parse_build_bin(new_build_bin)
     total_frames = sum(len(s["frames"]) for s in parsed_check["symbols"])
@@ -1163,12 +1238,18 @@ def verify_archive(source_zip: Path, patched_zip: Path) -> dict:
 
         b_src = parse_build_bin(zs.read("build.bin"))
         b_pat = parse_build_bin(zp.read("build.bin"))
+        expected = copy.deepcopy(b_pat)
+        patch_fallbacks(expected)
+        if serialize_build_bin(expected) != zp.read("build.bin"):
+            raise ValueError("Missing or misregistered native leg or boot fallback")
 
         src_map = {s["name"]: {f["frame"]: f for f in s["frames"]} for s in b_src["symbols"]}
         pat_map = {s["name"]: {f["frame"]: f for f in s["frames"]} for s in b_pat["symbols"]}
         for sname, fdict in src_map.items():
             for fid, sfr in fdict.items():
                 if sname in CUSTOM_FRAME_IDS and fid in CUSTOM_FRAME_IDS[sname]:
+                    continue
+                if fid in _FALLBACKS.get(sname, {}):
                     continue
                 pfr = pat_map[sname][fid]
                 if pfr != sfr:
@@ -1241,7 +1322,8 @@ def verify_archive(source_zip: Path, patched_zip: Path) -> dict:
         "verified": True,
         "atlas0_byte_identical": True,
         "page1_untouched_blocks_bit_exact": True,
-        "existing_frames_verbatim": True,
+        "unrelated_frames_verbatim": True,
+        "native_fallbacks": sum(map(len, _FALLBACKS.values())),
         "build_check": build_check,
     }
 
@@ -1256,7 +1338,27 @@ def _extract_uv_sprite(build: dict, atlases: list[Image.Image], sym_name: str, f
     us = [v[3] * aw for v in verts]
     vs = [(1.0 - v[4]) * ah for v in verts]
     box = (round(min(us)), round(min(vs)), round(max(us)), round(max(vs)))
-    return atlas.crop(box), fr
+    sprite = atlas.crop(box)
+    # A rotated native alias is not an axis-aligned atlas crop. Invert the
+    # first triangle's map so offline previews retain its actual orientation.
+    if fid in _FALLBACKS.get(sym_name, {}) and verts[0][1] != verts[1][1]:
+        x, y = verts[0][:2]
+        dx1, dy1 = verts[1][0] - x, verts[1][1] - y
+        dx2, dy2 = verts[2][0] - x, verts[2][1] - y
+        det = dx1*dy2 - dy1*dx2
+        width, height = round(2*fr["w"]), round(2*fr["h"])
+        left = fr["x"] - fr["w"]/2 - x
+        top = fr["y"] - fr["h"]/2 - y
+
+        def axis(coords, offset):
+            d1, d2 = coords[1] - coords[0], coords[2] - coords[0]
+            a = (d1*dy2 - d2*dy1) / det
+            b = (d2*dx1 - d1*dx2) / det
+            return a*fr["w"]/width, b*fr["h"]/height, a*left + b*top + coords[0] - offset
+
+        affine = axis(us, box[0]) + axis(vs, box[1])
+        sprite = sprite.transform((width, height), Image.Transform.AFFINE, affine, Image.Resampling.BICUBIC)
+    return sprite, fr
 
 
 def _composite_part(
@@ -1337,7 +1439,7 @@ def render_comparison_sheet(patched_zip: Path, out_png: Path) -> None:
                     ly = py0 + v * sc
                     draw.line([(px0 - 32, ly), (px0 + 32, ly)], fill=(220, 50, 50, 255), width=2)
 
-        tag = "NEW" if is_new else "ORIG"
+        tag = "NEW" if is_new else "NATIVE"
         draw.text((cx + 8, cy + 6), f"[{tag}] {sym_name}:{fid} ({im.width}x{im.height}px)", fill=(20, 24, 34, 255))
         draw.text(
             (cx + 8, cy + 20),

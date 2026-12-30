@@ -15,7 +15,8 @@ import struct
 import zipfile
 from pathlib import Path
 
-from build_wili_hold_pickup import HOLD_CLIP_NAMES, parse_anim, patch_body_fit
+from build_wili_hold_pickup import HOLD_CLIP_NAMES, patch_body_fit
+from build_wili_run_perspective import index_clips
 import package_release as pr
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -79,8 +80,8 @@ def verify_build_archive(archive_path: Path, expected_clips: list[str] | None = 
             info["symbols"] = sym_cnt
             info["frames"] = frame_cnt
         if "anim.bin" in names:
-            parsed = parse_anim(z.read("anim.bin"))
-            clip_names = sorted({a["name"] for a in parsed["anims"]})
+            spans, _, _, _ = index_clips(z.read("anim.bin"))
+            clip_names = {name for name, *_ in spans}
             if expected_clips is not None:
                 missing = sorted(set(expected_clips) - set(clip_names))
                 if missing:
@@ -91,8 +92,8 @@ def verify_build_archive(archive_path: Path, expected_clips: list[str] | None = 
 
 def verify_body_fit_clips_lua(archive_path: Path, clips_lua: Path) -> int:
     with zipfile.ZipFile(archive_path) as z:
-        parsed = parse_anim(z.read("anim.bin"))
-    actual = {a["name"] for a in parsed["anims"]}
+        spans, _, _, _ = index_clips(z.read("anim.bin"))
+    actual = {name for name, *_ in spans}
     declared = set(re.findall(r'\["([^"]+)"\]\s*=\s*true', clips_lua.read_text(encoding="utf-8")))
     if actual != declared:
         raise ValueError(
@@ -148,8 +149,12 @@ def verify_manifest_only(manifest: dict) -> dict:
         )
         checked.append(record["archive"])
 
+    actions = None
     if "body_fit" in manifest:
         record = manifest["body_fit"]
+        if "action_builder" in record:
+            from build_wili_actions import verify_actions
+            actions = verify_actions(ROOT / "anim")
         path = ROOT / record["archive"]
         assert path.is_file(), record["archive"]
         if "runtime_sha256" in record:
@@ -176,6 +181,7 @@ def verify_manifest_only(manifest: dict) -> dict:
         "revision": manifest.get("revision"),
         "verified_art_resources": len(checked),
         "body_fit_unique_clips": clip_count,
+        "action_checks": actions,
         "runtime_files_in_manifest": len(runtime_names),
         "ok": True,
     }
@@ -225,22 +231,14 @@ def main():
         clip = (SOURCE / record["source"]).read_bytes()
         destination = output / record["archive"]
         destination.parent.mkdir(parents=True, exist_ok=True)
+        with zipfile.ZipFile(ROOT / record["archive"]) as runtime:
+            info = runtime.getinfo("anim.bin")
         with zipfile.ZipFile(destination, "w", zipfile.ZIP_DEFLATED) as archive:
-            archive.writestr("anim.bin", clip)
+            archive.writestr(info, clip)
         if args.verify_runtime:
             with zipfile.ZipFile(ROOT / record["archive"]) as runtime:
                 assert runtime.namelist() == ["anim.bin"] and runtime.read("anim.bin") == clip, record["archive"]
         checked.append(record["archive"])
-
-    blink = manifest["blink_afterimage"]["archive"]
-    if "source_archive" in manifest["blink_afterimage"]:
-        (output / blink).parent.mkdir(parents=True, exist_ok=True)
-        shutil.copyfile(SOURCE / manifest["blink_afterimage"]["source_archive"], output / blink)
-    else:
-        build_blink_afterimage(output / blink)
-    if args.verify_runtime:
-        assert (output / blink).read_bytes() == (ROOT / blink).read_bytes(), blink
-    checked.append(blink)
 
     shiv = manifest["eclipse_shiv"]["archive"]
     build_eclipse_shiv(output / shiv, variant="base")
@@ -273,7 +271,15 @@ def main():
         body_record = manifest["body_fit"]
         destination = output / body_record["archive"]
         destination.parent.mkdir(parents=True, exist_ok=True)
-        if body_record.get("prebuilt"):
+        if body_record.get("prebuilt") and "action_builder" in body_record:
+            # These prebuilt poses include manual corrections made after
+            # pickup synthesis. Reapply the final fitting pass, not an
+            # earlier generator which would undo the grip transitions.
+            from build_wili_actions import patch_archive, verify_actions
+            patch_archive(ROOT / body_record["archive"], destination)
+            if args.verify_runtime:
+                verify_actions(output / "anim")
+        elif body_record.get("prebuilt"):
             patch_body_fit(ROOT / body_record["archive"], destination, update_clips_lua=False)
         else:
             from build_wili_body_fit import build as build_body_fit
@@ -286,6 +292,17 @@ def main():
                 assert built.read("anim.bin") == existing.read("anim.bin"), body_record["archive"]
             verify_body_fit_clips_lua(ROOT / body_record["archive"], ROOT / body_record["clip_manifest"])
         checked.append(body_record["archive"])
+
+    blink = manifest["blink_afterimage"]["archive"]
+    if "source_archive" in manifest["blink_afterimage"]:
+        (output / blink).parent.mkdir(parents=True, exist_ok=True)
+        shutil.copyfile(SOURCE / manifest["blink_afterimage"]["source_archive"], output / blink)
+    else:
+        build_blink_afterimage(output / blink, output / "anim/wili.zip",
+                               output / manifest["body_fit"]["archive"], output / "anim/swap_scimitar.zip")
+    if args.verify_runtime:
+        assert (output / blink).read_bytes() == (ROOT / blink).read_bytes(), blink
+    checked.append(blink)
 
     if "eye_anim" in manifest:
         from build_wili_eye_anim import build_archive as build_eye_anim

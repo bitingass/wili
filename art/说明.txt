@@ -3,7 +3,7 @@ Wili 1.2.25 正式版美术源文件与校验说明
 人物外观、界面基础以 1.2.4 为底版。人物躯干与四肢放大 10%，武器尺寸保留。普通持物待机与跑动收肘 5°，小臂在上述比例上沿长度缩短 6%。正面头部微向左移、正面双眼按双脚垂线对称对齐，戴帽挂点下移 22 单位且正面微调 +7.5 单位居中。
 
 1.2.25 保留 176 个头焰图集包的分辨率和透明度，对不透明区域的颜色做近无损压缩。八个月相的点燃动画各有 16 帧，按每秒 20 帧播放。复仇期间的瞬移残影沿用本体的头焰。
-本版 wili_body_fit.zip 含 1101 个动画名。普通武器的奔跑动作单独适配空臂，背面收步与待机使用 hand 25。帽饰按物品和皮肤分别选择正背面挂点，未指定的款式保持原位。
+本版 wili_body_fit.zip 含 1101 个动画名。普通武器和弯刀的奔跑动作沿用同侧空手摆臂，背面收步与待机使用 hand 25。帽饰按物品和皮肤分别选择正背面挂点，未指定的款式保持原位。
 
 1.2.24 将头部和眼睛按头部挂点等比调整到原大小的 85.5%，隐藏发辫。wili_drape.zip 保存最终人物构建，build_wili_eye_anim.py 使用同一缩放比例。wili_body_fit.zip 的 wili_carry_run_pst 保留 8 帧，末帧对齐普通待机。
 复仇头焰存放在 176 个 wili_revenge_m*.zip 预编译包内，每包一张图集。scripts/wili_revenge_atlas.lua 将八个月相的动画帧映射到对应图集。停步时沿用每秒 20 帧的燃烧节奏，依次使用三张减弱风力的过渡帧。wili_blade_newmoon.zip 仅用于觉醒弯刀的无月前刺。
@@ -18,6 +18,14 @@ source/anim/wili/wili_drape.zip 保存本版人物素材。anim/wili_blade_trail
 source/ui：界面与物品栏图标源图（含普通/觉醒双形态 64×64 无损 ARGB 物品栏图标）。
 source/manifest.json：正式资源映射、剪辑清单与运行资源 SHA-256 哈希。
 tools：构建、补丁、校验与打包工具。
+
+全动作腿脚和持物摆臂校验
+python3 art/tools/build_wili_actions.py --verify-only
+逐帧检查 wili_body_fit 与 wili_scimitar_attack 的腿脚编号和可隐藏图层，核对常规双腿姿态的脚踝接缝，检查跑动时空闲手的图号、位置、旋转和遮挡。保留 shock 的电击骨骼。弯刀的跑动频率仍为普通跑动的 1.15 倍。
+
+更新动作后，在站姿、步态和拾取动作定稿后运行
+python3 art/tools/build_wili_actions.py
+默认输出到 art/.work/actions。确认后加 --install 可同步四个运行包、人物与专武源文件及清单。脚本将旧姿态适配到新版腿靴，对已适配的腿脚不重复调整。原生动画回退时，人物构建中的旧图号也引用新贴图。残影由当前人物、持刀动作和武器重新生成。
 
 纯校验（无需本机游戏目录或 NumPy，可在任意环境运行）：
 python3 art/tools/rebuild_assets.py --verify-manifest

@@ -1,8 +1,8 @@
 """Bake Wili's directional blink silhouettes from the current mod assets.
 
 Run from the repository: python art/tools/build_blink_afterimage.py
-Requires Pillow and NumPy. Reads the current Wili builds and private attack
-clips, and writes one standalone ANIM/BILD/KTEX archive to art/.work.
+Requires Pillow and NumPy. Reads the compiled Wili build and fitted attack
+poses, and writes one standalone ANIM/BILD/KTEX archive to art/.work.
 """
 import argparse
 import math
@@ -13,6 +13,7 @@ import numpy as np
 from PIL import Image
 
 import render_workshop_native as rig
+from build_wili_run_perspective import _decode_clip_record, index_clips
 from build_wili_scimitar_attack import serialize
 from dst_art_pipeline import hash_name, serialize_build
 from encode_ktex import encode_image
@@ -23,15 +24,34 @@ ALPHAS = (0.76, 0.58, 0.40, 0.24, 0.10)
 FACINGS = (8, 5, 2)  # Front, left/right shared via the game's horizontal flip, back.
 ORIGIN = (450, 880)
 SCALE = 2.0
+ANIM = rig.PROJECT / "anim"
+LEGACY_ATTACK = "wili_scimitar_atk"
+LEGACY_FRAME = 9  # Same zero-based pose as LEGACY_POSES in wili_blink_trail.lua.
 
 
-def render_pose(clip, facing, weapon, body, swap, names):
-    anim = next(a for a in clip if a["name"] == "wili_scimitar_atk" and a["facing"] == facing)
+def legacy_poses(path):
+    """Read three frames without expanding the full player bank into Python objects."""
+    with ZipFile(path) as archive:
+        data = archive.read("anim.bin")
+    _, lookup, _, names = index_clips(data)
+    frames = {}
+    for facing in FACINGS:
+        offset, _ = lookup[LEGACY_ATTACK, facing]
+        clip = _decode_clip_record(data, offset)
+        frames[facing] = clip["frames"][LEGACY_FRAME]
+    return frames, names
+
+
+def render_pose(pose, weapon, body, swap, names):
     overrides = {"swap_object": (swap, hash_name("swap_spear"))} if weapon else {}
+    for part in ("leg", "foot"):
+        key = hash_name(part)
+        if key not in body or sum(e["symbol"] == key for e in pose["elements"]) != 2:
+            raise ValueError(f"Blink pose needs both {part} sprites")
     absent = {text for key, text in names.items() if key not in body and text not in overrides}
     frame, missing = rig.render_frame(
-        anim["frames"][9], body, names, size=(1000, 1000), origin=ORIGIN, scale=SCALE,
-        hide_layers=("ARM_normal", "HEAD_HAT", "HAIR_HAT", "HAT"),
+        pose, body, names, size=(1000, 1000), origin=ORIGIN, scale=SCALE,
+        hide_layers=("ARM_normal", "HEAD_HAT", "HAIR_HAT", "HAT", "LANTERN_OVERLAY"),
         hide_symbols=absent, overrides=overrides,
     )
     if missing:
@@ -64,14 +84,16 @@ def moon_ink(sprite):
     return Image.fromarray(result)
 
 
-def make_assets():
-    body = rig.frame_lookup(rig.source_build("wili"))
-    swap = rig.frame_lookup(rig.source_build("swap_scimitar"))
-    bank = rig.anim_archive("wili_scimitar_attack.zip", rig.PROJECT / "anim")
+def make_assets(build_path, body_path, swap_path):
+    # Editable source PNGs predate the second atlas and the registered boot pivots.
+    # Use the same build and bank as the live equipped/alternate-head echoes.
+    body = rig.frame_lookup(rig.native_build(build_path.resolve()))
+    swap = rig.frame_lookup(rig.native_build(swap_path.resolve()))
+    frames, names = legacy_poses(body_path)
     poses = []
     for name in ("blink", "blink_scimitar"):
         for facing in FACINGS:
-            image, bbox = render_pose(bank["anims"], facing, name == "blink_scimitar", body, swap, bank["names"])
+            image, bbox = render_pose(frames[facing], name == "blink_scimitar", body, swap, names)
             poses.append((name, facing, image, bbox))
     padding = 5
     cell_width = max(im.width for _, _, im, _ in poses) + 2 * padding
@@ -106,8 +128,9 @@ def make_assets():
             "anim.bin": serialize(clips, names), "atlas-0.tex": encode_image(atlas)}
 
 
-def build_archive(out):
-    assets = make_assets()
+def build_archive(out, build_path=ANIM / "wili.zip", body_path=ANIM / "wili_body_fit.zip",
+                  swap_path=ANIM / "swap_scimitar.zip"):
+    assets = make_assets(build_path, body_path, swap_path)
     out.parent.mkdir(exist_ok=True, parents=True)
     with ZipFile(out, "w") as packed:
         for name, data in assets.items():
@@ -119,4 +142,7 @@ def build_archive(out):
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--out", type=Path, default=rig.PROJECT / "art/.work" / (BANK + ".zip"))
-    build_archive(parser.parse_args().out)
+    parser.add_argument("--build", type=Path, default=ANIM / "wili.zip")
+    parser.add_argument("--body", type=Path, default=ANIM / "wili_body_fit.zip")
+    args = parser.parse_args()
+    build_archive(args.out, args.build, args.body)
