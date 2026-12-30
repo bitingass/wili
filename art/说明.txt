@@ -40,6 +40,13 @@ python3 art/tools/build_wili_actions.py --install
 角色左脚在前、右脚在后。正面与背面均为画面右靴近、左靴远。主包两脚踝横向间距为 34.02，靴底投影高差为 11.5。近腿和靴子放大 5%，远腿和靴子缩小 5%，保留平底。备用攻击包按自身比例换算。
 运行 build_wili_actions.py 时，wili_guard.py 会同步待机、拔刀、走跑起停、攻击和拾取的衔接帧。侧面和走跑循环沿用原动作。
 
+正背面斗篷
+正面和背面的披肩向两侧展开，肩头盖住袖根，下沿露出袖口。转身图只延伸靠近镜头的一边。专武攻击中随身体扭转的披肩沿用原有摆动，腰带和衣摆保持原位。build_wili_actions.py 按实际躯干图号将正面持刀侧的大臂和袖片排到披肩下面，保留前臂、手和刀的层次。
+日常构建直接使用 wili_drape.zip。重新调整披肩时，将 c2c6191 的 anim 目录放在 art/.work/before 和 art/.work/mantle 两处，从仓库根目录依次运行
+python3 art/tools/wili_mantle.py art/.work/before/wili.zip art/.work/mantle/wili.zip
+python3 art/tools/build_wili_actions.py --source art/.work/mantle
+第一步只改人物网格，第二步整理动作图层并重建瞬移残影。检查 art/.work/actions 后，给第二条命令加 --install 可同步运行包和源文件。
+
 全动作腿脚和持物摆臂校验
 python3 art/tools/build_wili_actions.py --verify-only
 逐帧检查 wili_body_fit 与 wili_scimitar_attack 的腿脚编号和可隐藏图层，核对常规双腿姿态的脚踝接缝、正面待机站距和攻击、受击、拾取、拔刀时的接续位置，检查跑动时空闲手的图号、位置、旋转和遮挡。保留 shock 的电击骨骼。弯刀的跑动频率仍为普通跑动的 1.15 倍。

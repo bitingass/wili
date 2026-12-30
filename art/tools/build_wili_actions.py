@@ -20,6 +20,7 @@ from wili_action_legs import check_ankles, fit_legs
 from wili_action_upper import fit_upper
 from wili_free_arm import check_arm_joins, check_swing, sync_free_arm
 from wili_grip import ATTACK_EDGES, check_grip, join_attack
+from wili_mantle import FRONT_FRAMES
 from wili_stance import refine_stance
 from wili_stance_joins import check_front_idle, check_joins, join_actions, rest_changes
 
@@ -39,6 +40,37 @@ def legacy(frame, names, name):
             i in BONES[symbol] for symbol, i in pairs):
         return False
     return any(i < 20 for _, i in pairs)
+
+
+def _guard_mantle(clip, names, *, verify=False):
+    """Keep the blade shoulder under the front mantle, including mid-spin."""
+    if not clip["name"].startswith("wili_scimitar_"):
+        return
+    for i, frame in enumerate(clip["frames"]):
+        elements = frame["elements"]
+        # A side or rear spin briefly uses the front drawing.
+        torso = next((j for j, e in enumerate(elements)
+                      if names[e["symbol"]] == "torso" and e["frame"] in FRONT_FRAMES), None)
+        if torso is None:
+            continue
+        upper = [j for j, e in enumerate(elements) if names[e["layer"]] == "ARM_carry"
+                 and names[e["symbol"]] in ("arm_upper", "arm_upper_skin")]
+        if len(upper) != 2 or elements[upper[0]]["symbol"] == elements[upper[1]]["symbol"]:
+            raise ValueError(f"Missing blade shoulder pair in {clip['name']} ({clip['facing']}) #{i}")
+        if upper[0] > torso:
+            continue
+        if verify:
+            raise ValueError(f"Blade shoulder covers mantle in {clip['name']} ({clip['facing']}) #{i}")
+
+        # Foreground first. Keep the original depth slots and the order of
+        # everything else, including the forearm, glove and blade.
+        depths = [e["matrix"][6] for e in elements]
+        fixed = [e for j, e in enumerate(elements) if j not in upper]
+        slot = fixed.index(elements[torso]) + 1
+        fixed[slot:slot] = [elements[j] for j in upper]
+        elements[:] = fixed
+        for e, z in zip(elements, depths, strict=True):
+            e["matrix"][6] = z
 
 
 def verify_actions(folder):
@@ -62,6 +94,7 @@ def verify_actions(folder):
         rests = {}
         for name, facing, start, stop in spans:
             clip = run._decode_clip_record(data, start)
+            _guard_mantle(clip, names, verify=True)
             count["records"] += 1
             # Profile runs and walk cycles have separate shoe registration.
             base, suffix = run._split_hat_variant(name)
@@ -112,6 +145,7 @@ def patch_bank(data, body):
     guards = {}
 
     def store(clip):
+        _guard_mantle(clip, names)
         key = clip["name"], clip["facing"]
         start, stop = lookup[key]
         record = run._encode_clip_record(clip)
