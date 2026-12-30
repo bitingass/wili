@@ -20,7 +20,7 @@ from wili_action_legs import check_ankles, fit_legs
 from wili_action_upper import fit_upper
 from wili_free_arm import check_arm_joins, check_swing, sync_free_arm
 from wili_grip import ATTACK_EDGES, check_grip, join_attack
-from wili_mantle import FRONT_FRAMES
+from wili_mantle import BASE_FRAME, FRONT_FRAMES, follow_sleeves
 from wili_stance import refine_stance
 from wili_stance_joins import check_front_idle, check_joins, join_actions, rest_changes
 
@@ -50,7 +50,7 @@ def _guard_mantle(clip, names, *, verify=False):
         elements = frame["elements"]
         # A side or rear spin briefly uses the front drawing.
         torso = next((j for j, e in enumerate(elements)
-                      if names[e["symbol"]] == "torso" and e["frame"] in FRONT_FRAMES), None)
+                      if names[e["symbol"]] == "torso" and BASE_FRAME.get(e["frame"], e["frame"]) in FRONT_FRAMES), None)
         if torso is None:
             continue
         upper = [j for j, e in enumerate(elements) if names[e["layer"]] == "ARM_carry"
@@ -95,6 +95,7 @@ def verify_actions(folder):
         for name, facing, start, stop in spans:
             clip = run._decode_clip_record(data, start)
             _guard_mantle(clip, names, verify=True)
+            follow_sleeves(clip, names, verify=True)
             count["records"] += 1
             # Profile runs and walk cycles have separate shoe registration.
             base, suffix = run._split_hat_variant(name)
@@ -146,6 +147,7 @@ def patch_bank(data, body):
 
     def store(clip):
         _guard_mantle(clip, names)
+        follow_sleeves(clip, names)
         key = clip["name"], clip["facing"]
         start, stop = lookup[key]
         record = run._encode_clip_record(clip)

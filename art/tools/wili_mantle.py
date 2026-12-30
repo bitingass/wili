@@ -4,6 +4,7 @@ Replay with the character archive from c2c6191, before build_wili_actions.py.
 Only the upper cloth mesh changes. Both KTEX pages stay untouched.
 """
 from bisect import bisect_right
+from collections import defaultdict
 from pathlib import Path
 from zipfile import ZipFile
 
@@ -12,33 +13,32 @@ from zipfile import ZipFile
 FRONT_FRAMES = frozenset((0, 34, 35, 36, *range(45, 63), *range(71, 79), 82, 83))
 BACK_FRAMES = frozenset((6, 29, 30, 31, 66, 67, 79, *range(86, 94)))
 
-# Coordinates in the original torso, in world units. Each row gives (dx, dy)
-# at successive pins, from the left to the right. The inner pair stays on
-# the clasp / centre pleat. The two drawings have different centre lines.
+# Register the cloth to the top half of the sleeve, in local torso units.
+# The two innermost pins anchor the clasp and the rear V to the chest.
 Z = (0, 0)
 FRONT = (
-    (-29, -19, -13, -7, 8, 14, 20, 29),
+    (-29, -20, -14, -7, 13, 21, 30),
     [
-        (-71, Z, Z, Z, Z, Z, Z, Z, Z),
-        (-62, (-2, -2), (-2, -2), (-1, -2), Z, Z, (1, -2), (2, -2), (2, -2)),
-        (-54, (-16, -3), (-16, -3), (-9, -6), Z, Z, (7, -5), (14, -2), (14, -2)),
-        (-46, (-16, -2), (-16, -2), (-6, -2), Z, Z, Z, (13, -1), (16, -2)),
-        (-39, (-15, -3), (-11, -2), (-3, 0), Z, Z, Z, (10, -2), (16, -3)),
-        (-34, (-14, -4), (-6, -2), (-1, 0), Z, Z, Z, (7, -1), (15, -4)),
-        (-28, (-8, -4), (-2, -1), Z, Z, Z, Z, (3, -1), (12, -4)),
-        (-19, Z, Z, Z, Z, Z, Z, Z, Z),
+        (-71, Z, Z, Z, Z, Z, Z, Z),
+        (-62, (-5, -1), (-5, -1), (-2, -1), Z, Z, (5, -1), (5, -1)),
+        (-55, (-11, -2), (-11, -2), (-5, -2), Z, Z, (10, -2), (10, -2)),
+        (-45, (-11, -3), (-10, -3), (-4, -1), Z, Z, (9, -3), (10, -3)),
+        (-36, (-10, -4), (-7, -2), (-1, 0), Z, Z, (6, -2), (10, -4)),
+        (-29, (-9, -6), (-3, -2), Z, Z, Z, (3, -2), (9, -6)),
+        (-24, (-7, -7), Z, Z, Z, Z, Z, (6, -5)),
+        (-19, Z, Z, Z, Z, Z, Z, Z),
     ])
 BACK = (
     (-32, -23, -17, -9, 3, 11, 18, 29),
     [
-        (-74, Z, Z, Z, Z, Z, Z, Z, Z),
-        (-62, (-10, -7), (-10, -7), (-3, -7), Z, Z, (6, -7), (14, -7), (14, -7)),
-        (-55, (-11, -6), (-11, -6), (-3, -4), Z, Z, (5, -4), (16, -6), (17, -6)),
-        (-47, (-13, -4), (-13, -4), (-3, -2), Z, Z, (4, -2), (18, -4), (18, -4)),
-        (-40, (-14, -4), (-14, -4), (-1, -1), Z, Z, (2, -1), (16, -4), (18, -4)),
-        (-33, (-15, -6), (-9, -4), Z, Z, Z, Z, (10, -4), (17, -6)),
-        (-27, (-13, -9), (-4, -3), Z, Z, Z, Z, (5, -3), (15, -8)),
-        (-22, (-11, -11), (-1, -2), Z, Z, Z, Z, (1, -2), (12, -7)),
+        (-73, Z, Z, Z, Z, Z, Z, Z, Z),
+        (-63, (-9, -6), (-9, -6), (-3, -3), Z, Z, (4, -3), (12, -6), (12, -6)),
+        (-55, (-11, -6), (-11, -6), (-4, -3), Z, Z, (6, -3), (15, -6), (15, -6)),
+        (-46, (-10, -5), (-10, -5), (-3, -2), Z, Z, (4, -2), (12, -5), (13, -5)),
+        (-37, (-8, -7), (-6, -5), (-1, 0), Z, Z, (1, 0), (7, -5), (10, -7)),
+        (-29, (-5, -12), (-2, -8), Z, Z, Z, Z, (3, -6), (7, -12)),
+        (-23, (-4, -14), (-2, -9), Z, Z, Z, Z, (1, -4), (6, -12)),
+        (-19, (-3, -12), (-1, -7), Z, Z, Z, Z, Z, (3, -9)),
     ])
 
 
@@ -55,6 +55,134 @@ def _turn(direction, anchor, shoulder, tip_y):
 
 TURNS = {1: _turn(1, -4, 12, -31), 2: _turn(-1, -10, 8, -29),
          7: _turn(1, -4, 16, -22), 8: _turn(-1, -4, 16, -22)}
+
+
+# The were-moose transformation already requests the missing torso:99.
+# Leave the game's reserved poses alone. Five heights per sleeve let the
+# two shoulders move independently without an extra symbol or draw call.
+REST = 1
+POSES = {}
+for _base in (0, 6, 1, 2, 7, 8):
+    for _left in range(5) if _base not in (1, 7) else (REST,):
+        for _right in range(5) if _base not in (2, 8) else (REST,):
+            if (_left, _right) != (REST, REST):
+                POSES[_base, _left, _right] = 100 + len(POSES)
+BASE_FRAME = {v: k[0] for k, v in POSES.items()}
+
+
+def _lift(panel, left, right):
+    pins, rows = panel
+    # Vertices on the neck and waist stay fixed. The hanging points of the
+    # cloth travel farther than its shoulder line when the elbow rises.
+    def point(y, dx, dy):
+        if not dx:
+            return dx, dy
+        level = right if dx > 0 else left
+        weight = min(1., abs(dx)/6)
+        if panel is FRONT and 0 < dx <= 6 and y >= -36:
+            weight *= .4  # Protect the lower horn of the crescent.
+        drop = min(1., max(0., (y+66)/29))
+        # A foreshortened empty arm raises the cloth and draws it in.
+        # A weapon holds the elbow outwards instead.
+        if panel is FRONT and REST < level < 3.5:
+            amount = level - REST
+            return dx*(1-.265*amount*drop), dy-amount*weight*drop*4.05
+        amount = level - REST
+        if panel is BACK:
+            return dx*(1+amount*(.065-.15*drop)), dy-amount*weight*drop*2.5
+        return dx*(1+amount*.065), dy-amount*weight*drop*2.4
+
+    return pins, [(y, *(point(y, dx, dy) for dx, dy in row))
+                  for y, *row in rows]
+
+
+def _sleeves(frame, names, chest, base, clip):
+    from build_wili_run_perspective import _mat_inv_2d, _mat_mul_2d, _mat_det
+    if abs(_mat_det(chest["matrix"])) < .1:
+        return REST, REST
+    inv = _mat_inv_2d(chest["matrix"])
+    # The carry gaits are shared with empty hands. Follow the normal swing
+    # there, the visible carry chain for dedicated weapon and guard clips.
+    armed = clip.startswith(("wili_scimitar_", "wili_weapon_")) or (
+        clip.startswith("wili_carry_") and not clip.startswith(("wili_carry_run_", "wili_carry_walk_")))
+    hidden = "ARM_normal" if armed else "ARM_carry"
+    levels = [REST, REST]
+    best = [(True, float("inf"))] * 2
+    rear = base in (6, 7, 8)
+    for e in frame["elements"]:
+        if names[e["symbol"]] != "arm_upper":
+            continue
+        a, b, c, d, x, y = _mat_mul_2d(inv, e["matrix"])
+        side = int(x > 0)
+        if (side and base in (2, 8)) or (not side and base in (1, 7)):
+            continue
+        distance = abs(abs(x)-17) + abs(y+(59 if rear else 53))
+        # A few actions supply only one chain, or repeat the same arm on
+        # two layers. Prefer the visible chain closest to the sleeve root.
+        rank = (names[e["layer"]] == hidden, distance)
+        if rank >= best[side] or distance > 42:
+            continue
+        best[side] = rank
+        # Both sleeve drawings span y=-7..44. Sample the mid-sleeve,
+        # partway towards its visible outer edge, including mirrored arms.
+        sx = (1 if x > 0 else -1) * (1 if a > 0 else -1)
+        height = y + 18.5*d + sx*6*b
+        level = (-(48 if rear else 41)-height)/3.5
+        if base == 0 and e["frame"] == 1:
+            levels[side] = 4 if level > 1 else REST
+        else:
+            maximum = 3 if base == 0 else 4
+            levels[side] = max(0, min(maximum, REST+round(level)))
+    return tuple(levels)
+
+
+def follow_sleeves(clip, names, *, verify=False):
+    from build_wili_run_perspective import _split_hat_variant, BASE_IDLE_CLIPS
+    resting = _split_hat_variant(clip["name"])[0] in BASE_IDLE_CLIPS
+    initial = {}
+    for i, frame in enumerate(clip["frames"]):
+        for e in frame["elements"]:
+            if names[e["symbol"]] != "torso":
+                continue
+            k = BASE_FRAME.get(e["frame"], e["frame"])
+            if k not in (0, 6, 1, 2, 7, 8):
+                continue
+            pair = _sleeves(frame, names, e, k, clip["name"])
+            if resting:
+                # Keep breathing subpixel changes from toggling a cloth pose.
+                pair = initial.setdefault(k, pair)
+            target = POSES.get((k, *pair), k)
+            if verify and e["frame"] != target:
+                raise ValueError(f"Wrong sleeve pose in {clip['name']} ({clip['facing']}) #{i}")
+            if not verify:
+                e["frame"] = target
+
+
+
+def attack_lifts(folder):
+    """Read the arm pose for each existing animated scimitar cloth drawing.
+
+    These frames already have their own twist and skirt. Several strikes
+    share a drawing, so use its mean lift and retain its original number.
+    """
+    import build_wili_run_perspective as run
+    samples = defaultdict(list)
+    for name in ("wili_body_fit.zip", "wili_scimitar_attack.zip"):
+        with ZipFile(folder / name) as z:
+            data = z.read("anim.bin")
+        spans, _, _, names = run.index_clips(data)
+        for clip, _, start, _ in spans:
+            if not clip.startswith("wili_scimitar_") or "atk" not in clip:
+                continue
+            for frame in run._decode_clip_record(data, start)["frames"]:
+                for e in frame["elements"]:
+                    k = e["frame"]
+                    if names[e["symbol"]] != "torso" or k <= 10:
+                        continue
+                    if k in FRONT_FRAMES or k in BACK_FRAMES:
+                        base = 0 if k in FRONT_FRAMES else 6
+                        samples[k].append(_sleeves(frame, names, e, base, clip))
+    return {k: tuple(sum(v)/len(v) for v in zip(*poses)) for k, poses in samples.items()}
 
 
 def _strip(upper, lower):
@@ -122,7 +250,7 @@ def _fit(frame, src, mesh, panel):
     return result
 
 
-def fit_mantle(build):
+def fit_mantle(build, attacks=None):
     old = build['vertices']
     frames = next(s['frames'] for s in build['symbols'] if s['name'] == 'torso')
 
@@ -146,6 +274,8 @@ def fit_mantle(build):
         mesh = verts(f)
         if len(mesh) != (6 if base == k else 216) or mesh[0][3:] != source[base][0][3:]:
             raise ValueError(f"Unexpected torso UVs on frame {k}")
+        if attacks and k in attacks:
+            panel = _lift(panel, *attacks[k])
         updates[f['vertex_start']] = _fit(f, source[base], mesh, panel)
 
     if len(updates) != len(FRONT_FRAMES) + len(BACK_FRAMES) + len(TURNS):
@@ -156,6 +286,13 @@ def fit_mantle(build):
     for f in sorted(all_frames, key=lambda f: f["vertex_start"]):
         points = updates.get(f['vertex_start'], verts(f))
         f.update(vertex_start=len(result), vertex_count=len(points))
+        result.extend(points)
+    panels = {0: FRONT, 6: BACK, **TURNS}
+    for (base, left, right), fid in POSES.items():
+        f = dict(frame=fid, duration=1, vertex_start=len(result))
+        points = _fit(f, source[base], source[base], _lift(panels[base], left, right))
+        f['vertex_count'] = len(points)
+        frames.append(f)
         result.extend(points)
     build['vertices'] = result
 
