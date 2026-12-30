@@ -1,4 +1,4 @@
-"""Rebuild Wili's front (facing=8) and back (facing=2) running animations in anim/wili_body_fit.zip.
+"""Rebuild Wili's running animations in anim/wili_body_fit.zip.
 
 Replaces the front-facing (facing=8) and back-facing (facing=2) perspective, stride kinematics,
 crouch posture, arm/weapon silhouettes, draw order, and idle/pre/loop/pst transitions across all
@@ -7,8 +7,9 @@ three active Wili running clip families AND all seven hat-adjustment variants (1
   - wili_carry_run_{pre,loop,pst}     (+ _ct, _sp, _fa, _ba, _fb, _bb, _gf)
   - wili_weapon_run_{pre,loop,pst}    (+ _ct, _sp, _fa, _ba, _fb, _bb, _gf)
 
-All untouched clips (including side facing=5 runs, native run_*, idle/walk/attack/emote clips)
-are copied byte-for-byte verbatim. Hat variants preserve their exact local swap_hat transform
+The 72 side-view variants (facing=5) use dedicated running leg and boot sprites.
+Only their sprite indices change. Native run_*, idle, walk, attack and emote
+clips are copied verbatim. Hat variants preserve their exact local swap_hat transform
 R_rel = inv(M_hat_base) @ M_hat_variant relative to the transformed base clip (0.000px drift,
 including _sp brim rotation and pivot).
 
@@ -251,49 +252,50 @@ def _validate_patched_clip(
         #   - On f=2 carry/weapon pre/loop/pst[0..4], baseline ARM_carry free right arm (frame=0,
         #     arm_upper/arm_upper_skin/arm_lower/arm_lower_cuff) had an inverted det>0 vs idle_loop[0]
         #     and pst[5..7] (det<0); wili_run_back aligns it to idle's det<0 to remove shoulder flip pops.
-        #   - On f=2, foot:0/foot:3 is replaced by vertical straight-away foot:5 (or idle foot:3) while
-        #     keeping 1 det>0 & 1 det<0.
-        #   - On f=8, leg:0 and foot:0 are swapped to dedicated front-run sprites (leg:20..22, foot:20..21)
-        #     while keeping 1 det>0 & 1 det<0 on both leg and foot.
+        #   - The front free sleeve on the carry layer now matches the idle shoulder.
+        #   - The two views have their own leg and foot frames. Check IDs and handedness below.
         for key, osigns in orig_signs.items():
             ln = names.get(key[0], "").lower()
             sn = names.get(key[1], "").lower()
             fr_idx = key[2]
-            if sn == "foot" and facing == 2:
-                continue
-            if sn in ("leg", "foot") and facing == 8:
+            if sn in ("leg", "foot") and facing in (2, 8):
                 continue
             nsigns = new_signs.get(key, [])
-            if sorted(osigns) != sorted(nsigns):
-                is_back_carry_free_fix = (
-                    facing == 2
-                    and base_name.startswith(("wili_carry_run_", "wili_weapon_run_"))
-                    and ln == "arm_carry"
-                    and sn in ("arm_upper", "arm_upper_skin", "arm_lower", "arm_lower_cuff")
-                    and fr_idx == 0
-                )
-                if not is_back_carry_free_fix:
-                    det_errors += 1
-
-        if facing == 2:
-            # Verify f=2 feet always have exactly one det>0 (left) and one det<0 (right)
-            f_signs = sorted(
-                1 if _mat_det(e["matrix"]) > 0 else -1
-                for e in nfr["elements"]
-                if names.get(e["symbol"], "").lower() == "foot"
+            if sorted(osigns) == sorted(nsigns):
+                continue
+            carry_free = (
+                base_name.startswith(("wili_carry_run_", "wili_weapon_run_"))
+                and (not base_name.endswith("_pst") or fi < 5)
+                and ln == "arm_carry"
+                and fr_idx == 0
             )
-            if f_signs != [-1, 1]:
+            if carry_free and facing == 2 and sn in ("arm_upper", "arm_upper_skin", "arm_lower", "arm_lower_cuff"):
+                continue
+            if carry_free and facing == 8:
+                if sn == "arm_upper" and osigns == [-1] and nsigns == [1]:
+                    continue
+                if sn == "arm_upper_skin" and sorted(osigns) == [-1, 1] and sorted(nsigns) == [1, 1]:
+                    continue
+            det_errors += 1
+
+        # Start and stop transitions can still use the idle art. During the
+        # loop require the view-specific boot, so an oblique idle toe cannot
+        # accidentally replace a planted sole.
+        if facing == 8:
+            allowed = {"leg": (20, 21, 22), "foot": (20, 21)}
+            idle_frame = 0
+        else:
+            allowed = {"leg": (23, 24, 25), "foot": (22, 23, 24, 25)}
+            idle_frame = 3
+        if not base_name.endswith("_loop"):
+            allowed = {symbol: frames + (idle_frame,) for symbol, frames in allowed.items()}
+        for symbol, frames in allowed.items():
+            pair = [e for e in nfr["elements"] if names.get(e["symbol"], "").lower() == symbol]
+            for e in pair:
+                if e["frame"] not in frames:
+                    raise ValueError(f"Unexpected {symbol}:{e['frame']} in {name} facing={facing} frame={fi}")
+            if sorted(1 if _mat_det(e["matrix"]) > 0 else -1 for e in pair) != [-1, 1]:
                 det_errors += 1
-        elif facing == 8:
-            # Verify f=8 legs and feet each have exactly one det>0 and one det<0
-            for sym_check in ("leg", "foot"):
-                s_signs = sorted(
-                    1 if _mat_det(e["matrix"]) > 0 else -1
-                    for e in nfr["elements"]
-                    if names.get(e["symbol"], "").lower() == sym_check
-                )
-                if s_signs != [-1, 1]:
-                    det_errors += 1
 
     if finite_errors or det_errors or z_errors:
         raise RuntimeError(
@@ -303,8 +305,23 @@ def _validate_patched_clip(
     return {"frames": len(new_clip["frames"]), "det_errors": det_errors, "z_errors": z_errors}
 
 
-def patch_anim_bytes(data: bytes) -> tuple[bytes, dict]:
-    """Selectively rebuild target front/back running clips + all 7 hat variants in anim.bin."""
+def _apply_side_run_sprites(clip: dict, names: dict[int, str]) -> None:
+    """Use the bent-knee and boot artwork without changing any transforms."""
+    remap = {("leg", 4): 26, ("leg", 6): 27, ("foot", 2): 26}
+    for frame in clip["frames"]:
+        # The foot is shared with idle. Switch boots only on frames with
+        # running legs, leaving both idle ends of the transitions intact.
+        elements = frame["elements"]
+        if not any(names[e["symbol"]] == "leg" and e["frame"] in (4, 6, 26, 27) for e in elements):
+            continue
+        for e in elements:
+            key = names[e["symbol"]], e["frame"]
+            if key in remap:
+                e["frame"] = remap[key]
+
+
+def patch_anim_bytes(data: bytes, *, side_only: bool = False) -> tuple[bytes, dict]:
+    """Update side running sprites and optionally rebuild front and rear running poses."""
     magic, version, tot_elems, tot_frames, tot_events, count = struct.unpack_from("<4s5I", data)
     if magic != b"ANIM" or version != 4:
         raise ValueError(f"Unsupported anim.bin header: {magic!r} v{version}")
@@ -343,23 +360,31 @@ def patch_anim_bytes(data: bytes) -> tuple[bytes, dict]:
         raise ValueError(f"Trailing bytes in anim.bin: {p} != {len(data)}")
 
     # Pass 2: decode idle references (frame 0)
+    pose_facings = () if side_only else TARGET_FACINGS
     idle_refs: dict[tuple[str, int], dict] = {}
     for idle_name in set(IDLE_REF_FOR_PREFIX.values()):
-        for fac in TARGET_FACINGS:
+        for fac in pose_facings:
             if (idle_name, fac) not in span_by_key:
                 raise KeyError(f"Missing idle reference clip ({idle_name}, f={fac})")
             start, _ = span_by_key[(idle_name, fac)]
             idle_clip = _decode_clip_record(data, start)
             idle_refs[(idle_name, fac)] = idle_clip["frames"][0]
 
-    # Pass 3: decode & transform the 18 base clips, and derive all 126 hat variants
+    # Pass 3: remap the side sprites and rebuild the requested poses and hat variants.
     base_orig_map: dict[tuple[str, int], dict] = {}
     base_new_map: dict[tuple[str, int], dict] = {}
     patched_map: dict[tuple[str, int], dict] = {}
 
     for base_name in BASE_RUN_CLIPS:
+        # Preserve each side clip's original order, hat offsets and Z values.
+        for suffix in ("", *HAT_SUFFIXES):
+            key = (base_name + suffix, 5)
+            side = _decode_clip_record(data, span_by_key[key][0])
+            _apply_side_run_sprites(side, names)
+            patched_map[key] = side
+
         idle_name = _idle_clip_for_base(base_name)
-        for fac in TARGET_FACINGS:
+        for fac in pose_facings:
             key = (base_name, fac)
             if key not in span_by_key:
                 raise KeyError(f"Missing base run clip {key}")
@@ -417,8 +442,8 @@ def patch_anim_bytes(data: bytes) -> tuple[bytes, dict]:
 
     return payload, {
         "patched_records": len(patched_keys),
-        "base_clips_patched": len(BASE_RUN_CLIPS) * len(TARGET_FACINGS),
-        "hat_variant_records_patched": len(BASE_RUN_CLIPS) * len(HAT_SUFFIXES) * len(TARGET_FACINGS),
+        "base_clips_patched": len(BASE_RUN_CLIPS) * (len(pose_facings) + 1),
+        "hat_variant_records_patched": len(BASE_RUN_CLIPS) * len(HAT_SUFFIXES) * (len(pose_facings) + 1),
         "untouched_records_verbatim": untouched_count,
         "total_records": count,
         "anim_bin_bytes": len(payload),
@@ -444,13 +469,14 @@ def build_body_fit_zip(
     source_zip: Path,
     out_zip: Path,
     verify_idempotent: bool = False,
+    side_only: bool = False,
 ) -> dict:
     with ZipFile(source_zip) as z:
         raw = z.read("anim.bin")
         orig_info = z.getinfo("anim.bin")
-    payload, stats = patch_anim_bytes(raw)
+    payload, stats = patch_anim_bytes(raw, side_only=side_only)
     if verify_idempotent:
-        payload2, stats2 = patch_anim_bytes(payload)
+        payload2, stats2 = patch_anim_bytes(payload, side_only=side_only)
         # Float32 serialization can introduce tiny 1-ULP diffs on re-composition; verify <= 1e-3 max element drift
         if payload2 != payload:
             # Verify max numeric drift across all patched records
@@ -512,6 +538,11 @@ def main() -> None:
         help="Update body_fit.runtime_sha256 in art/source/manifest.json",
     )
     parser.add_argument(
+        "--side-only",
+        action="store_true",
+        help="Remap side running sprites without recalculating front or rear poses",
+    )
+    parser.add_argument(
         "--verify-idempotent",
         action="store_true",
         help="Run a second pass in memory to verify idempotency of the transform",
@@ -519,7 +550,9 @@ def main() -> None:
     args = parser.parse_args()
 
     target = BODY_FIT_ZIP if args.in_place else args.out
-    stats = build_body_fit_zip(args.source, target, verify_idempotent=args.verify_idempotent)
+    stats = build_body_fit_zip(
+        args.source, target, verify_idempotent=args.verify_idempotent, side_only=args.side_only,
+    )
     if args.update_manifest:
         update_manifest_hash(stats["zip_sha256"])
         stats["manifest_updated"] = str(MANIFEST_JSON)

@@ -1,33 +1,15 @@
-"""Generate and pack Wili's dedicated front-run leg & foot sprites into anim/wili.zip.
+"""Generate and pack Wili's running sprites for all three views into anim/wili.zip.
 
-Adds 5 custom front-perspective sprites matching INN's Don't Starve Together ink-and-wash
-art style and exact Wili costume palette (matte dark charcoal cloth/leather, midnight-navy
-knee-guard panel & boot instep straps, steel-charcoal toe-cap highlight, crisp black DST ink):
+The front and rear views use the same hip and ankle registration. A folded cloth cuff
+marks the widest part of the calf above a narrow ankle. The boot has a
+slightly turned-out toe, a fitted heel and a level sole in both contact poses.
 
-  - leg:20  Front High Knee-Drive
-            Sleek foreshortened upper thigh angling toward the camera + prominent
-            sculpted raised front knee-cap (bright moonlit navy-slate crown + bold
-            curved black under-knee crease & deep cast shadow) stepping sharply in
-            to a shorter, narrower, darker receding shin tucked behind/below the knee.
-            100% centered on x=0 (ZERO bowleg curve).
-  - leg:21  Front Mid-Stride / Grounded Leg
-            Sleek straight assassin leg matching leg:0's slender proportions with
-            crisp anatomical articulation: dark charcoal thigh -> angular midnight-navy
-            knee shield + dark curved knee crease -> Wili's signature flared upper-shin
-            wrap cuff -> slender tapered lower shin. 100% centered on x=0.
-  - leg:22  Front Trailing / Receding Push-Off Leg
-            Sleeker (~86% width), deeper shadow-shaded receding leg sharing leg:21's
-            registration so front-vs-back leg depth pops immediately at 1x zoom.
-  - foot:20 True Front-Facing Straight-Ahead Planted Assassin Boot
-            Sleek, symmetric straight-forward ninja boot pointing dead straight at the
-            camera (matching foot-v1.png proportions & palette): compact dark ankle cuff,
-            sleek curved midnight-navy instep strap, faceted steel-charcoal front toe-cap
-            with crisp center highlight & subtle navy rim, flat solid grounded sole at
-            y=+15.0. ZERO sideways toe, ZERO duck-foot twist, ZERO bowleg inward curl.
-  - foot:21 Front Lifted / Driving Boot
-            Sleek symmetric straight-forward mid-air boot pitched gently toe-down:
-            narrower tapered vamp, steeper downward-V navy instep strap, and subtle dark
-            rounded underside-sole tip at y=+15.5 (clearly airborne vs foot:20's flat sole).
+  - leg:20..22   Front knee drive, stance and trailing leg.
+  - leg:23..25   Rear reach, stance and recovery.
+  - foot:20..21  Front contact and swing.
+  - foot:22..25  Rear heel, roll, exposed sole and reach.
+  - leg:26..27   Side stride and folded knee.
+  - foot:26      Side boot with a level contact surface in the planted pose.
 
 Packing & Binary Guarantees:
   - Pure Python 3.12 + Pillow (no numpy).
@@ -40,8 +22,7 @@ Packing & Binary Guarantees:
   - Untouched 4x4 BC3 blocks of `atlas-head-tips.tex` mip 0 are spliced byte-identically
     from the source atlas (zero generational BC3 loss on `headbase:0..3` & `hand:13,25`),
     while mips 1..11 are cleanly regenerated via `art/tools/encode_ktex.py`.
-  - Idempotent: re-running against an already-patched archive replaces `leg:20..22` and
-    `foot:20..21` cleanly without duplicating frames or growing vertices.
+  - Re-running replaces the custom frames without growing the vertex table.
 
 Usage:
     # Prototype build + 4x comparison & mock-assembled inspection sheet:
@@ -104,7 +85,7 @@ NAVY_LIGHT = (65, 81, 120)
 NAVY_HI = (84, 102, 146)
 
 # Sprite geometry, 4px-aligned atlas placement (strictly inside unused tiles of
-# atlas-head-tips.tex with >=24px clearance from headbase:0..3 and hand:13,25),
+# atlas-head-tips.tex with >=8px clearance from headbase:0..3 and hand:13,25),
 # and documented anatomical anchor coordinates in local world space.
 SPRITE_SPECS: dict[tuple[str, int], dict] = {
     ("leg", 20): {
@@ -169,7 +150,7 @@ SPRITE_SPECS: dict[tuple[str, int], dict] = {
             "cuff_top_edge": (0.0, -1.6),
             "cuff_center": (0.0, 1.8),
             "sole_bottom_y": 15.0,
-            "sole_flat_span_x": (-4.8, 4.8),
+            "sole_flat_span_x": (-4.0, 4.0),
         },
     },
     ("foot", 21): {
@@ -189,9 +170,46 @@ SPRITE_SPECS: dict[tuple[str, int], dict] = {
     },
 }
 
-CUSTOM_FRAME_IDS: dict[str, tuple[int, ...]] = {
-    "leg": (20, 21, 22),
-    "foot": (20, 21),
+# Keep the same UV density, local origins and ankle positions in both views.
+for fid, pose, xy in (
+    (23, "reach", (1904, 16)), (24, "stance", (1984, 16)), (25, "kick", (1824, 336)),
+):
+    SPRITE_SPECS["leg", fid] = {
+        **SPRITE_SPECS["leg", 21], "name": f"leg_back_{pose}", "atlas_xy": xy,
+    }
+for fid, pose, xy in (
+    (22, "heel", (1664, 416)), (23, "roll", (1744, 416)),
+    (24, "sole", (1904, 336)), (25, "reach", (1984, 336)),
+):
+    SPRITE_SPECS["foot", fid] = {
+        **SPRITE_SPECS["foot", 20], "name": f"foot_back_{pose}", "atlas_xy": xy,
+        "anchors": {"ankle_pivot": (0.0, 0.0), "sole_bottom_y": 15.0},
+    }
+SPRITE_SPECS["foot", 22]["anchors"]["sole_flat_span_x"] = (-4.0, 4.0)
+
+# Side runs use the original bent-knee registration. The boot rotates about
+# its artwork's origin, with the leg meeting it at (0, 10) inside the shaft.
+SPRITE_SPECS["leg", 26] = {
+    "name": "leg_side_stride", "w": 48.0, "h": 42.0, "x": -14.0, "y": 14.0,
+    "atlas_xy": (1920, 412),
+    "anchors": {"hip_pivot": (0.0, 0.0), "knee_center": (-9.3, 24.5),
+                "ankle_center": (-29.0, 24.5)},
+}
+SPRITE_SPECS["leg", 27] = {
+    "name": "leg_side_fold", "w": 44.0, "h": 48.0, "x": -14.0, "y": 12.0,
+    "atlas_xy": (1648, 156),
+    "anchors": {"hip_pivot": (0.0, 0.0), "knee_center": (-25.0, 5.5),
+                "ankle_center": (-6.6, 25.0)},
+}
+SPRITE_SPECS["foot", 26] = {
+    "name": "foot_side_boot", "w": 38.0, "h": 26.0, "x": 8.0, "y": 13.0,
+    "atlas_xy": (1656, 264),
+    "anchors": {"ankle_center": (0.0, 10.0), "sole_y": 21.25, "sole_slope": 0.066},
+}
+
+CUSTOM_FRAME_IDS = {
+    name: tuple(fid for symbol, fid in SPRITE_SPECS if symbol == name)
+    for name in ("leg", "foot")
 }
 
 
@@ -463,672 +481,328 @@ class SpriteCanvas:
         return out
 
 
-# ---------------------------------------------------------------------------
-# Individual Sprite Painters (5 Front-Run Sprites — Sleek INN Proportions!)
-# ---------------------------------------------------------------------------
+# Running legs and boots. The rig mirrors each sprite for the opposite leg.
+# In both views negative local X is the outer edge of the leg.
 
-def render_leg_20() -> Image.Image:
-    """leg:20 — Front High Knee-Drive (INN-style faceted cloth fold & matte charcoal parity).
+def _render_leg(fid: int) -> Image.Image:
+    """Draw a bent cloth knee, a folded gaiter and a tapered boot shaft."""
+    spec = SPRITE_SPECS["leg", fid]
+    c = SpriteCanvas(spec, grain_seed=211)
+    rear = fid >= 23
+    far = fid in (22, 23)
+    drive = fid == 20
+    # Project the same cut of cloth onto the different knee and ankle
+    # positions. Keep the crease under the knee when the shin foreshortens.
+    knee = spec["anchors"]["knee_center"][1]
+    ankle = spec["anchors"]["ankle_center"][1]
+    width = 0.92 if far else 1.0
 
-    Sleek assassin silhouette matching orig leg:0's slender proportions (~11.5px thigh,
-    ~13.5-14px raised knee, ~9.5px tucked shin) with crisp faceted DST cloth planes:
-      - Matte dark-charcoal upper thigh (RGB ~32..46) with angled cloth crease
-      - Prominent angular/faceted raised front midnight-navy knee-fold (peak ~RGB(80,96,138))
-      - Bold dark curved under-knee crease (y=+28.4) + deep under-knee cast shadow
-      - Sharp silhouette step-in to a narrower, darker receding tucked shin (y=+28..+39.5)
-    100% centered on x=0 (ZERO bowleg curve); pivots & anchors unchanged.
-    """
-    spec = SPRITE_SPECS[("leg", 20)]
-    c = SpriteCanvas(spec, grain_seed=201)
+    reference = SPRITE_SPECS["leg", 21]["anchors"]
+    knee_y = reference["knee_center"][1]
+    shin = reference["ankle_center"][1] - knee_y
 
-    # 1. Slender receding tucked LOWER SHIN (~9.5px total width w/ 2.05wu ink -> inner ±2.7!)
-    shin_pts = [
-        (-2.5, 26.8),
-        (2.5, 26.8),
-        (2.9, 30.6),   # compact foreshortened upper-shin puttee tucked under knee
-        (2.5, 33.4),
-        (2.1, 36.6),
-        (1.5, 38.2),
-        (0.0, 38.5),
-        (-1.5, 38.2),
-        (-2.1, 36.6),
-        (-2.5, 33.4),
-        (-2.9, 30.6),
-    ]
-    shin_mask = c.faceted_mask(shin_pts, iters=1)
+    def project_y(y: float) -> float:
+        if y < knee_y:
+            return y + (knee - knee_y) * max(0.0, y / knee_y)
+        return knee + (y - knee_y) * (ankle - knee) / shin
 
-    # 2. Sleek matte upper thigh (~11.5px w/ ink -> inner ±3.6) expanding cleanly to
-    #    angular-faceted raised front knee (~13.5-14px w/ ink -> inner ±4.7)!
-    thigh_knee_pts = [
-        (-3.2, -5.0),
-        (-1.2, -6.2),
-        (1.2, -6.2),
-        (3.2, -5.0),
-        (3.6, 3.5),
-        (4.1, 13.5),
-        (4.8, 19.6),   # crisp angular raised knee fold jutting forward toward camera!
-        (4.6, 24.8),
-        (2.7, 27.6),
-        (0.0, 28.4),   # crisp bottom ridge of bent knee overlapping dark tucked shin
-        (-2.7, 27.6),
-        (-4.6, 24.8),
-        (-4.8, 19.6),
-        (-4.1, 13.5),
-        (-3.6, 3.5),
-    ]
-    thigh_mask = c.faceted_mask(thigh_knee_pts, iters=1)
+    def shape(points):
+        return [(x * width, project_y(y)) for x, y in points]
 
-    sil_mask = ImageChops.lighter(shin_mask, thigh_mask)
+    # The outside of the calf flares at the fold. The inner contour
+    # stays close to the shin, leaving clear space between passing legs.
+    trousers = c.faceted_mask(shape([
+        (-4.2, -5.5), (0, -6.0), (3.9, -4.0), (3.3, 10.0), (2.1, 16),
+        (3.5, 21.0), (2.3, 26.9), (2.1, 30), (-3.1, 29), (-3.4, 25.5),
+        (-5.2 if drive else -4.0, 21.7), (-2.9, 16.0), (-4.7, 9.0),
+    ]))
+    gaiter = c.poly_mask(shape([
+        (-5.35, 24.5), (-0.5, 26.0), (3.7, 24.0), (2.9, 28.0),
+        (3.8, 30.3), (2.5, 32.3), (1.7, 37.3), (2.0, 41.5),
+        (-1.7, 41.5), (-1.9, 37.7), (-3.65, 31.6), (-5.3, 32.0),
+        (-3.7, 28.0),
+    ]))
+    silhouette = ImageChops.lighter(trousers, gaiter)
 
-    # --- Paint Receding Tucked Lower Shin (deep recessed shadow behind raised knee) ---
-    shin_cuff = ImageChops.darker(
-        c.faceted_mask([(-3.2, 28.2), (3.2, 28.2), (3.0, 33.0), (0.0, 33.8), (-3.0, 33.0)], iters=1),
-        shin_mask,
-    )
-    shin_cast_shadow = c.poly_mask([(-5.0, 25.5), (5.0, 25.5), (4.5, 32.4), (-4.5, 32.4)])
-    shin_tip_plane = c.faceted_mask([(-1.2, 34.4), (1.2, 34.4), (1.0, 38.0), (-1.0, 38.0)], iters=1)
+    def panel(points, color, clip):
+        c.fill_region(ImageChops.darker(clip, c.poly_mask(shape(points))), color)
 
-    c.fill_region(
-        shin_mask,
-        base_rgb=(21, 22, 26),
-        overlays=[
-            (shin_cuff, (30, 31, 36), 0.35, 0.78),
-            (shin_tip_plane, (34, 36, 42), 0.45, 0.50),
-            (shin_cast_shadow, (8, 9, 13), 0.9, 0.94),
-        ],
-        grain_amp=0.06,
-    )
-    c.draw_ink_curve(
-        [(-2.7, 32.8), (0.0, 33.7), (2.7, 32.8)],
-        0.85, 1.15, 0.85, color=INK, clip_mask=shin_mask,
-    )
+    def stroke(points, size, color=INK):
+        c.draw_ink_curve(shape(points), 0.25, size, 0.35, color,
+                         clip_mask=silhouette, smooth=False)
 
-    # --- Paint Matte Dark-Charcoal Upper Thigh (matching orig leg:0 RGB ~32..46!) ---
-    # Angular planar cloth highlight (NO bright smooth cylinder!) so bright raised knee POPS!
-    thigh_plane_hi = c.faceted_mask([
-        (-1.8, -4.5), (1.8, -4.5), (2.3, 12.8), (0.0, 15.6), (-2.3, 12.8)
-    ], iters=1)
-    thigh_sh_l = c.poly_mask([(-6.0, -7.0), (-2.0, -7.0), (-2.6, 29.0), (-6.0, 29.0)])
-    thigh_sh_r = c.poly_mask([(2.0, -7.0), (6.0, -7.0), (6.0, 29.0), (2.6, 29.0)])
-
-    c.fill_region(
-        thigh_mask,
-        base_rgb=(35, 36, 40),
-        overlays=[
-            (thigh_plane_hi, (46, 47, 52), 0.75, 0.82),
-            (thigh_sh_l, (24, 25, 29), 0.85, 0.80),
-            (thigh_sh_r, (24, 25, 29), 0.85, 0.80),
-        ],
-        grain_amp=0.08,
-    )
-
-    # Crisp diagonal matte-charcoal trouser hem fold framing top of raised knee (orig leg:0 motif)
-    hem_band = ImageChops.darker(
-        c.faceted_mask([
-            (-4.6, 12.2), (-1.2, 15.4), (1.2, 15.4), (4.6, 12.2),
-            (5.0, 16.4), (1.8, 18.4), (-1.8, 18.4), (-5.0, 16.4),
-        ], iters=1),
-        thigh_mask,
-    )
-    hem_edge_hi = c.faceted_mask([
-        (-3.2, 15.4), (0.0, 16.6), (3.2, 15.4), (2.6, 17.6), (0.0, 18.2), (-2.6, 17.6)
-    ], iters=1)
-    c.fill_region(
-        hem_band,
-        base_rgb=(30, 31, 36),
-        overlays=[(hem_edge_hi, (50, 52, 58), 0.4, 0.72)],
-        grain_amp=0.07,
-    )
-
-    # --- HERO LANDMARK: Crisp Angular/Faceted Raised Front Navy Knee-Fold (ZERO round orb!) ---
-    # 3 distinct DST planar facets: bright top-front chevron ridge -> mid navy sides -> deep under-fold!
-    knee_pts = [
-        (-3.6, 19.2),
-        (-1.5, 17.3),
-        (1.5, 17.3),
-        (3.6, 19.2),
-        (4.2, 23.4),
-        (2.6, 27.1),
-        (0.0, 28.0),
-        (-2.6, 27.1),
-        (-4.2, 23.4),
-    ]
-    knee_mask = ImageChops.darker(c.faceted_mask(knee_pts, iters=1), thigh_mask)
-
-    # Facet 1: crisp angled top-front lit cloth plane catching moonlit highlight (peak ~RGB(80,96,138))
-    knee_top_facet = c.faceted_mask([
-        (-3.0, 19.6),
-        (-1.3, 18.0),
-        (1.3, 18.0),
-        (3.0, 19.6),
-        (3.3, 23.0),
-        (1.6, 24.4),
-        (0.0, 24.7),
-        (-1.6, 24.4),
-        (-3.3, 23.0),
-    ], iters=1)
-    # Facet 2: sharp linear bent-knee crease catch-light across the forward cloth fold (not a circle!)
-    knee_ridge_facet = c.faceted_mask([
-        (-2.4, 21.0),
-        (0.0, 20.2),
-        (2.4, 21.0),
-        (2.0, 23.3),
-        (0.0, 23.8),
-        (-2.0, 23.3),
-    ], iters=1)
-    # Facet 3: crisp angular underside shadow plane turning under the knee crease
-    knee_under_facet = c.faceted_mask([
-        (-4.4, 24.6), (0.0, 25.4), (4.4, 24.6), (4.4, 28.8), (-4.4, 28.8)
-    ], iters=1)
-
-    c.fill_region(
-        knee_mask,
-        base_rgb=(45, 57, 88),
-        overlays=[
-            (knee_top_facet, (67, 83, 122), 0.45, 0.90),
-            (knee_ridge_facet, (82, 98, 140), 0.35, 0.88),
-            (knee_under_facet, (22, 29, 47), 0.45, 0.90),
-        ],
-        grain_amp=0.08,
-    )
-
-    # Crisp internal DST ink lines (faceted angular cloth folds!)
-    c.draw_ink_curve(
-        [(-4.3, 12.2), (-1.8, 15.1), (0.0, 15.6), (1.8, 15.1), (4.3, 12.2)],
-        0.85, 1.15, 0.85, color=INK, clip_mask=thigh_mask, smooth=False,
-    )
-    c.draw_ink_curve(
-        [(-3.7, 19.1), (-1.5, 17.3), (1.5, 17.3), (3.7, 19.1)],
-        0.95, 1.25, 0.95, color=INK, clip_mask=thigh_mask, smooth=False,
-    )
-    c.draw_ink_curve(
-        [(-3.7, 19.1), (-4.2, 23.4), (-2.7, 27.1)],
-        0.85, 1.1, 0.95, color=INK, clip_mask=thigh_mask, smooth=False,
-    )
-    c.draw_ink_curve(
-        [(3.7, 19.1), (4.2, 23.4), (2.7, 27.1)],
-        0.85, 1.1, 0.95, color=INK, clip_mask=thigh_mask, smooth=False,
-    )
-
-    # BOLD CURVED BLACK UNDER-KNEE CREASE ARC separating bright raised knee from darker tucked shin!
-    c.draw_ink_curve(
-        [(-4.8, 24.8), (-2.8, 27.6), (0.0, 28.5), (2.8, 27.6), (4.8, 24.8)],
-        1.55, 2.25, 1.55, color=INK, clip_mask=sil_mask,
-    )
-
-    # Thicker authentic DST hand-inked outer silhouette contour (matches orig leg:0 ink weight!)
-    c.draw_outer_contour(sil_mask, thickness_wu=2.05, bottom_boost_wu=0.22, color=INK)
-    return c.downsample()
-
-
-def _render_straight_front_leg(spec: dict, receding: bool = False, grain_seed: int = 211) -> Image.Image:
-    """Sleek straight front leg matching orig leg:0's matte charcoal & slender ninja silhouette.
-
-    - leg:21 (receding=False): Mid-stride / grounded leg (thigh ~11.2px, sleek puttee wrap
-      ~12.2px, tapered ankle ~9.2px, fill_pct ~43%, matte charcoal + faceted navy knee).
-    - leg:22 (receding=True):  Trailing push-off leg with aligned contour (~94% width, maxW
-      ~11.5-12px so leg:21 <-> leg:22 swaps never pop in width) & deeper atmospheric shadow.
-    """
-    c = SpriteCanvas(spec, grain_seed=grain_seed)
-    ws = 0.94 if receding else 1.00  # aligned width so leg:21 <-> leg:22 never pops!
-
-    def spts(raw: list[tuple[float, float]]) -> list[tuple[float, float]]:
-        return [(x * ws, y) for x, y in raw]
-
-    # Slender DST silhouette: ~11.2px thigh -> ~11.2px knee -> sleek ~12.2px puttee fold -> ~9.2px ankle!
-    leg_pts = spts([
-        (-3.2, -5.0),
-        (-1.2, -6.2),
-        (1.2, -6.2),
-        (3.2, -5.0),
-        (3.6, 3.5),
-        (3.6, 13.5),
-        (3.6, 20.5),   # slender articulated knee
-        (3.2, 25.2),   # crisp below-knee crease pinch
-        (4.1, 27.4),   # sleek wrapped puttee upper fold (maxW ~12.2px w/ ink, NO chunky block!)
-        (3.8, 31.8),   # tapered puttee lower rim
-        (2.8, 33.4),   # clean step-in to sleek lower shin
-        (2.5, 38.6),
-        (1.9, 41.2),
-        (0.0, 41.6),   # ankle bottom (outer ink hits y=+43.5)
-        (-1.9, 41.2),
-        (-2.5, 38.6),
-        (-2.8, 33.4),
-        (-3.8, 31.8),
-        (-4.1, 27.4),
-        (-3.2, 25.2),
-        (-3.6, 20.5),
-        (-3.6, 13.5),
-        (-3.6, 3.5),
+    # Broad graphite planes and a narrow outer fold, like the side view.
+    c.fill_region(trousers, CHAR_DARK, [
+        (c.poly_mask(shape([(-5, 0), (0.5, 8), (-3.7, 21)])), CHAR_LIGHT, 0.8, 0.8),
+        (c.poly_mask(shape([(3, 4), (6, 25), (-1.7, 25)])), CHAR_DEEP, 0.6, 1.0),
     ])
-    sil_mask = c.faceted_mask(leg_pts, iters=1)
-
-    if receding:
-        base_thigh = (24, 25, 29)
-        hi_thigh = (34, 35, 40)
-        sh_edge = (14, 15, 19)
-        cuff_base = (27, 28, 33)
-        cuff_hi = (38, 39, 45)
-        shin_base = (19, 20, 24)
-        shin_hi = (28, 29, 35)
-        navy_b = (26, 34, 53)
-        navy_l = (38, 49, 75)
-        navy_s = (15, 21, 35)
+    stroke([(-4.4, 12), (-1.6, 15.7), (1.8, 13.3)], 1.15)
+    if rear:
+        # Knee hollow in shadow, with the compressed fabric above the calf.
+        fold = 19.1 if fid == 25 else 21.6
+        panel([(-5, fold - 3), (1, fold), (4, 17), (3, 26), (-4, 26)], CHAR_DEEP, trousers)
+        panel([(-4, 22.7), (2.9, fold), (0.4, 24.8), (-2, 26)], CHAR_MID, trousers)
+        stroke([(-4.4, fold - 1.9), (0.5, fold + 0.7), (4.1, fold - 1.3)], 1.8)
     else:
-        # Matte charcoal matching orig leg:0 (avg_fill_RGB ~(42,42,45), p90_lum ~51-55)
-        base_thigh = (36, 37, 41)
-        hi_thigh = (48, 49, 54)
-        sh_edge = (24, 25, 29)
-        cuff_base = (42, 43, 48)
-        cuff_hi = (58, 59, 65)
-        shin_base = (31, 32, 36)
-        shin_hi = (45, 46, 52)
-        navy_b = (44, 56, 86)
-        navy_l = (66, 81, 118)
-        navy_s = (22, 29, 47)
+        # The angled blue inset is confined to the outside of the knee.
+        panel([(-5.5, 18.7), (1.9, 15.1), (-0.9, 25.9), (-5.5, 24.5)], NAVY_DARK, trousers)
+        panel([(-4.6, 19.0), (-1.1, 17.8), (-3.0, 23.7)], NAVY_BASE, trousers)
+        stroke([(-5.2, 19.5), (1.9, 15.1), (-0.5, 24.4)], 1.45)
+        stroke([(-3.9, 24), (0.2, 25.6), (3.8, 22.9)], 1.3)
 
-    # --- 1. Matte Charcoal Thigh & Tapered Lower Shin ---
-    thigh_plane = c.faceted_mask(spts([
-        (-1.7, -4.5), (1.7, -4.5), (2.0, 14.5), (0.0, 16.5), (-2.0, 14.5)
-    ]), iters=1)
-    edge_l = c.poly_mask(spts([(-6.0, -8.0), (-1.9, -8.0), (-1.8, 44.0), (-6.0, 44.0)]))
-    edge_r = c.poly_mask(spts([(1.9, -8.0), (6.0, -8.0), (6.0, 44.0), (1.8, 44.0)]))
-    lower_shin_area = ImageChops.darker(
-        c.poly_mask(spts([(-6.0, 32.4), (6.0, 32.4), (6.0, 44.0), (-6.0, 44.0)])),
-        sil_mask,
-    )
-    shin_plane_hi = c.faceted_mask(spts([
-        (-1.1, 34.4), (1.1, 34.4), (0.9, 40.5), (-0.9, 40.5)
-    ]), iters=1)
-
-    c.fill_region(
-        sil_mask,
-        base_rgb=base_thigh,
-        overlays=[
-            (thigh_plane, hi_thigh, 0.7, 0.84),
-            (edge_l, sh_edge, 0.8, 0.80),
-            (edge_r, sh_edge, 0.8, 0.80),
-        ],
-        grain_amp=0.08 if not receding else 0.06,
-    )
-    c.fill_region(
-        lower_shin_area,
-        base_rgb=shin_base,
-        overlays=[
-            (shin_plane_hi, shin_hi, 0.5, 0.72),
-            (c.poly_mask(spts([(-5.0, 32.0), (5.0, 32.0), (5.0, 34.8), (-5.0, 34.8)])), INK, 0.6, 0.62),
-        ],
-        grain_amp=0.07,
-    )
-
-    # --- 2. Crisp Angular/Faceted Midnight-Navy Knee Panel (y=+17.6..+25.8) ---
-    knee_pts = spts([
-        (-2.8, 19.2),
-        (-1.0, 17.5),
-        (1.0, 17.5),
-        (2.8, 19.2),
-        (3.1, 22.8),
-        (1.9, 25.4),
-        (0.0, 25.9),
-        (-1.9, 25.4),
-        (-3.1, 22.8),
+    c.fill_region(gaiter, CHAR_DEEP, [
+        (c.poly_mask(shape([(-4.0, 27), (1.0, 30), (-0.8, 40), (-3.3, 37)])),
+         (54, 53, 55), 0.45, 0.95),
     ])
-    knee_mask = ImageChops.darker(c.faceted_mask(knee_pts, iters=1), sil_mask)
-    knee_top_facet = c.faceted_mask(spts([
-        (-2.2, 19.6), (-0.8, 18.2), (0.8, 18.2), (2.2, 19.6),
-        (2.3, 22.5), (0.0, 23.4), (-2.3, 22.5),
-    ]), iters=1)
-    knee_sh = c.poly_mask(spts([(-4.5, 23.6), (4.5, 23.6), (4.5, 27.0), (-4.5, 27.0)]))
-    c.fill_region(
-        knee_mask,
-        base_rgb=navy_b,
-        overlays=[
-            (knee_top_facet, navy_l, 0.4, 0.90),
-            (knee_sh, navy_s, 0.45, 0.84),
-        ],
-        grain_amp=0.08,
-    )
-
-    # --- 3. Sleek Wrapped Puttee Shin Fold (y=+26.2..+32.6, maxW ~12.2px, tapered!) ---
-    cuff_pts = spts([
-        (-3.5, 26.2),
-        (0.0, 27.0),
-        (3.5, 26.2),
-        (4.3, 27.6),
-        (3.9, 32.0),
-        (0.0, 32.9),
-        (-3.9, 32.0),
-        (-4.3, 27.6),
-    ])
-    cuff_mask = ImageChops.darker(c.faceted_mask(cuff_pts, iters=1), sil_mask)
-    cuff_ridge_facet = c.faceted_mask(spts([
-        (-3.1, 27.4), (0.0, 28.0), (3.1, 27.4), (2.9, 29.6), (0.0, 30.1), (-2.9, 29.6)
-    ]), iters=1)
-    cuff_bot_sh = c.poly_mask(spts([(-5.0, 30.6), (5.0, 30.6), (5.0, 33.8), (-5.0, 33.8)]))
-    c.fill_region(
-        cuff_mask,
-        base_rgb=cuff_base,
-        overlays=[
-            (cuff_ridge_facet, cuff_hi, 0.45, 0.82),
-            (cuff_bot_sh, CHAR_DEEP, 0.55, 0.78),
-        ],
-        grain_amp=0.08,
-    )
-
-    # --- 4. Crisp Internal DST Ink Seams ---
-    c.draw_ink_curve(
-        spts([(-3.7, 13.8), (-1.4, 16.7), (0.0, 17.3), (1.4, 16.7), (3.7, 13.8)]),
-        0.8, 1.1, 0.8, color=INK, clip_mask=sil_mask, smooth=False,
-    )
-    c.draw_ink_curve(
-        spts([(-2.8, 19.2), (-3.1, 22.8), (-2.0, 25.5)]),
-        0.75, 0.95, 0.75, color=INK, clip_mask=sil_mask, smooth=False,
-    )
-    c.draw_ink_curve(
-        spts([(2.8, 19.2), (3.1, 22.8), (2.0, 25.5)]),
-        0.75, 0.95, 0.75, color=INK, clip_mask=sil_mask, smooth=False,
-    )
-    c.draw_ink_curve(
-        spts([(-3.8, 25.5), (-1.6, 26.5), (0.0, 26.8), (1.6, 26.5), (3.8, 25.5)]),
-        1.1, 1.65, 1.1, color=INK, clip_mask=sil_mask,
-    )
-    c.draw_ink_curve(
-        spts([(-4.0, 31.8), (-1.6, 32.7), (0.0, 33.0), (1.6, 32.7), (4.0, 31.8)]),
-        0.95, 1.35, 0.95, color=INK, clip_mask=sil_mask,
-    )
-
-    # Thicker authentic DST hand-inked outer silhouette contour (matches orig leg:0!)
-    c.draw_outer_contour(sil_mask, thickness_wu=2.0, bottom_boost_wu=0.22, color=INK)
+    # A loose corner and two unequal facets give the cuff a direction
+    # even when only a few texels show below the hem.
+    panel([(-5.5, 24.6), (3.9, 28.0), (3.1, 33.0), (-5.5, 30.0)], (54, 51, 52), gaiter)
+    panel([(-5.5, 25.1), (1.3, 28.4), (-4.6, 29.3)], (105, 100, 95), gaiter)
+    panel([(-4.2, 27.3), (3.9, 24.0), (2.2, 28.6), (0, 29.5)], (78, 74, 72), gaiter)
+    stroke([(-5.7, 24.2), (-0.9, 26.2), (4.1, 23.8)], 1.7)
+    stroke([(-4.9, 29.5), (0, 27.9), (3.6, 25.9)], 1.1)
+    stroke([(-5.5, 30.9), (-1.3, 31.4), (3.6, 33.4)], 1.65)
+    stroke([(-2.2, 32.2), (-1.65, 34.0), (-1.15, 37.5)], 1.1, (80, 78, 77))
+    if far:
+        c.img = ImageChops.multiply(c.img, Image.new("RGBA", c.img.size, (188, 192, 198, 255)))
+    c.draw_outer_contour(silhouette, thickness_wu=1.48, bottom_boost_wu=0.12)
     return c.downsample()
 
 
-def render_leg_21() -> Image.Image:
-    """leg:21 — Front Mid-Stride / Grounded Leg."""
-    return _render_straight_front_leg(SPRITE_SPECS[("leg", 21)], receding=False, grain_seed=211)
+def _finish_boot(c: SpriteCanvas, mask: Image.Image, planted: bool) -> Image.Image:
+    c.draw_outer_contour(mask, thickness_wu=1.6, bottom_boost_wu=0.2)
+    if planted:
+        # Limit the final ink edge to the contact plane. The full-width
+        # bottom of the heel and toe box must survive downsampling to BC3.
+        upper = c.poly_mask([(-12, -5), (12, -5), (12, 14.9), (-12, 14.9)])
+        c.img.putalpha(ImageChops.darker(c.img.getchannel("A"), upper))
+    return c.downsample()
 
 
-def render_leg_22() -> Image.Image:
-    """leg:22 — Front Trailing / Receding Push-Off Leg."""
-    return _render_straight_front_leg(SPRITE_SPECS[("leg", 22)], receding=True, grain_seed=222)
+def _render_front_boot(fid: int) -> Image.Image:
+    """A narrow throat opens into a turned-out, bevelled toe box."""
+    c = SpriteCanvas(SPRITE_SPECS["foot", fid], grain_seed=301)
+    planted = fid == 20
+    # Keep the outer corner of the toe visible in flight. The inner edge
+    # is nearly vertical and stays clear of the other foot as it passes.
+    top = [(-2.15, 1.1), (2.1, -0.65), (1.9, 3.1), (2.9, 5.9)]
+    if planted:
+        lower = [(3.6, 9.0), (3.65, 12.3), (3.25, 13.65), (-4.8, 13.65),
+                 (-6.6, 12.9), (-6.65, 11.8), (-5.5, 8.4)]
+    else:
+        lower = [(3.2, 9.2), (2.7, 12.3), (1.7, 13.1), (-3.9, 13.7),
+                 (-5.8, 13.1), (-6.1, 11.2), (-5.2, 8.5)]
+    mask = c.poly_mask(top + lower + [(-2.8, 4.3), (-1.9, 2.5)])
+    c.fill_region(mask, CHAR_DARK, [
+        (c.poly_mask([(-2.0, 0.0), (0.5, 0), (-3.7, 7)]), (57, 55, 55), 0.4, 0.95),
+        (c.poly_mask([(1.9, 0.5), (5, 9.7), (-0.2, 9.5)]), CHAR_DEEP, 0.35, 0.9),
+    ])
+    # A single diagonal leather binding continues the line of the side boot.
+    strap = [(-4.7, 5.2), (0.3, 6.5), (3.4, 8)]
+    c.draw_ink_curve(strap, 4.0, 4.3, 3.8, clip_mask=mask)
+    c.draw_ink_curve(strap, 1.8, 2.0, 1.3, NAVY_DARK, clip_mask=mask)
+    c.draw_ink_curve([(-4.0, 4.5), (-1.3, 5.2), (1.3, 6.4)],
+                     0.15, 0.85, 0.2, NAVY_LIGHT, clip_mask=mask)
+    # The point on the side-view boot reads as a ridge here. Keep the
+    # weight on a flat sole, with the highlight above its outer corner.
+    ridge = 7.2 if planted else 7.9
+    cap = c.poly_mask([(-7, ridge - 0.6), (-3.6, ridge), (1.2, ridge + 1.35),
+                       (4.8, 12.1), (-6.8, 13.1)])
+    c.fill_region(ImageChops.darker(mask, cap), (55, 54, 58), [
+        (c.poly_mask([(-6.6, 11.9), (-3.4, ridge), (-0.5, 9.1)]), (99, 97, 100), 0.28, 1.0),
+        (c.poly_mask([(-6.0, 12.4), (0.5, 10.0), (4.0, 12.8)]), (36, 36, 41), 0.3, 0.92),
+    ])
+    c.draw_ink_curve([(-6.1, ridge - 0.5), (-3.6, ridge), (1.0, ridge + 1.45), (3.7, 11.6)],
+                     0.65, 1.05, 0.3, clip_mask=mask)
+    c.draw_ink_curve([(-6.9, 12.7), (-0.7, 12.0), (4, 11.65 if planted else 10.6)],
+                     0.7, 1.25, 1.2, clip_mask=mask, smooth=False)
+    return _finish_boot(c, mask, planted)
 
 
-def render_foot_20() -> Image.Image:
-    """foot:20 — True Front-Facing Straight-Ahead Planted Assassin Boot.
+def _render_rear_boot(fid: int) -> Image.Image:
+    """Show the heel counter at reach and the two sole pads as the foot rolls."""
+    c = SpriteCanvas(SPRITE_SPECS["foot", fid], grain_seed=330)
+    planted, far = fid == 22, fid == 25
+    if planted or far:
+        edge = [(-2.15, 0.95), (2.0, -0.6), (1.6, 3.5), (3.25, 6.8)]
+        if planted:
+            edge += [(3.9, 11.3), (3.6, 13.6), (-4.4, 13.6), (-5.4, 12.1),
+                     (-5.4, 10.1), (-3.3, 8.3)]
+        else:
+            edge += [(3.7, 11.2), (2.9, 13.0), (-3.5, 13.35), (-4.6, 12.0),
+                     (-4.6, 10.3), (-3.2, 8.7)]
+        mask = c.poly_mask(edge + [(-3.5, 6.4), (-2.0, 3.0)])
+        c.fill_region(mask, CHAR_DARK, [
+            (c.poly_mask([(-3.9, 4.3), (0, 7.0), (-2.0, 12.2)]), (76, 73, 72), 0.4, 1.0),
+            (c.poly_mask([(0, 2.2), (5.0, 4), (4, 12.3), (1.4, 10.5)]), CHAR_DEEP, 0.5, 0.95),
+            (c.poly_mask([(-6.1, 8.6), (-2.7, 8.6), (-3.3, 12.6), (-5.8, 13.8)]), NAVY_DARK, 0.15, 0.9),
+        ])
+        c.draw_ink_curve([(-4.2, 5.0), (-0.3, 6.6), (3.9, 4.0)], 0.8, 1.45, 0.7,
+                         clip_mask=mask, smooth=False)
+        c.draw_ink_curve([(-0.3, 7.2), (0.2, 11.9)], 0.3, 0.95, 0.4, clip_mask=mask)
+        c.draw_ink_curve([(-5.2, 10.5), (-1.2, 11.8), (4, 11.0)], 0.9, 1.6, 1.0, clip_mask=mask)
+    else:
+        # At toe-off the lower part of the heel is visible. At peak kick
+        # the full sole faces the camera, with the arch cut into its inside.
+        kick = fid == 24
+        outside = -4.8 if kick else -4.3
+        mask = c.poly_mask([
+            (-2.85, 1.4), (-1.85, 0.0), (1.65, -0.3), (2.6, 1.25),
+            (2.3, 3.8), (1.25, 5.8), (3.55, 8.6), (3.05, 11.9),
+            (1.3, 13.0), (-3.65, 13.4), (outside - 0.85, 12.45),
+            (outside, 8.3), (-2.5, 5.4),
+        ])
+        # The worn heel is a small trapezoid. The broad ball has a chipped
+        # outside corner and a pair of grooves that stop short of the arch.
+        sole = 6.4 if kick else 8.2
+        c.fill_region(mask, CHAR_DEEP, [
+            (c.poly_mask([(-3.5, 0), (2.7, -0.3), (2.3, 3.4), (-2.6, 4.8)]),
+             (65, 60, 57) if kick else CHAR_MID, 0.22, 1.0),
+            (c.poly_mask([(-5.7, sole + 0.9), (2.7, sole - 0.7), (3.5, 13.7), (-6.0, 13.9)]),
+             (79, 75, 72) if kick else (65, 61, 59), 0.3, 1.0),
+            (c.poly_mask([(-1, sole + 0.6), (3.7, sole - 0.7), (3.4, 13.8), (1, 14.1)]),
+             CHAR_DARK, 0.18, 0.8),
+        ])
+        c.draw_ink_curve([(-3.8, 4.8), (2.8, 3.7 if kick else 5.9)],
+                         0.7, 1.4, 1.1, clip_mask=mask)
+        c.draw_ink_curve([(-5.6, sole + 0.8), (-0.7, sole), (3.8, sole - 0.1)],
+                         0.85, 1.3, 0.9, clip_mask=mask, smooth=False)
+        c.draw_ink_curve([(-5.0, 11.9), (-3.4, 13.0), (0.6, 12.7), (3.2, 11.6)],
+                         0.3, 0.8, 0.25, (102, 95, 89), clip_mask=mask, smooth=False)
+        c.draw_ink_curve([(-5.7, 10.5), (-2.2, 10.2), (-0.6, 9.3)],
+                         1.6, 1.1, 0.1, clip_mask=mask, smooth=False)
+        c.draw_ink_curve([(3.8, 10.8), (0.0, 11.6)], 1.5, 1.0, 0.2, clip_mask=mask)
+    if far:
+        c.img = ImageChops.multiply(c.img, Image.new("RGBA", c.img.size, (192, 192, 198, 255)))
+    return _finish_boot(c, mask, planted)
 
-    Sleek, sharp, symmetric ninja tabi-boot pointing DEAD STRAIGHT AT THE CAMERA,
-    matching foot:0's exact size (~14 wu wide x ~16.6 wu tall including ink) and
-    predominantly matte-charcoal + slender dark-navy-strap palette:
-      - Compact dark charcoal ankle collar (top ink at y=-1.6, centered at 0,0)
-      - Sleek curved dark-navy instep wrap strap (y=+3.5..+6.8)
-      - Faceted steel-charcoal armored front toe-cap with crisp center ridge highlight
-      - Subtle dark-navy U-trim hugging the lower vamp rim
-      - Solid, flat, grounded black DST sole cleanly level at y=+15.0!
-    """
-    spec = SPRITE_SPECS[("foot", 20)]
+
+def _render_side_leg(fid: int) -> Image.Image:
+    """Fit the same knee patch and folded cuff to both side-view bends."""
+    spec = SPRITE_SPECS["leg", fid]
+    c = SpriteCanvas(spec, grain_seed=211)
+    folded = fid == 27
+    knee_x, knee_y = spec["anchors"]["knee_center"]
+    ankle_x, ankle_y = spec["anchors"]["ankle_center"]
+    dx, dy = ankle_x - knee_x, ankle_y - knee_y
+    length = math.hypot(dx, dy)
+    # The second bend is mirrored by the rig. Positive across points to
+    # the outside of the shin in either pose. Leave the ankle on its pivot.
+    width = 1.0 if folded else -0.90
+
+    def shin(points):
+        return [(knee_x + along * dx - across * width * dy / length,
+                 knee_y + along * dy + across * width * dx / length)
+                for along, across in points]
+
+    if folded:
+        thigh = [(-0.4, -5.9), (2.5, -1), (1.1, 1), (-9.8, 5.3),
+                 (-17.6, 8.0), (-23.8, 10.4), (-29.7, 6.2), (-28.2, 2.5),
+                 (-21, -0.4), (-15, -4.1), (-7.5, -6.6)]
+        fold = [(-22.2, 0.7), (-10, -3.2), (-2.1, -3.5), (-11, 0.5)]
+        patch = [(-29.8, 6.0), (-24.7, 1.0), (-20.4, 5.8), (-23.0, 10.9),
+                 (-26.1, 10.3)]
+        glint = [(-29.5, 5.9), (-24.3, 3.5), (-20.1, 6.0), (-24.9, 5.5)]
+        crease = [(-29.3, 6.4), (-20.0, 6.1), (-22.2, 12.7)]
+    else:
+        thigh = [(-3.9, 0), (2.6, 1), (2.4, 6), (-2.8, 15.6),
+                 (-5.6, 25.3), (-8.3, 27.0), (-12.8, 26.1), (-13.8, 21.9),
+                 (-10.2, 16), (-7.1, 8.5)]
+        fold = [(-1.4, 5.0), (1.9, 4.7), (-4, 14.2), (-7.9, 18.6)]
+        patch = [(-8.2, 19.5), (-3.8, 16.1), (-5.4, 25.7), (-8.7, 27.5),
+                 (-10.4, 25.3)]
+        glint = [(-9.0, 21.5), (-4.1, 17.2), (-5.9, 22.8), (-6.6, 20.4)]
+        crease = [(-5.8, 17.3), (-10.0, 21.8), (-8.4, 26.9)]
+
+    pants = c.faceted_mask(thigh)
+    shaft = c.poly_mask(shin([
+        (-0.02, 3.2), (0.15, 3.0), (0.19, 4.9), (0.43, 3.4), (0.60, 4.55),
+        (0.63, 3.0), (0.88, 1.9), (1.08, 1.9), (1.1, -1.8),
+        (0.85, -1.7), (0.56, -2.8), (0.49, -4.55), (0.37, -3.3),
+        (0.19, -4.45), (0.11, -3.0), (-0.05, -2.3),
+    ]))
+    mask = ImageChops.lighter(pants, shaft)
+    c.fill_region(mask, CHAR_DARK, [
+        (c.poly_mask(fold), CHAR_LIGHT, 0.42, 0.88),
+        (c.poly_mask(shin([(0.50, -4), (1.15, -3), (1.13, 2), (0.61, 0)])),
+         CHAR_DEEP, 0.25, 1.0),
+    ])
+
+    def panel(points, color):
+        c.fill_region(ImageChops.darker(mask, c.poly_mask(points)), color)
+
+    def stroke(points, size, color=INK):
+        c.draw_ink_curve(points, 0.35, size, 0.5, color, clip_mask=mask, smooth=False)
+
+    panel(patch, NAVY_DARK)
+    panel(glint, NAVY_BASE)
+    stroke(crease, 1.5)
+    # Cross the grey cloth strips over the calf, clear of the ankle hinge.
+    panel(shin([(0.16, 5), (0.27, 0.1), (0.16, -5), (0.48, -5),
+                (0.61, 4.6)]), (65, 61, 59))
+    panel(shin([(0.16, 4.7), (0.3, -1.4), (0.44, -2.4), (0.38, 4.1)]), (110, 104, 97))
+    panel(shin([(0.21, -4.0), (0.4, -3.2), (0.59, 3.9), (0.42, 2.1)]), (88, 84, 80))
+    stroke(shin([(0.15, 4.7), (0.27, -0.2), (0.17, -4.6)]), 1.65)
+    stroke(shin([(0.25, -4.4), (0.37, -0.1), (0.48, 3.9)]), 1.2)
+    stroke(shin([(0.48, -4.5), (0.53, -0.6), (0.63, 4.6)]), 1.6)
+    stroke(shin([(0.58, 2.3), (0.72, 1.4), (0.91, 1.0)]), 1.1, (77, 75, 74))
+    c.draw_outer_contour(mask, thickness_wu=1.48 if folded else 1.22, bottom_boost_wu=0.12)
+    return c.downsample()
+
+
+def _render_side_boot() -> Image.Image:
+    """Short leather heel, recessed arch and a bevel above the toe pad."""
+    spec = SPRITE_SPECS["foot", 26]
     c = SpriteCanvas(spec, grain_seed=301)
+    # Compensate for the -4 degree contact pose and its unequal X/Y scales.
+    # In this coordinate system the heel and ball land on one level line.
+    slope = spec["anchors"]["sole_slope"]
+    floor = spec["anchors"]["sole_y"]
 
-    # Sleek, agile assassin boot silhouette (inner bottom at y=+13.1 -> outer ink lands squarely at y=+15.0!)
-    boot_pts = [
-        (-3.2, 0.0),    # compact ankle cuff top-left (ink at y=-1.6)
-        (0.0, -0.2),    # ankle cuff top-center
-        (3.2, 0.0),     # ankle cuff top-right
-        (3.6, 3.4),     # ankle collar side
-        (4.8, 7.0),     # instep flare
-        (5.5, 10.4),    # sleek grounded toe-box max width (~14.2 wu w/ ink!)
-        (4.7, 12.6),    # angular grounded sole corner
-        (2.8, 13.1),    # flat grounded sole base right
-        (0.0, 13.2),    # flat grounded sole center (outer ink hits y=+15.0!)
-        (-2.8, 13.1),
-        (-4.7, 12.6),
-        (-5.5, 10.4),
-        (-4.8, 7.0),
-        (-3.6, 3.4),
-    ]
-    sil_mask = c.faceted_mask(boot_pts, iters=2)
+    def level(points):
+        return [(x, y + x * slope) for x, y in points]
 
-    # --- 1. Base Matte Charcoal-Black Leather Body ---
-    side_sh_l = c.poly_mask([(-8.0, -2.0), (-2.8, -2.0), (-3.4, 15.0), (-8.0, 15.0)])
-    side_sh_r = c.poly_mask([(2.8, -2.0), (8.0, -2.0), (8.0, 15.0), (3.4, 15.0)])
-    cuff_top_sh = c.poly_mask([(-5.0, -2.0), (5.0, -2.0), (5.0, 3.2), (-5.0, 3.2)])
+    mask = c.poly_mask(level([
+        (-3.65, 8.3), (-1.6, 8.55), (2.4, 6.9), (2.2, 9.7), (6.5, 11.5), (8.3, 10.9),
+        (12.0, 13.1), (15.4, 14.25), (20.6, 17.8), (20.9, 18.3),
+        (17.4, 19.6), (7.4, 19.6), (5.3, 18.8), (1.4, 18.2),
+        (0.5, 19.6), (-4.7, 19.6), (-5.15, 17.8), (-3.1, 11.6),
+    ]))
+    c.fill_region(mask, CHAR_DARK, [
+        (c.poly_mask(level([(-5, 8), (3.5, 8), (0, 13.4), (-5, 15.7)])), (41, 40, 42), 0.5, 0.96),
+        (c.poly_mask(level([(0.5, 13), (13, 17.4), (5, 20.4), (-4, 20.3)])), CHAR_DEEP, 0.25, 0.9),
+    ])
 
-    c.fill_region(
-        sil_mask,
-        base_rgb=CHAR_DARK,
-        overlays=[
-            (cuff_top_sh, (23, 24, 28), 0.8, 0.85),
-            (side_sh_l, CHAR_DEEP, 1.0, 0.78),
-            (side_sh_r, CHAR_DEEP, 1.0, 0.78),
-        ],
-        grain_amp=0.07,
-    )
+    def stroke(points, start, mid, end, color=INK):
+        c.draw_ink_curve(level(points), start, mid, end, color, clip_mask=mask, smooth=False)
 
-    # --- 2. Sleek Curved Midnight-Navy Instep Strap (narrow & refined like foot-v1.png!) ---
-    strap_pts = [
-        (-4.4, 3.2),
-        (0.0, 4.4),
-        (4.4, 3.2),
-        (5.1, 5.9),
-        (0.0, 7.2),
-        (-5.1, 5.9),
-    ]
-    strap_mask = ImageChops.darker(c.faceted_mask(strap_pts, iters=1), sil_mask)
-    strap_hi = c.ellipse_mask(0.0, 5.4, 2.3, 1.1)
-    c.fill_region(
-        strap_mask,
-        base_rgb=(41, 53, 83),
-        overlays=[
-            (strap_hi, (59, 75, 112), 0.8, 0.88),
-            (side_sh_l, NAVY_DEEP, 1.0, 0.82),
-            (side_sh_r, NAVY_DEEP, 1.0, 0.82),
-        ],
-        grain_amp=0.07,
-    )
-
-    # --- 3. Subtle Dark-Navy Lower Toe Trim Hugging Sole Rim (matching foot-v1.png!) ---
-    utrim_pts = [
-        (-5.6, 9.2),
-        (-4.4, 12.2),
-        (0.0, 13.4),
-        (4.4, 12.2),
-        (5.6, 9.2),
-        (6.0, 14.5),
-        (-6.0, 14.5),
-    ]
-    utrim_mask = ImageChops.darker(c.faceted_mask(utrim_pts, iters=1), sil_mask)
-    c.fill_region(
-        utrim_mask,
-        base_rgb=NAVY_DARK,
-        overlays=[(c.ellipse_mask(0.0, 12.4, 2.8, 0.9), (48, 60, 91), 0.7, 0.80)],
-        grain_amp=0.06,
-    )
-
-    # --- 4. Faceted Steel-Charcoal Straight-Ahead Armored Toe-Cap (y=+7.2..+12.4) ---
-    toecap_pts = [
-        (-4.0, 7.2),
-        (0.0, 8.0),
-        (4.0, 7.2),
-        (4.6, 10.2),
-        (3.0, 12.0),
-        (0.0, 12.6),
-        (-3.0, 12.0),
-        (-4.6, 10.2),
-    ]
-    toecap_mask = ImageChops.darker(c.faceted_mask(toecap_pts, iters=1), sil_mask)
-    toe_center_hi = c.ellipse_mask(0.0, 9.9, 2.2, 1.9)
-    toe_ridge_hi = c.ellipse_mask(0.0, 9.6, 1.1, 1.3)
-    c.fill_region(
-        toecap_mask,
-        base_rgb=(56, 59, 67),
-        overlays=[
-            (toe_center_hi, (78, 82, 91), 0.9, 0.92),
-            (toe_ridge_hi, (94, 98, 108), 0.5, 0.80),
-        ],
-        grain_amp=0.08,
-    )
-
-    # --- 5. Crisp Internal DST Ink Lines ---
-    c.draw_ink_curve(
-        [(-3.3, 1.0), (0.0, 1.7), (3.3, 1.0)],
-        0.75, 1.0, 0.75, color=INK, clip_mask=sil_mask, alpha=0.85,
-    )
-    c.draw_ink_curve(
-        [(-4.4, 3.3), (0.0, 4.5), (4.4, 3.3)],
-        0.95, 1.25, 0.95, color=INK, clip_mask=sil_mask,
-    )
-    c.draw_ink_curve(
-        [(-5.0, 6.1), (0.0, 7.4), (5.0, 6.1)],
-        1.0, 1.35, 1.0, color=INK, clip_mask=sil_mask,
-    )
-    c.draw_ink_curve(
-        [(-4.5, 10.2), (-2.8, 11.9), (0.0, 12.6), (2.8, 11.9), (4.5, 10.2)],
-        0.85, 1.15, 0.85, color=INK, clip_mask=sil_mask,
-    )
-
-    # Crisp DST outer silhouette contour (solid flat grounded sole at y=+15.0!)
-    c.draw_outer_contour(sil_mask, thickness_wu=1.65, bottom_boost_wu=0.25, color=INK)
-
-    # Keep flat ground-contact plane razor-clean at y=+15.0
-    sole_trim = c.poly_mask([(-12.0, 15.1), (12.0, 15.1), (12.0, 22.0), (-12.0, 22.0)])
-    inv_trim = ImageChops.invert(sole_trim.filter(ImageFilter.GaussianBlur(radius=1.0)))
-    c.img.putalpha(ImageChops.darker(c.img.getchannel("A"), inv_trim))
-    return c.downsample()
-
-
-def render_foot_21() -> Image.Image:
-    """foot:21 — Front Lifted / Driving Boot (Mid-Air Toe-Down Straight-Forward Assassin Boot).
-
-    Sleek symmetric straight-forward airborne boot pitched nose-down toward the camera:
-      - Compact dark ankle collar at top (y=-1.6..+2.8)
-      - Steeper downward-V dark-navy instep strap
-      - Sleek narrower pointed-front steel-charcoal toe-cap
-      - Subtle dark rounded sole-underside tip at y=+15.5 (clearly LIFTED vs foot:20's flat sole!)
-    """
-    spec = SPRITE_SPECS[("foot", 21)]
-    c = SpriteCanvas(spec, grain_seed=311)
-
-    # Narrower, pointed-down symmetric airborne boot silhouette (inner tip at y=+13.6 -> ink at y=+15.5)
-    boot_pts = [
-        (-2.9, -0.1),   # compact cuff top-left
-        (0.0, -0.3),
-        (2.9, -0.1),
-        (3.3, 3.1),
-        (4.1, 6.4),     # sleeker mid-air instep
-        (4.1, 9.2),     # tapered toe shoulders (~11.6 wu max width w/ ink!)
-        (2.7, 12.0),    # crisp pointed-down airborne taper!
-        (1.0, 13.4),
-        (0.0, 13.7),    # pointed-rounded airborne toe tip (outer ink hits y=+15.5!)
-        (-1.0, 13.4),
-        (-2.7, 12.0),
-        (-4.1, 9.2),
-        (-4.1, 6.4),
-        (-3.3, 3.1),
-    ]
-    sil_mask = c.faceted_mask(boot_pts, iters=2)
-
-    # --- 1. Base Deeper Matte Charcoal Body ---
-    side_sh_l = c.poly_mask([(-8.0, -2.0), (-2.2, -2.0), (-2.6, 16.0), (-8.0, 16.0)])
-    side_sh_r = c.poly_mask([(2.2, -2.0), (8.0, -2.0), (8.0, 16.0), (2.6, 16.0)])
-    cuff_top_sh = c.poly_mask([(-5.0, -2.0), (5.0, -2.0), (5.0, 2.8), (-5.0, 2.8)])
-
-    c.fill_region(
-        sil_mask,
-        base_rgb=(27, 28, 33),
-        overlays=[
-            (cuff_top_sh, (19, 20, 24), 0.8, 0.85),
-            (side_sh_l, CHAR_DEEP, 0.9, 0.82),
-            (side_sh_r, CHAR_DEEP, 0.9, 0.82),
-        ],
-        grain_amp=0.07,
-    )
-
-    # --- 2. Steeper Downward-V Dark-Navy Instep Strap (reads pitched nose-down!) ---
-    strap_pts = [
-        (-3.9, 2.6),
-        (0.0, 4.9),
-        (3.9, 2.6),
-        (4.3, 5.6),
-        (0.0, 7.8),
-        (-4.3, 5.6),
-    ]
-    strap_mask = ImageChops.darker(c.faceted_mask(strap_pts, iters=1), sil_mask)
-    strap_hi = c.ellipse_mask(0.0, 5.8, 1.8, 1.1)
-    c.fill_region(
-        strap_mask,
-        base_rgb=(36, 47, 74),
-        overlays=[
-            (strap_hi, (51, 65, 99), 0.7, 0.86),
-            (side_sh_l, NAVY_DEEP, 0.9, 0.84),
-            (side_sh_r, NAVY_DEEP, 0.9, 0.84),
-        ],
-        grain_amp=0.07,
-    )
-
-    # --- 3. Tapered Nose-Down Steel-Charcoal Toe-Cap ---
-    toecap_pts = [
-        (-3.2, 6.9),
-        (0.0, 8.6),
-        (3.2, 6.9),
-        (3.4, 9.5),
-        (1.8, 11.4),
-        (0.0, 12.0),
-        (-1.8, 11.4),
-        (-3.4, 9.5),
-    ]
-    toecap_mask = ImageChops.darker(c.faceted_mask(toecap_pts, iters=1), sil_mask)
-    toe_hi = c.ellipse_mask(0.0, 9.5, 1.4, 1.3)
-    c.fill_region(
-        toecap_mask,
-        base_rgb=(46, 49, 56),
-        overlays=[(toe_hi, (68, 72, 81), 0.7, 0.88)],
-        grain_amp=0.07,
-    )
-
-    # --- 4. Dark Angled Sole-Underside Tip (clearly airborne / toe-down!) ---
-    sole_under_pts = [
-        (-4.0, 9.8),
-        (-1.8, 11.6),
-        (0.0, 12.1),
-        (1.8, 11.6),
-        (4.0, 9.8),
-        (4.2, 15.0),
-        (-4.2, 15.0),
-    ]
-    sole_under_mask = ImageChops.darker(c.faceted_mask(sole_under_pts, iters=1), sil_mask)
-    c.fill_region(
-        sole_under_mask,
-        base_rgb=(17, 19, 24),
-        overlays=[(c.ellipse_mask(0.0, 12.8, 1.6, 0.7), (30, 38, 56), 0.6, 0.50)],
-        grain_amp=0.05,
-    )
-
-    # --- 5. Crisp Internal DST Ink Lines ---
-    c.draw_ink_curve(
-        [(-3.0, 0.8), (0.0, 1.6), (3.0, 0.8)],
-        0.75, 1.0, 0.75, color=INK, clip_mask=sil_mask, alpha=0.85,
-    )
-    c.draw_ink_curve(
-        [(-3.9, 2.8), (0.0, 5.0), (3.9, 2.8)],
-        0.95, 1.25, 0.95, color=INK, clip_mask=sil_mask,
-    )
-    c.draw_ink_curve(
-        [(-4.2, 5.8), (0.0, 8.0), (4.2, 5.8)],
-        0.95, 1.3, 0.95, color=INK, clip_mask=sil_mask,
-    )
-    c.draw_ink_curve(
-        [(-3.3, 10.0), (-1.6, 11.6), (0.0, 12.1), (1.6, 11.6), (3.3, 10.0)],
-        0.9, 1.25, 0.9, color=INK, clip_mask=sil_mask,
-    )
-
-    c.draw_outer_contour(sil_mask, thickness_wu=1.65, bottom_boost_wu=0.22, color=INK)
+    stroke([(-4.1, 10.2), (-0.65, 11.2), (3.8, 9.3)], 0.95, 1.4, 0.7)
+    # Single diagonal instep strap continues the binding in the front view.
+    strap = [(-0.7, 17.6), (2.6, 13.0), (7.5, 9.7)]
+    stroke(strap, 4.1, 5.2, 4.3)
+    stroke(strap, 1.75, 2.45, 2.2, NAVY_DARK)
+    stroke([(1.2, 14.3), (2.6, 12.3), (5.9, 10.4)], 0.12, 0.95, 0.3, NAVY_LIGHT)
+    cap = level([(6.3, 18.7), (10.4, 12.0), (17.2, 12.7), (21, 18.6)])
+    c.fill_region(ImageChops.darker(mask, c.poly_mask(cap)), (56, 55, 59), [
+        (c.poly_mask(level([(8.5, 17.0), (11, 12.5), (15.2, 14.5)])), (99, 97, 100), 0.35, 0.95),
+        (c.poly_mask(level([(10.3, 18.3), (16, 15.1), (20, 18.8)])), CHAR_DARK, 0.24, 0.95),
+    ])
+    stroke([(6.1, 18.6), (8.3, 14.6), (11.9, 11.8)], 1.3, 1.55, 0.55)
+    stroke([(-5.4, 15), (-2.1, 13.9), (0.4, 14.4)], 0.5, 1.5, 0.45)
+    stroke([(-5.4, 17.5), (1, 17.0), (8, 18.0), (18.5, 17.8), (20.0, 17.0)], 1.2, 1.55, 0.8)
+    c.draw_outer_contour(mask, thickness_wu=1.55, bottom_boost_wu=0.23)
+    ground = c.poly_mask(level([(-9, 0), (24, 0), (24, floor), (-9, floor)]))
+    c.img.putalpha(ImageChops.darker(c.img.getchannel("A"), ground))
     return c.downsample()
 
 
 RENDERERS = {
-    ("leg", 20): render_leg_20,
-    ("leg", 21): render_leg_21,
-    ("leg", 22): render_leg_22,
-    ("foot", 20): render_foot_20,
-    ("foot", 21): render_foot_21,
+    ("leg", 26): lambda: _render_side_leg(26),
+    ("leg", 27): lambda: _render_side_leg(27),
+    ("foot", 26): _render_side_boot,
+    **{("leg", i): (lambda fid=i: _render_leg(fid)) for i in range(20, 26)},
+    **{("foot", i): (lambda fid=i: _render_front_boot(fid)) for i in (20, 21)},
+    **{("foot", i): (lambda fid=i: _render_rear_boot(fid)) for i in (22, 23, 24, 25)},
 }
 
 
@@ -1313,7 +987,7 @@ def patch_wili_archive(
     out_zip: Path,
     sprites: dict[tuple[str, int], Image.Image],
 ) -> dict:
-    """Patch `source_zip` -> `out_zip` with custom front-run leg & foot frames."""
+    """Pack all three views of the running legs and boots into the character atlas."""
     with zipfile.ZipFile(source_zip, "r") as zsrc:
         orig_entries = {info.filename: (info, zsrc.read(info.filename)) for info in zsrc.infolist()}
 
@@ -1469,6 +1143,39 @@ def verify_archive(source_zip: Path, patched_zip: Path) -> dict:
             for fid in fids:
                 if fid not in pat_map[sname]:
                     raise ValueError(f"Missing custom frame {sname}:{fid}")
+
+        # Check the decoded contact poses so a stray toe below the sole or a
+        # rounded-off heel cannot become the only point touching the ground.
+        pages = [ktex.decode_mip(zp.read(a), 0, unpremultiply=True) for a in b_pat["atlases"]]
+        for fid in (20, 22):
+            boot, fr = _extract_uv_sprite(b_pat, pages, "foot", fid)
+            anchors = SPRITE_SPECS["foot", fid]["anchors"]
+            left, right = anchors["sole_flat_span_x"]
+            x0 = round((fr["w"] / 2 - fr["x"] + left) * TEXEL_DENSITY)
+            x1 = round((fr["w"] / 2 - fr["x"] + right) * TEXEL_DENSITY)
+            bottom = round((fr["h"] / 2 - fr["y"] + anchors["sole_bottom_y"]) * TEXEL_DENSITY)
+            alpha = boot.getchannel("A").point(lambda a: 255 if a >= 128 else 0)
+            bounds = alpha.getbbox()
+            if not bounds or bounds[3] != bottom or not all(alpha.getpixel((x, bottom - 1)) for x in range(x0, x1)):
+                raise ValueError(f"Uneven or misplaced contact edge on foot:{fid}")
+
+        # The side boot has a recessed arch. Check both pads after removing
+        # the slope baked in for the planted foot's rotation, within a texel.
+        boot, fr = _extract_uv_sprite(b_pat, pages, "foot", 26)
+        anchors = SPRITE_SPECS["foot", 26]["anchors"]
+        alpha = boot.getchannel("A").point(lambda a: 255 if a >= 128 else 0)
+        for column in range(boot.width):
+            x = fr["x"] - fr["w"] / 2 + (column + 0.5) / TEXEL_DENSITY
+            bounds = alpha.crop((column, 0, column + 1, boot.height)).getbbox()
+            pad = -4 <= x <= 0 or 8 <= x <= 17
+            if not bounds:
+                if pad:
+                    raise ValueError("Gap in side boot contact surface")
+                continue
+            y = fr["y"] - fr["h"] / 2 + bounds[3] / TEXEL_DENSITY
+            height = y - x * anchors["sole_slope"] - anchors["sole_y"]
+            if height > 1 / TEXEL_DENSITY or (pad and height < -1 / TEXEL_DENSITY):
+                raise ValueError(f"Misplaced side boot contact at x={x}")
 
     try:
         build_check = ra.verify_build_archive(patched_zip)

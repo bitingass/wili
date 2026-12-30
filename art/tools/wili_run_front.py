@@ -8,12 +8,14 @@ idle/pre/loop/pst continuity across all front-facing (facing=8) Wili run clips:
   - wili_carry_run_{pre,loop,pst} (both ARM_normal unarmed and ARM_carry item-carry)
   - wili_weapon_run_{pre,loop,pst} (both ARM_carry weapon and ARM_normal fallback)
 
-Preserves all hat-variant offsets rigidly relative to headbase and guarantees
-zero determinant sign flips and properly sorted, normalized draw order.
+Preserves hat-variant offsets relative to headbase, matches free sleeve
+handedness to idle, and normalizes draw order.
 """
 from __future__ import annotations
 
 import math
+
+from wili_run_swing import project_swing
 
 # ---------------------------------------------------------------------------
 # Clip classification & symbol groups
@@ -319,12 +321,18 @@ def _select_front_leg_foot_frames(u: float) -> tuple[int, int]:
     return 22, 21
 
 
-# Half-period (10 frames) vertical torso & head athletic sprint bounce curves:
+# Half-period (10 frames) vertical torso bounce curves:
 # Restored sleek, open, un-squashed assassin upper-body proportions matching upright idle & side view!
 # - T.ty bounces 10.0px (-49.2 absorption low .. -59.2 flight apex, max 1-frame step <= 2.7px!)
-# - torso.sy stays natural 1.005..1.048 (vs idle 1.100 — only subtle ~5-8% athletic lean, ZERO 23% squash!)
-# - torso.sx stays sleek 1.095..1.124 (NO wide barrel inflation!)
-# - H.ty - T.ty stays open -78.8..-80.8px (vs idle -82.7 — keeping neck, collar & blue crescent brooch 100% clear!)
+# These curves describe the unscaled rig used by the arms and legs.
+# The front mantle is narrower and the mask covers part of the collar.
+# Match the rear's visible torso area and hem height over a full stride.
+_FRONT_TORSO_WIDTH = 1.085
+_FRONT_TORSO_HEIGHT = 1.14
+_FRONT_WAIST_Y = -4.0
+_FRONT_SHOULDER_Y = -66.0
+_FRONT_UNARMED_SHOULDER_DROP = 6.0
+
 _BOUNCE_TORSO_TY = [
     (0.0, -54.0),
     (1.3, -56.9),
@@ -351,25 +359,6 @@ _BOUNCE_TORSO_SX = [
     (6.0, 1.116),
     (7.3, 1.124),  # subtle natural breathing on impact
     (8.7, 1.115),
-]
-
-# Head follows torso with ~0.35-frame inertia lag while preserving full neck/collar/brooch clearance!
-_BOUNCE_HEAD_TY = [
-    (0.0, -133.6),
-    (1.5, -137.0),
-    (3.2, -139.8),  # flight apex (H - T = -80.6px)
-    (4.9, -135.5),
-    (6.3, -130.6),
-    (7.6, -128.0),  # absorption low (H - T = -78.8px, mask stays clean above blue crescent!)
-    (9.0, -130.9),  # smooth climb into f00 (-2.7px exact wrap step!)
-]
-
-_BOUNCE_HEAD_SCALE = [
-    (0.0, 1.010),
-    (2.9, 1.004),
-    (6.2, 1.014),
-    (7.6, 1.018),  # subtle natural presence (NO bobblehead inflation!)
-    (9.0, 1.013),
 ]
 
 # Full-cycle (20 frames) lateral weight shift & torso banking (into planted foot):
@@ -440,6 +429,18 @@ def _eval_leg_curve(u: float) -> tuple[float, float, float, float, float, float,
     )
 
 
+def sample_run_leg(fi: float, side: int, center_x: float, sway: float, torso_y: float) -> tuple:
+    """Front leg pose shared with the rear view. Screen left leads by half a cycle."""
+    u = (fi + (10.0 if side > 0 else 0.0)) % 20.0
+    hx, dy, ax, ay, lsx, fsx, fsy, rot, depth = _eval_leg_curve(u)
+    leg, foot = _select_front_leg_foot_frames(u)
+    return (
+        center_x + 0.48 * sway + side * hx, torso_y + dy,
+        center_x + 0.45 * sway + side * ax, ay,
+        lsx, fsx, fsy, side * rot, 0.0, 0.0, leg, foot, depth,
+    )
+
+
 def _eval_free_arm_curve(u: float) -> tuple[float, ...]:
     def col(idx: int) -> list[tuple[float, float]]:
         return [(row[0], row[idx]) for row in _FREE_ARM_KEYS]
@@ -447,80 +448,59 @@ def _eval_free_arm_curve(u: float) -> tuple[float, ...]:
     return tuple(_catmull_periodic(col(i), u, 20.0) for i in range(1, 12))
 
 
-def _eval_loop_pose(fi: float, kind: str) -> dict:
-    """Evaluate complete target front-view assassin sprint pose at continuous loop frame fi in [0, 20)."""
-    p20 = fi % 20.0
-    p10 = fi % 10.0
-
-    # Torso & head
+def _sample_run_torso(fi: float) -> tuple[float, ...]:
+    p20, p10 = fi % 20.0, fi % 10.0
     t_tx = 0.77 + _catmull_periodic(_LATERAL_SHIFT_TX, p20, 20.0)
     t_ty = _catmull_periodic(_BOUNCE_TORSO_TY, p10, 10.0)
     t_sx = _catmull_periodic(_BOUNCE_TORSO_SX, p10, 10.0)
     t_sy = _catmull_periodic(_BOUNCE_TORSO_SY, p10, 10.0)
     t_ay = _catmull_periodic(_TORSO_BANK_AY, p20, 20.0)
+    return t_tx, t_ty, t_sx, t_sy, t_ay
 
-    # Head counter-stabilized (razor-focused eyes, natural scale, full neck/brooch clearance)
-    h_tx = -1.30 + 0.42 * _catmull_periodic(_LATERAL_SHIFT_TX, p20, 20.0)
-    h_ty = _catmull_periodic(_BOUNCE_HEAD_TY, p10, 10.0)
-    h_sc = _catmull_periodic(_BOUNCE_HEAD_SCALE, p10, 10.0)
-    h_sx = h_sc * 1.003
-    h_sy = h_sc * 0.996
-    h_ay = -0.30 * t_ay  # subtle counter-stabilization
 
-    # Legs: L1 = viewer-LEFT (side=-1) at u=p20; L0 = viewer-RIGHT (side=+1) at u=(p20+10)%20
-    u_l = p20
-    u_r = (p20 + 10.0) % 20.0
-    l1_hx, l1_hdy, l1_ax, l1_ay, l1_lsx, l1_fsx, l1_fsy, l1_frot, l1_z = _eval_leg_curve(u_l)
-    l0_hx, l0_hdy, l0_ax, l0_ay, l0_lsx, l0_fsx, l0_fsy, l0_frot, l0_z = _eval_leg_curve(u_r)
-    l1_lf, l1_ff = _select_front_leg_foot_frames(u_l)
-    l0_lf, l0_ff = _select_front_leg_foot_frames(u_r)
+def _sample_run_head(fi: float) -> tuple[float, ...]:
+    """Keep the gaze level as the shoulders shift and the torso rises."""
+    # A symmetric five-frame average softens foot strikes without a phase lag.
+    # Use the shoulder midpoint for lateral motion, but omit the mantle's
+    # vertical stretch so that it cannot amplify head travel.
+    x = y = 0.0
+    for offset, weight in enumerate((1, 2, 3, 2, 1), start=-2):
+        torso = _sample_run_torso(fi + offset)
+        shoulder_x, _ = _from_local(_make_trs(*torso), 0.0, _FRONT_SHOULDER_Y)
+        x += weight * (shoulder_x - 0.77)
+        y += weight * torso[1]
 
-    # Keep hip & ankle tracking on sleek, tight athletic vertical sprint rails (ZERO bowlegs / O-gap!)
-    hip_shift = 0.48 * (t_tx - 0.77)
-    ank_shift = 0.45 * (t_tx - 0.77)
-    leg1 = (
-        0.77 + hip_shift - l1_hx,
-        t_ty + l1_hdy,
-        0.77 + ank_shift - l1_ax,
-        l1_ay,
-        l1_lsx,
-        l1_fsx,
-        l1_fsy,
-        -l1_frot,
-        0.0,
-        0.0,
-        l1_lf,
-        l1_ff,
-        l1_z,
-    )
-    leg0 = (
-        0.77 + hip_shift + l0_hx,
-        t_ty + l0_hdy,
-        0.77 + ank_shift + l0_ax,
-        l0_ay,
-        l0_lsx,
-        l0_fsx,
-        l0_fsy,
-        +l0_frot,
-        0.0,
-        0.0,
-        l0_lf,
-        l0_ff,
-        l0_z,
-    )
+    # Preserve the neutral pose at torso (0.77, -54.0) and head (-1.30, -133.6).
+    return (-1.30 + x / 9.0, -79.6 + y / 9.0, 1.010 * 1.003, 1.010 * 0.996, 0.0)
+
+
+def _eval_loop_pose(fi: float, kind: str) -> dict:
+    """Evaluate complete target front-view assassin sprint pose at continuous loop frame fi in [0, 20)."""
+    p20 = fi % 20.0
+    p10 = fi % 10.0
+
+    t_tx, t_ty, t_sx, t_sy, t_ay = _sample_run_torso(fi)
+
+    leg1 = sample_run_leg(p20, -1, 0.77, t_tx - 0.77, t_ty)
+    leg0 = sample_run_leg(p20, +1, 0.77, t_tx - 0.77, t_ty)
 
     # Free swinging arms:
     # Viewer-RIGHT arm (side=+1) drives forward at f04 (u=p20)
     # Viewer-LEFT arm (side=-1) drives forward at f14 (u=(p20+10)%20)
-    # Scale shoulder Y gently with t_sy so upper arm stays locked to cloak shoulder line across bounce!
+    # Project the shoulders from the original rig. Scaling the painted
+    # torso must leave the hand, elbow and weapon trajectories alone.
+    torso_mat = _make_trs(t_tx, t_ty, t_sx, t_sy, t_ay)
     sy_ratio = t_sy / 1.028
 
     def build_free_arm(u: float, side: float) -> tuple:
         sh_x, sh_y, el_x, el_y, wr_x, wr_y, u_sx, l_sx, h_scale, h_off_r, z_fr = _eval_free_arm_curve(u)
-        sh_rx, sh_ry = _rot_pt(t_ay * 0.65, side * sh_x, sh_y * sy_ratio)
+        if kind == "wili_scimitar":
+            sh_rx, sh_ry = _rot_pt(t_ay * 0.65, side * sh_x, sh_y * sy_ratio)
+            sh = (t_tx + sh_rx, t_ty + sh_ry)
+        else:
+            sh = _from_local(torso_mat, side * 18.0, _FRONT_SHOULDER_Y)
         el_rx, el_ry = _rot_pt(t_ay * 0.50, side * el_x, el_y)
         wr_rx, wr_ry = _rot_pt(t_ay * 0.35, side * wr_x, wr_y)
-        sh = (t_tx + sh_rx, t_ty + sh_ry)
         el = (t_tx + el_rx, t_ty + el_ry)
         wr = (t_tx + wr_rx, t_ty + wr_ry)
         # Align gloved fist wrist-cuff strictly along forearm direction (el -> wr)!
@@ -530,6 +510,17 @@ def _eval_loop_pose(fi: float, kind: str) -> dict:
 
     free_R = build_free_arm(p20, +1.0)
     free_L = build_free_arm((p20 + 10.0) % 20.0, -1.0)
+
+    # The same clip supplies a separate ARM_carry chain when holding an item.
+    def normal_arm(arm: tuple, side: int) -> tuple:
+        if kind != "wili_carry":
+            return arm
+        # Seat both sleeve caps just below the collar as in the rear view.
+        # The elbow and wrist follow this pivot through the existing swing.
+        shoulder = (arm[0], arm[1] + _FRONT_UNARMED_SHOULDER_DROP)
+        el, wr, upper, lower, scale, angle, near = project_swing(p20 / 20, side, shoulder, rear=False)
+        el = (el[0] - side * 5.0 * max(0.0, -near), el[1])
+        return (*shoulder, *el, *wr, upper, lower, scale, angle, near > 0.0)
 
     # Scimitar reverse-guard carry arm (wili_scimitar_run_*, viewer-LEFT, side=-1):
     # Seated cleanly on restored open shoulder height (~-60.5 * sy_ratio, matching idle's open shoulder!),
@@ -598,13 +589,18 @@ def _eval_loop_pose(fi: float, kind: str) -> dict:
         it_h_ang, it_obj_ang, 0.949 * it_boost,
     )
 
+    # Enlarge only the torso group, keeping the waist fixed through the
+    # torso's rotation. The existing start/stop blend eases back to idle.
+    body_x, body_y = _from_local(torso_mat, 0.0, _FRONT_WAIST_Y * (1.0 - _FRONT_TORSO_HEIGHT))
     return {
-        "torso": (t_tx, t_ty, t_sx, t_sy, t_ay),
-        "head": (h_tx, h_ty, h_sx, h_sy, h_ay),
+        "torso": (body_x, body_y, t_sx * _FRONT_TORSO_WIDTH, t_sy * _FRONT_TORSO_HEIGHT, t_ay),
+        "head": _sample_run_head(fi),
         "leg0": leg0,
         "leg1": leg1,
         "free_L": free_L,
         "free_R": free_R,
+        "normal_L": normal_arm(free_L, -1),
+        "normal_R": normal_arm(free_R, 1),
         "scim_L": scim_L,
         "item_R": item_R,
     }
@@ -763,9 +759,10 @@ def _blend_poses(pose_a: dict, pose_b: dict, t: float, is_pst: bool = False) -> 
             ff,
             _lerp(a[12], b[12], t),
         )
-    for k in ("free_L", "free_R"):
-        if k in pose_a and k in pose_b:
-            a, b = pose_a[k], pose_b[k]
+    for k in ("free_L", "free_R", "normal_L", "normal_R"):
+        idle_key = k.replace("normal_", "free_")
+        if idle_key in pose_a and k in pose_b:
+            a, b = pose_a[idle_key], pose_b[k]
             out[k] = (
                 _lerp(a[0], b[0], t),
                 _lerp(a[1], b[1], t),
@@ -901,6 +898,17 @@ def _pair_arm_group(elems: list[dict], names: dict[int, str], layer_set: set[str
     return out
 
 
+def _is_free_carry_part(e: dict, symbol: str) -> bool:
+    """Distinguish the screen-left sleeve from the item grip on ARM_carry."""
+    # Both upper arms face the same way after the correction. Their sprites
+    # differ, but the two skin overlays both use frame 0 at their own pivot.
+    if symbol == "arm_upper":
+        return e["frame"] == 0
+    if symbol == "arm_upper_skin":
+        return e["matrix"][4] < 0.0
+    return _det2(e["matrix"]) < 0.0
+
+
 def _apply_pose_to_frame(frame: dict, names: dict[int, str], pose: dict, kind: str, is_run_frame: bool) -> None:
     """Apply canonical front pose to a single ANIM v4 frame, fixing joints and draw order."""
     elems = frame["elements"]
@@ -1008,6 +1016,7 @@ def _apply_pose_to_frame(frame: dict, names: dict[int, str], pose: dict, kind: s
     free_arm_front_elems: list[dict] = []
     free_arm_back_elems: list[dict] = []
     free_arm_upper_under_cape: list[dict] = []
+    sleeves: list[dict[str, dict]] = []
 
     def classify_arm_z(chain: dict[str, dict], z_front: bool) -> None:
         parts_upper = [chain[k] for k in ("arm_upper", "arm_upper_skin") if k in chain]
@@ -1056,7 +1065,7 @@ def _apply_pose_to_frame(frame: dict, names: dict[int, str], pose: dict, kind: s
             _apply_free_arm_chain(
                 r_norm.get("arm_upper"), r_norm.get("arm_upper_skin"),
                 r_norm.get("arm_lower"), r_norm.get("arm_lower_cuff"),
-                r_norm.get("hand"), pose["free_R"],
+                r_norm.get("hand"), pose["normal_R"],
             )
             _apply_carry_arm_chain(
                 r_carry.get("arm_upper"), r_carry.get("arm_upper_skin"),
@@ -1066,22 +1075,30 @@ def _apply_pose_to_frame(frame: dict, names: dict[int, str], pose: dict, kind: s
             )
         else:
             # 50-elem run schema (pre[0..3], loop[0..19], pst[0..4]):
-            # - ARM_normal has TWO unarmed arms: viewer-LEFT (det < 0) & viewer-RIGHT (det > 0)
-            # - ARM_carry has TWO arms: viewer-LEFT free arm (det < 0) & viewer-RIGHT held arm (det > 0)
-            l_norm = _pair_arm_group(elems, names, {"arm_normal"}, side_filter=lambda e, _s: _det2(e["matrix"]) < 0.0)
-            r_norm = _pair_arm_group(elems, names, {"arm_normal"}, side_filter=lambda e, _s: _det2(e["matrix"]) >= 0.0)
-            l_carry = _pair_arm_group(elems, names, {"arm_carry"}, side_filter=lambda e, _s: _det2(e["matrix"]) < 0.0)
-            r_carry = _pair_arm_group(elems, names, {"arm_carry"}, side_filter=lambda e, _s: _det2(e["matrix"]) >= 0.0)
+            # Match the idle handedness above. Reassign the two mirrored
+            # ARM_normal chains so both pointed shoulder caps face outward.
+            l_norm = _pair_arm_group(elems, names, {"arm_normal"}, side_filter=lambda e, _s: _det2(e["matrix"]) > 0.0)
+            r_norm = _pair_arm_group(elems, names, {"arm_normal"}, side_filter=lambda e, _s: _det2(e["matrix"]) < 0.0)
+            l_carry = _pair_arm_group(elems, names, {"arm_carry"}, side_filter=_is_free_carry_part)
+            r_carry = _pair_arm_group(elems, names, {"arm_carry"}, side_filter=lambda e, s: not _is_free_carry_part(e, s))
+            # ARM_carry has only one free sleeve. Match idle's positive
+            # determinant on its cap and overlay without mirroring the grip.
+            for part in ("arm_upper", "arm_upper_skin"):
+                if part in l_carry:
+                    m = l_carry[part]["matrix"]
+                    if _det2(m) < 0.0:
+                        m[0], m[1] = -m[0], -m[1]
+            sleeves = [l_norm, r_norm, l_carry]
 
             _apply_free_arm_chain(
                 l_norm.get("arm_upper"), l_norm.get("arm_upper_skin"),
                 l_norm.get("arm_lower"), l_norm.get("arm_lower_cuff"),
-                l_norm.get("hand"), pose["free_L"],
+                l_norm.get("hand"), pose["normal_L"],
             )
             _apply_free_arm_chain(
                 r_norm.get("arm_upper"), r_norm.get("arm_upper_skin"),
                 r_norm.get("arm_lower"), r_norm.get("arm_lower_cuff"),
-                r_norm.get("hand"), pose["free_R"],
+                r_norm.get("hand"), pose["normal_R"],
             )
             _apply_free_arm_chain(
                 l_carry.get("arm_upper"), l_carry.get("arm_upper_skin"),
@@ -1094,9 +1111,9 @@ def _apply_pose_to_frame(frame: dict, names: dict[int, str], pose: dict, kind: s
                 r_carry.get("hand"), r_carry.get("swap_object"), lantern,
                 pose["item_R"], is_scimitar=False,
             )
-            classify_arm_z(l_norm, pose["free_L"][10])
+            classify_arm_z(l_norm, pose["normal_L"][10])
             classify_arm_z(l_carry, pose["free_L"][10])
-            classify_arm_z(r_norm, pose["free_R"][10])
+            classify_arm_z(r_norm, pose["normal_R"][10])
 
     # 5. Dynamic 2.5D Draw Order (sort `elements` + normalize matrix[6])
     # Only reorder dynamic limbs during running frames (keep pst[5..7] idle draw order untouched).
@@ -1107,6 +1124,20 @@ def _apply_pose_to_frame(frame: dict, names: dict[int, str], pose: dict, kind: s
             pose["leg0"][-1], pose["leg1"][-1],
             free_arm_front_elems, free_arm_upper_under_cape, free_arm_back_elems,
         )
+
+    # The bandaged forearm emerges from inside the sleeve in idle. Keep that
+    # overlap through the depth switch, including the first two start frames.
+    for chain in sleeves:
+        if "arm_upper" in chain and "arm_lower" in chain:
+            cap = chain.get("arm_upper_skin", chain["arm_upper"])
+            inside = [chain[s] for s in ("arm_lower_cuff", "arm_lower") if s in chain]
+            for e in inside:
+                elems.remove(e)
+            i = elems.index(cap) + 1
+            elems[i:i] = inside
+    if sleeves:
+        for i, e in enumerate(elems):
+            e["matrix"][6] = 10.0 * i / len(elems) - 5.0
 
 
 def _update_front_draw_order(
@@ -1201,8 +1232,8 @@ def _update_front_draw_order(
             "arm_upper_skin": float(p_idx) + 0.69,
         }
         for e in elems:
-            if names.get(e["layer"], "").lower() == "arm_carry" and _det2(e["matrix"]) >= 0.0:
-                sn = names.get(e["symbol"], "").lower()
+            sn = names.get(e["symbol"], "").lower()
+            if names.get(e["layer"], "").lower() == "arm_carry" and not _is_free_carry_part(e, sn):
                 if sn in carry_ranks:
                     order_key[id(e)] = carry_ranks[sn]
 

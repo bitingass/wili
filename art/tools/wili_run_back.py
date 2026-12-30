@@ -10,20 +10,10 @@ Transforms all three active back-facing (facing=2) running clip families:
   - wili_weapon_run_{pre,loop,pst}  (ARM_carry non-scimitar weapon + ARM_normal fallback)
 
 Key perspective & biomechanical fixes (running AWAY from camera):
-  1. 2.5D Away-From-Camera Leg & Foot Perspective (ZERO duck-footed "外八" splay):
-     - Eliminates grotesque sy=0.52..1.58 rubber-band leg telescoping, under-floor
-       stabs, 30px mid-air levitation, A-frame leg splay (/ \), and sideways-pointing
-       duck-footed toes on foot:3.
-     - Aims leg:3 along its TRUE painted visual centerline (-1.6, 0.0) -> (-5.4, 37.5)
-       so both legs track on sleek, strictly parallel vertical sprint rails (| |) straight
-       away from the camera (zero built-in 5.65 deg outward lean, zero A-frame widening).
-     - Uses straight-away vertical rear-boot foot:5 (rot ~ -88..-89.5 deg L / +88..+89.5 deg R,
-       preserving det>0 L & det<0 R) centered dead-square on each shin axis:
-       * Grounded / forward-reaching foot shows ONLY the compact dark rear heel & ankle strap
-         directly beneath the vertical shin (toe tucked straight UP behind leg:3, ZERO lateral toe!).
-       * Kicking-up rear foot lifts straight back toward camera along its own vertical rail
-         (near perspective scale ~1.12-1.18x, drawn IN FRONT of foreshortened calf, smooth
-         <= 4.6px/frame velocity, ZERO outward toe and ZERO midline crossing!).
+  1. Rear stride
+     - Use the front view's hip spacing, weight shift, strike and heel lift.
+     - Reverse depth and show the heel rolling onto the sole on the return swing.
+     - Keep the original back idle pose at both ends of the run.
   2. Open, Relaxed Athletic Back Sprint Posture (ZERO shrunk/hunched shoulders):
      - Preserves Wili's sleek upright back silhouette while running away: natural torso
        height (sy ~ 1.02-1.05 vs idle 1.10, sx ~ 1.105-1.125, NO vertical crush or wide
@@ -44,7 +34,7 @@ Key perspective & biomechanical fixes (running AWAY from camera):
        bend clear of hair/ear/leg, clean elbow sleeve seam, >= +8.5px ground clearance even
        with 140px downward blade proxy, and LANTERN_OVERLAY strictly locked to 0.00px.
   4. Seamless Continuity & Schema Fidelity:
-     - Mathematically periodic 20f loop wrap (f19 -> f00 <= 3.0px across all elements).
+     - Periodic 20f loop with opposite arms and legs offset by half a cycle.
      - Exact 0.00px articulated boundary locks: idle[0] == pre[0], loop[0] == pst[0],
        pst[-1] == idle[0], smooth pre[-1] -> loop[0] and pst[4] -> pst[5] schema switch.
      - Elements sorted front-to-back with normalized matrix[6] = 10*idx/N - 5.
@@ -53,6 +43,9 @@ from __future__ import annotations
 
 import copy
 import math
+
+from wili_run_front import sample_run_leg
+from wili_run_swing import project_swing
 
 HEAD_SYMS = {
     "headbase",
@@ -84,21 +77,15 @@ TORSO_SYMS = {
 }
 
 # Exact local joint coordinates measured from anim/wili.zip & anim/wili_body_fit.zip
-FOOT3_SOLE_LOCAL_Y = 25.9
-LEG3_ANKLE_LOCAL = (0.0, 30.0)
-# True painted shaft centerline of leg:3 (compensates built-in 5.65 deg outward lean)
 LEG3_VIS_TOP = (-1.6, 0.0)
 LEG3_VIS_BOT = (-5.4, 37.5)
-# Exact alpha convex hulls of foot:3 and foot:5 in local sprite space (from anim/wili.zip)
+_REAR_ANKLE = (0.0, 39.5)
+_REAR_SOLE_Y = 15.0
+# Painted outline of the splayed idle boot, used only during start/stop.
 _FOOT3_HULL = (
     (-25.5, 4.43), (-20.5, 4.43), (-0.5, 8.43), (1.5, 9.43), (2.5, 10.43),
     (2.5, 23.43), (1.5, 24.43), (-1.5, 25.43), (-7.5, 25.43), (-9.5, 24.43),
     (-15.5, 20.43), (-22.5, 13.43), (-24.5, 9.43), (-25.5, 6.43),
-)
-_FOOT5_HULL = (
-    (-11.25, 8.85), (-10.25, 7.85), (-7.25, 6.85), (-2.25, 6.85), (20.75, 9.85),
-    (20.75, 10.85), (15.75, 15.85), (13.75, 16.85), (9.75, 18.85), (6.75, 19.85),
-    (-2.25, 21.85), (-10.25, 21.85), (-11.25, 19.85),
 )
 AU0_ELBOW_LOCAL_FLIP = (-1.83, 33.06)    # exact idle_loop joint for flip_x=True (det<0)
 AU0_ELBOW_LOCAL_POS = (-1.30, 31.89)     # exact idle_loop joint for flip_x=False (det>0)
@@ -108,10 +95,8 @@ AU1_ELBOW_LOCAL_CARRY = (0.30, 33.2)     # organic forearm seating inside dark l
 AL1_WRIST_LOCAL = (-0.06, 38.18)
 HA4_WEAPON_LOCAL = (0.96, 12.62)
 
-# Torso-local shoulder & hip anchors (f=2, torso:6; visual torso center x = -1.2)
+# Torso-local shoulder anchors (f=2, torso:6; visual torso center x = -1.2)
 # Matched directly to wili_carry_idle_loop:0 & wili_scimitar_idle_loop:0 so shoulders NEVER shrink or shrug!
-HIP_L_TORSO_LOCAL = (-8.3, 5.2)
-HIP_R_TORSO_LOCAL = (5.1, 5.4)
 SH_L_TORSO_LOCAL = (-18.2, -59.0)
 SH_R_TORSO_LOCAL = (15.9, -59.6)
 SH_L_SCIMITAR_FREE_LOCAL = (-17.8, -58.5)
@@ -260,237 +245,43 @@ def _aim_bone_mat(
     return _make_mat(start[0], start[1], width_sx, sy, rot_deg, flip_x=flip_x, z=z)
 
 
-def _aim_vertical_leg3(
-    hip: tuple[float, float],
-    ankle: tuple[float, float],
-    width_sx: float,
-    flip_x: bool,
-    z: float = 0.0,
-    min_sy: float = 0.66,
-    max_sy: float = 1.15,
-) -> tuple[list[float], tuple[float, float]]:
-    """Aim leg:3 along its true painted centerline LEG3_VIS_TOP -> LEG3_VIS_BOT.
-
-    Eliminates the built-in 5.65 deg outward lean of the leg:3 bitmap so legs track on
-    strictly parallel vertical sprint rails (| |) straight away from the camera.
-    Returns (leg_mat, actual_visual_ankle).
-    """
-    lx0, ly0 = LEG3_VIS_TOP
-    lx1, ly1 = LEG3_VIS_BOT
-    dlx = lx1 - lx0
-    dly = ly1 - ly0
-    dx = ankle[0] - hip[0]
-    dy = ankle[1] - hip[1]
-    dist = math.hypot(dx, dy)
-    eff_dlx = (-dlx if flip_x else dlx) * width_sx
-    sy_len_sq = max(16.0, dist * dist - eff_dlx * eff_dlx)
-    sy = _clamp(math.sqrt(sy_len_sq) / max(1.0, abs(dly)), min_sy, max_sy)
-    eff_dly = sy * dly
-    rot_deg = math.degrees(math.atan2(dy, dx) - math.atan2(eff_dly, eff_dlx))
-    m = _make_mat(0.0, 0.0, width_sx, sy, rot_deg, flip_x=flip_x, z=z)
-    hx, hy = _from_local(m, lx0, ly0)
-    m[4] = hip[0] - hx
-    m[5] = hip[1] - hy
-    actual_ankle = _from_local(m, lx1, ly1)
-    return m, actual_ankle
-
-
-def _foot_hull(foot_frame: int) -> tuple[tuple[float, float], ...]:
-    return _FOOT5_HULL if foot_frame == 5 else _FOOT3_HULL
-
-
 def _foot_sole_y(foot_mat: list[float], foot_frame: int) -> float:
-    hull = _foot_hull(foot_frame)
-    return max(_from_local(foot_mat, lx, ly)[1] for lx, ly in hull)
+    if foot_frame == 3:
+        return max(_from_local(foot_mat, x, y)[1] for x, y in _FOOT3_HULL)
+    return _from_local(foot_mat, 0.0, _REAR_SOLE_Y)[1]
 
 
-def _place_foot_by_hull(
-    foot_frame: int,
-    rot_deg: float,
-    sx: float,
-    sy: float,
-    ankle_x: float,
-    sole_y: float,
-    flip_x: bool,
-    z: float = 0.0,
-) -> list[float]:
-    """Place foot sprite centered horizontally on `ankle_x` with lowest pixel pinned to `sole_y`."""
-    m = _make_mat(0.0, 0.0, sx, sy, rot_deg, flip_x=flip_x, z=z)
-    hull = _foot_hull(foot_frame)
-    min_wx = 1e9
-    max_wx = -1e9
-    max_wy = -1e9
-    for lx, ly in hull:
-        wx, wy = _from_local(m, lx, ly)
-        if wx < min_wx:
-            min_wx = wx
-        if wx > max_wx:
-            max_wx = wx
-        if wy > max_wy:
-            max_wy = wy
-    m[4] = ankle_x - 0.5 * (min_wx + max_wx)
-    m[5] = sole_y - max_wy
-    return m
+def _rear_leg(fi: float, side: int, torso_tx: float, torso_ty: float) -> dict:
+    # The center of the rear pelvis is 1.6 local units left of the torso pivot.
+    pose = sample_run_leg(fi, side, -0.84, torso_tx - 0.94, torso_ty)
+    hx, hy, ax, ay, _, _, fsy, _, _, _, leg, foot, front_depth = pose
+    depth = -front_depth
+    planted = foot == 20
+    sole_y = ay + (15.0 if planted else 15.5) * fsy
+    if planted:
+        boot = 22  # heel down
+    elif leg != 22:
+        boot = 25  # receding
+    elif depth >= 0.72:
+        boot = 24  # sole facing the camera
+    else:
+        boot = 23  # rolling through toe-off or recovery
 
-
-def _eval_periodic_curve(knots: list[tuple[float, float]], p: float) -> float:
-    """Smooth Catmull-Rom periodic interpolation on p in [0, 1)."""
-    p = p % 1.0
-    n = len(knots)
-    for i in range(n):
-        p0, v0 = knots[i]
-        p1, v1 = knots[(i + 1) % n]
-        span = (p1 - p0) % 1.0
-        if span <= 1e-9:
-            continue
-        dt = (p - p0) % 1.0
-        if dt <= span + 1e-9:
-            t = _clamp(dt / span, 0.0, 1.0)
-            pm, vm = knots[(i - 1) % n]
-            p2, v2 = knots[(i + 2) % n]
-            span_prev = (p0 - pm) % 1.0
-            span_next = (p2 - p1) % 1.0
-            m0 = 0.5 * ((v0 - vm) / max(1e-4, span_prev) + (v1 - v0) / span) * span
-            m1 = 0.5 * ((v1 - v0) / span + (v2 - v1) / max(1e-4, span_next)) * span
-            t2 = t * t
-            t3 = t2 * t
-            h00 = 2.0 * t3 - 3.0 * t2 + 1.0
-            h10 = t3 - 2.0 * t2 + t
-            h01 = -2.0 * t3 + 3.0 * t2
-            h11 = t3 - t2
-            return h00 * v0 + h10 * m0 + h01 * v1 + h11 * m1
-    return knots[0][1]
-
-
-# ============================================================================
-# SINGLE-LEG 2.5D AWAY-FROM-CAMERA SPRINT KINEMATIC CURVES (p in [0, 1))
-#
-# Phase landmarks for ONE leg (strictly parallel vertical sprint rails | |):
-#   p = 0.24 : Forward ground strike (FAR from camera -> sole_y=+8.8, scale=0.87)
-#   p = 0.48 : Mid-stance under hip (ground sole_y=+13.9, scale=1.02)
-#   p = 0.58 : Rear push-off / toe-off (NEAR camera -> sole_y=+15.3, scale=1.11)
-#   p = 0.77 : Peak rear heel kick-up toward camera!
-#              Straight-away vertical foot:5 rear sole & heel (-88.0 deg L / +88.0 deg R)
-#              lifted cleanly along its own vertical leg rail (scale 1.17x, foot drawn
-#              IN FRONT of foreshortened calf, ZERO sideways toe, ZERO midline crossing,
-#              smooth velocity <= 4.6px/frame across every transition!).
-#   p = 0.93 : Swing-through passing cleanly beneath hip (sole_y=+3.0, scale=0.95)
-#   p = 0.12 : Forward reach away from camera (sole_y=+6.2, scale=0.85)
-# ============================================================================
-
-# Desired visual boot sole Y (ground plane = +14.1; smooth launch ramp keeps max 1f step <= 4.6px!)
-_LEG_SOLE_Y_KNOTS = [
-    (0.00, 4.4),    # swinging forward just above ground
-    (0.12, 6.2),    # reaching forward away from camera
-    (0.24, 8.8),    # far ground strike!
-    (0.36, 11.4),   # loading mid-stance
-    (0.48, 13.9),   # mid-stance under hip (solid on +14.1 ground plane)
-    (0.58, 15.3),   # near-camera rear push-off peak!
-    (0.65, 9.6),    # crisp smooth heel lift-off
-    (0.72, 3.2),    # accelerating into rear kick-up
-    (0.78, -0.8),   # peak rear heel kick-up toward camera (100% crisp below cloak hem!)
-    (0.85, 1.0),    # uncurling into forward swing
-    (0.93, 3.0),    # passing beneath hip
-]
-
-# 3D knee-fold indicator (in px): triggers z-order lift of rear sole IN FRONT of foreshortened calf
-_LEG_KNEE_FOLD_KNOTS = [
-    (0.00, 0.0),
-    (0.24, 0.0),
-    (0.56, 0.0),
-    (0.64, 2.4),    # gradual fold onset
-    (0.72, 5.4),
-    (0.78, 7.0),    # peak folded knee: whole rear boot cleanly IN FRONT OF calf!
-    (0.85, 3.8),    # uncurling
-    (0.92, 0.5),
-]
-
-# Perspective scale (strong 1.17x near-kick vs 0.85x far-reach depth cue!)
-_LEG_SCALE_KNOTS = [
-    (0.00, 0.90),
-    (0.12, 0.85),   # furthest forward (away from camera)
-    (0.24, 0.87),   # far strike
-    (0.36, 0.94),
-    (0.48, 1.02),   # mid-stance
-    (0.58, 1.11),   # near push-off
-    (0.68, 1.15),   # snapping back toward camera
-    (0.78, 1.17),   # CLOSEST to camera (peak heel kick-up!)
-    (0.85, 1.08),
-    (0.93, 0.95),
-]
-
-# Vertical height scale of rotated foot:5 (controls foot_sx; at rot=-89 deg, local X is vertical!)
-# Grounded keeps compact heel/ankle below shin; kick-up reveals fuller vertical sole/strap silhouette.
-_LEG_FOOT_LEN_KNOTS = [
-    (0.00, 0.78),
-    (0.24, 0.78),   # grounded far heel
-    (0.48, 0.80),   # grounded mid-stance heel
-    (0.58, 0.82),   # push-off
-    (0.68, 0.84),   # lifting rear sole
-    (0.78, 0.84),   # compact straight-back rear sole on peak kick-up!
-    (0.85, 0.81),
-    (0.93, 0.79),
-]
-
-# Horizontal width scale of rotated foot:5 (controls foot_sy; at rot=-89 deg, local Y is horizontal!)
-# Keeps every boot sleek and strictly within its own vertical lane (ZERO midline overlap!).
-_LEG_FOOT_WID_KNOTS = [
-    (0.00, 0.88),
-    (0.24, 0.88),   # far grounded boot
-    (0.48, 0.90),   # mid-stance boot
-    (0.58, 0.90),   # push-off
-    (0.68, 0.90),   # lifting straight back
-    (0.78, 0.89),   # bold near-camera sole without ever grazing x=0!
-    (0.85, 0.89),
-    (0.93, 0.88),
-]
-
-# Depth score (+1 = closest to camera / frontmost leg; -1 = furthest forward / backmost leg)
-_LEG_DEPTH_KNOTS = [
-    (0.00, -0.50),
-    (0.12, -0.95),
-    (0.24, -0.85),
-    (0.36, -0.35),
-    (0.48, +0.20),
-    (0.58, +0.80),
-    (0.68, +1.00),
-    (0.78, +1.00),
-    (0.85, +0.45),
-    (0.93, -0.10),
-]
-
-# Foot orientation angle for LEFT foot:5 (det > 0; negated for RIGHT foot:5 det < 0):
-#   -89.5..-88.0 deg points the toe of foot:5 STRAIGHT UP behind leg:3!
-#   * Grounded: ONLY compact flat dark heel & blue ankle band read directly below shin (ZERO toe out!).
-#   * Kick-up: vertical compact dark sole & blue straps lift straight back along rail (ZERO 外八 / ZERO 内八!).
-_LEG_FOOT_ROT_L_KNOTS = [
-    (0.00, -89.5),
-    (0.12, -89.5),
-    (0.24, -89.5),  # flat far strike
-    (0.36, -89.5),  # solidly straight-away grounded
-    (0.48, -89.5),  # mid-stance
-    (0.58, -88.5),  # push-off
-    (0.68, -88.0),  # lifting straight back toward camera
-    (0.78, -88.0),  # peak kick-up (dead-straight vertical rear boot!)
-    (0.85, -88.8),  # relaxing into swing-through
-    (0.93, -89.5),
-]
-
-# Horizontal foot-ankle offset outward from hip (in px):
-# Strictly near-zero (<= 0.5px) so both legs stay on sleek PARALLEL VERTICAL SPRINT RAILS (| |),
-# eliminating all A-frame (/ \) splay while keeping subtle 2.5D near-camera rail depth!
-_LEG_OUT_X_KNOTS = [
-    (0.00, 0.0),
-    (0.12, 0.0),
-    (0.24, 0.0),
-    (0.36, 0.1),
-    (0.48, 0.2),
-    (0.58, 0.4),
-    (0.68, 0.5),
-    (0.78, 0.5),
-    (0.85, 0.2),
-    (0.93, 0.0),
-]
+    # Change perspective around the sole so that the step height stays the same.
+    scale = 0.98 + 0.09 * depth
+    flip = side > 0
+    # The rear boot is broader at the ball than the front toe. Leave a
+    # sliver of daylight between the passing soles.
+    ankle = (ax + 0.30 * side, sole_y - _REAR_SOLE_Y * scale)
+    return dict(
+        leg_mat=_aim_bone_mat((hx, hy), ankle, _REAR_ANKLE, scale, flip, 0.0, 0.5, 1.2),
+        leg_frame={20: 23, 21: 24, 22: 25}[leg],
+        foot_mat=_make_mat(*ankle, scale, scale, 0.0, flip),
+        foot_frame=boot,
+        depth=depth,
+        foot_in_front=True,
+        sole_y=sole_y,
+    )
 
 
 def _compute_run_loop_pose(u: float, clip_kind: str) -> dict:
@@ -528,70 +319,9 @@ def _compute_run_loop_pose(u: float, clip_kind: str) -> dict:
     head_ry = -3.52 - 0.8 * stride
     head_mat = _make_mat(head_tx, head_ty, head_sx, head_sy, head_ry, flip_x=True)
 
-    # --- 3. LEGS & FEET (L0 = Left, L1 = Right; parallel vertical rails | | + foot:5 straight-away!) ---
-    p_l = (u + 0.07) % 1.0
-    p_r = (u + 0.57) % 1.0
-
-    hip_l = _from_local(torso_mat, HIP_L_TORSO_LOCAL[0], HIP_L_TORSO_LOCAL[1])
-    hip_r = _from_local(torso_mat, HIP_R_TORSO_LOCAL[0], HIP_R_TORSO_LOCAL[1])
-
-    def build_leg(side: str, p: float, hip: tuple[float, float]) -> dict:
-        is_left = (side == "L")
-        sgn_out = -1.0 if is_left else +1.0
-        flip = not is_left  # L: det>0 (flip=False), R: det<0 (flip=True)
-
-        sole_y = _eval_periodic_curve(_LEG_SOLE_Y_KNOTS, p)
-        knee_fold = max(0.0, _eval_periodic_curve(_LEG_KNEE_FOLD_KNOTS, p))
-        persp_s = _eval_periodic_curve(_LEG_SCALE_KNOTS, p)
-        foot_len_f = _eval_periodic_curve(_LEG_FOOT_LEN_KNOTS, p)
-        foot_wid_f = _eval_periodic_curve(_LEG_FOOT_WID_KNOTS, p)
-        depth = _eval_periodic_curve(_LEG_DEPTH_KNOTS, p)
-        foot_rot_l = _eval_periodic_curve(_LEG_FOOT_ROT_L_KNOTS, p)
-        foot_rot = foot_rot_l if is_left else -foot_rot_l
-        out_x = _eval_periodic_curve(_LEG_OUT_X_KNOTS, p)
-
-        foot_sx = foot_len_f * persp_s
-        foot_sy = foot_wid_f * persp_s
-
-        # Anchor leg:3 visual top deep inside cloak (hip_y + 11.0) and seat visual bottom anatomically
-        # inside boot heel (5.2px on vertical kick-up .. 7.2px on planted push-off) so leg_sy stays
-        # strictly within [0.76, 1.09] (never over-stretched or squashed!) and NEVER pokes below sole!
-        leg_start = (hip[0], hip[1] + 11.0)
-        ankle_x = hip[0] + sgn_out * out_x
-        boot_seat = _lerp(5.2, 7.2, _clamp((sole_y + 1.0) / 16.5, 0.0, 1.0)) * persp_s
-        leg_end_y = sole_y - boot_seat
-        leg_sx = 1.02 * persp_s
-        leg_mat, exact_leg_tip = _aim_vertical_leg3(
-            leg_start,
-            (ankle_x, leg_end_y),
-            width_sx=leg_sx,
-            flip_x=flip,
-            z=0.0,
-            min_sy=0.74,
-            max_sy=1.10,
-        )
-        foot_mat = _place_foot_by_hull(
-            5,
-            foot_rot,
-            foot_sx,
-            foot_sy,
-            exact_leg_tip[0],
-            sole_y,
-            flip_x=flip,
-            z=0.0,
-        )
-        foot_in_front = (knee_fold > 1.2 or (depth > 0.45 and sole_y < 11.5))
-        return dict(
-            leg_mat=leg_mat,
-            foot_mat=foot_mat,
-            foot_frame=5,
-            depth=depth,
-            foot_in_front=foot_in_front,
-            sole_y=sole_y,
-        )
-
-    leg_l = build_leg("L", p_l, hip_l)
-    leg_r = build_leg("R", p_r, hip_r)
+    # --- 3. LEGS & FEET ---
+    leg_l = _rear_leg(u * 20.0, -1, torso_tx, torso_ty)
+    leg_r = _rear_leg(u * 20.0, +1, torso_tx, torso_ty)
 
     # --- 4. FREE ARM KINEMATICS (Left and Right, matching idle_loop per-side det signs!) ---
     # Notice:
@@ -651,6 +381,20 @@ def _compute_run_loop_pose(u: float, clip_kind: str) -> dict:
     sh_l_free = SH_L_SCIMITAR_FREE_LOCAL if clip_kind == "scimitar" else SH_L_TORSO_LOCAL
     free_l = build_free_arm("L", arm_back_l, sh_l_free)
     free_r = build_free_arm("R", arm_back_r, SH_R_TORSO_LOCAL)
+
+    def normal_arm(arm: dict, side: int) -> dict:
+        if clip_kind != "carry":
+            return arm
+        shoulder = tuple(arm["au_mat"][4:6])
+        el, wr, upper, lower, scale, angle, near = project_swing(u, side, shoulder, rear=True)
+        flip = side > 0
+        elbow_tip = AU0_ELBOW_LOCAL_FLIP if flip else AU0_ELBOW_LOCAL_POS
+        return dict(
+            au_mat=_aim_bone_mat(shoulder, el, elbow_tip, upper, flip, 0.0, 0.50, 1.15),
+            al_mat=_aim_bone_mat(el, wr, AL0_WRIST_LOCAL, lower, flip, 0.0, 0.36, 1.18),
+            ha_mat=_make_mat(*wr, scale, scale, angle, flip_x=not flip),
+            back_val=near,
+        )
 
     # --- 5. SCIMITAR GUARD CARRY ARM (screen-RIGHT, wili_scimitar_run_*) ---
     # Open proud right shoulder matching idle:0 breadth, sleek tucked reverse-grip silhouette
@@ -728,6 +472,8 @@ def _compute_run_loop_pose(u: float, clip_kind: str) -> dict:
         leg_r=leg_r,
         free_l=free_l,
         free_r=free_r,
+        normal_l=normal_arm(free_l, -1),
+        normal_r=normal_arm(free_r, 1),
         scimitar_carry=scimitar_carry,
         left_carry=left_carry,
     )
@@ -799,6 +545,7 @@ def _extract_pose_from_frame(frame: dict, names: dict[int, str], clip_kind: str)
         head_mat=list(head["matrix"]),
         leg_l=dict(
             leg_mat=list(leg_l_e["matrix"]),
+            leg_frame=leg_l_e["frame"],
             foot_mat=list(foot_l_e["matrix"]),
             foot_frame=fl_fr,
             depth=0.0,
@@ -807,6 +554,7 @@ def _extract_pose_from_frame(frame: dict, names: dict[int, str], clip_kind: str)
         ),
         leg_r=dict(
             leg_mat=list(leg_r_e["matrix"]),
+            leg_frame=leg_r_e["frame"],
             foot_mat=list(foot_r_e["matrix"]),
             foot_frame=fr_fr,
             depth=0.0,
@@ -815,6 +563,8 @@ def _extract_pose_from_frame(frame: dict, names: dict[int, str], clip_kind: str)
         ),
         free_l=free_l,
         free_r=free_r,
+        normal_l=free_l,
+        normal_r=free_r,
         scimitar_carry=scimitar_carry,
         left_carry=left_carry,
     )
@@ -878,76 +628,41 @@ def _blend_arm_chain(a0: dict | None, a1: dict | None, t: float, is_carry: bool 
 
 
 def _blend_leg_chain(l0: dict, l1: dict, t: float) -> dict:
-    """Blend leg & foot smoothly across idle (foot:3) <-> straight-away sprint (foot:5)."""
-    if t <= 1e-7:
-        return copy.deepcopy(l0)
-    if t >= 1.0 - 1e-7:
-        return copy.deepcopy(l1)
+    """Turn the idle boot inward, then blend the planted heel into the stride."""
+    if t <= 0.0:
+        return l0
+    if t >= 1.0:
+        return l1
 
-    leg_mat = _blend_mat(l0["leg_mat"], l1["leg_mat"], t)
-    ankle = _from_local(leg_mat, LEG3_VIS_BOT[0], LEG3_VIS_BOT[1])
-    depth = _lerp(l0.get("depth", 0.0), l1.get("depth", 0.0), t)
+    idle, run, w = (l0, l1, t) if l0["foot_frame"] == 3 else (l1, l0, 1.0 - t)
+    flip = _mat_det(run["foot_mat"]) < 0.0
+    sole_y = _lerp(idle["sole_y"], run["sole_y"], w)
+    hip0 = _from_local(idle["leg_mat"], *LEG3_VIS_TOP)
+    tip0 = _from_local(idle["leg_mat"], *LEG3_VIS_BOT)
+    hip = tuple(_lerp(hip0[i], run["leg_mat"][4 + i], w) for i in (0, 1))
+    ax = _lerp(tip0[0], run["foot_mat"][4], w)
+    if w < 0.35:
+        # Keep the idle artwork and its ankle registration as the feet turn in.
+        turn = _smoothstep(w / 0.35)
+        foot = _make_mat(0.0, 0.0, _lerp(1.1, 0.76, turn), _lerp(1.1, 0.92, turn),
+                         (-54.0 if flip else 54.0) * turn, flip)
+        xs = [_from_local(foot, x, y)[0] for x, y in _FOOT3_HULL]
+        foot[4] = _lerp(idle["foot_mat"][4] + ax - tip0[0], ax - (min(xs) + max(xs)) / 2, turn)
+        foot[5] = sole_y - _foot_sole_y(foot, 3)
+        leg = list(idle["leg_mat"])
+        leg[4] += ax - tip0[0]
+        leg[5] += sole_y - idle["sole_y"]
+        return dict(idle, leg_mat=leg, foot_mat=foot, sole_y=sole_y)
 
-    f0 = l0.get("foot_frame", 3)
-    f1 = l1.get("foot_frame", 3)
-    s0 = l0.get("sole_y", _foot_sole_y(l0["foot_mat"], f0))
-    s1 = l1.get("sole_y", _foot_sole_y(l1["foot_mat"], f1))
-    sole_y = _lerp(s0, s1, t)
-
-    if f0 == f1:
-        tip0 = _from_local(l0["leg_mat"], LEG3_VIS_BOT[0], LEG3_VIS_BOT[1])
-        tip1 = _from_local(l1["leg_mat"], LEG3_VIS_BOT[0], LEG3_VIS_BOT[1])
-        off0 = (l0["foot_mat"][4] - tip0[0], l0["foot_mat"][5] - tip0[1])
-        off1 = (l1["foot_mat"][4] - tip1[0], l1["foot_mat"][5] - tip1[1])
-        foot_mat = _blend_mat(l0["foot_mat"], l1["foot_mat"], t)
-        foot_mat[4] = ankle[0] + _lerp(off0[0], off1[0], t)
-        foot_mat[5] = ankle[1] + _lerp(off0[1], off1[1], t)
-        return dict(
-            leg_mat=leg_mat,
-            foot_mat=foot_mat,
-            foot_frame=f0,
-            depth=depth,
-            foot_in_front=(t > 0.5 and l1.get("foot_in_front", False)),
-            sole_y=sole_y,
-        )
-
-    # Cross-frame transition between idle foot:3 and sprint foot:5
-    # Express everything via u_run in [0, 1] where 0 = idle (foot:3) and 1 = sprint (foot:5)
-    is_pre = (f0 == 3 and f1 == 5)
-    l_idle = l0 if is_pre else l1
-    l_run = l1 if is_pre else l0
-    u_run = t if is_pre else (1.0 - t)
-    s_idle = s0 if is_pre else s1
-    flip = (_mat_det(l_run["foot_mat"]) < 0.0)
-    switch_u = 0.35
-
-    if u_run < switch_u:
-        # Smoothly tuck/un-tuck foot:3 from idle stance toward straight-away silhouette
-        u_sub = _smoothstep(u_run / switch_u)
-        tip_idle = _from_local(l_idle["leg_mat"], LEG3_VIS_BOT[0], LEG3_VIS_BOT[1])
-        m_idle_shifted = list(l_idle["foot_mat"])
-        m_idle_shifted[4] += ankle[0] - tip_idle[0]
-        m_idle_shifted[5] += sole_y - s_idle
-        bridge_rot = -54.0 if flip else +54.0
-        m_bridge = _place_foot_by_hull(3, bridge_rot, 0.76, 0.92, ankle[0], sole_y, flip_x=flip)
-        foot_mat = _blend_mat(m_idle_shifted, m_bridge, u_sub)
-        foot_frame = 3
-    else:
-        # Straight-away foot:5 locked squarely onto vertical shin axis & sole height
-        u_rem = (u_run - switch_u) / (1.0 - switch_u)
-        d_run = _decomp(l_run["foot_mat"])
-        sx_b = _lerp(0.76, d_run["sx"], u_rem)
-        sy_b = _lerp(0.86, d_run["sy"], u_rem)
-        foot_mat = _place_foot_by_hull(5, d_run["rot_y"], sx_b, sy_b, ankle[0], sole_y, flip_x=flip)
-        foot_frame = 5
-
-    foot_in_front = (u_run > 0.55 and l_run.get("foot_in_front", False))
+    scale = _lerp(1.0, abs(run["foot_mat"][0]), w)
+    ankle = (ax, sole_y - _REAR_SOLE_Y * scale)
     return dict(
-        leg_mat=leg_mat,
-        foot_mat=foot_mat,
-        foot_frame=foot_frame,
-        depth=depth,
-        foot_in_front=foot_in_front,
+        leg_mat=_aim_bone_mat(hip, ankle, _REAR_ANKLE, scale, flip, 0.0, 0.5, 1.2),
+        leg_frame=24 if w < 0.6 else run["leg_frame"],
+        foot_mat=_make_mat(*ankle, scale, scale, 0.0, flip),
+        foot_frame=22 if w < 0.6 else run["foot_frame"],
+        depth=run["depth"] * w,
+        foot_in_front=True,
         sole_y=sole_y,
     )
 
@@ -962,6 +677,8 @@ def _blend_poses(p0: dict, p1: dict, t: float) -> dict:
         leg_r=_blend_leg_chain(p0["leg_r"], p1["leg_r"], t),
         free_l=_blend_arm_chain(p0.get("free_l"), p1.get("free_l"), t, is_carry=False),
         free_r=_blend_arm_chain(p0.get("free_r"), p1.get("free_r"), t, is_carry=False),
+        normal_l=_blend_arm_chain(p0["normal_l"], p1["normal_l"], t),
+        normal_r=_blend_arm_chain(p0["normal_r"], p1["normal_r"], t),
         scimitar_carry=_blend_arm_chain(p0.get("scimitar_carry"), p1.get("scimitar_carry"), t, is_carry=True),
         left_carry=_blend_arm_chain(p0.get("left_carry"), p1.get("left_carry"), t, is_carry=True),
     )
@@ -1042,10 +759,10 @@ def _apply_pose_to_frame(frame: dict, names: dict[int, str], pose: dict) -> None
         e["matrix"] = m
 
     if leg_l_e is not None:
-        leg_l_e["frame"] = 3
+        leg_l_e["frame"] = pose["leg_l"]["leg_frame"]
         _set_mat_preserve_det(leg_l_e, pose["leg_l"]["leg_mat"])
     if leg_r_e is not None:
-        leg_r_e["frame"] = 3
+        leg_r_e["frame"] = pose["leg_r"]["leg_frame"]
         _set_mat_preserve_det(leg_r_e, pose["leg_r"]["leg_mat"])
     if foot_l_e is not None:
         foot_l_e["frame"] = pose["leg_l"]["foot_frame"]
@@ -1134,7 +851,7 @@ def _apply_pose_to_frame(frame: dict, names: dict[int, str], pose: dict) -> None
         used_au: set[int] = set()
         used_al: set[int] = set()
         used_ha: set[int] = set()
-        for tag, apose in (("free_l_norm", pose["free_l"]), ("free_r_norm", pose["free_r"])):
+        for tag, apose in (("free_l_norm", pose["normal_l"]), ("free_r_norm", pose["normal_r"])):
             if apose is None:
                 continue
             rem_au = [e for e in norm_aus if id(e) not in used_au]
@@ -1157,7 +874,7 @@ def _apply_pose_to_frame(frame: dict, names: dict[int, str], pose: dict) -> None
             norm_als[0] if norm_als else None,
             norm_has[0] if norm_has else None,
             None,
-            pose["free_l"] if is_left_n else pose["free_r"],
+            pose["normal_l"] if is_left_n else pose["normal_r"],
             "free_l_norm" if is_left_n else "free_r_norm",
             exact_det=True,
         )
@@ -1257,10 +974,9 @@ def _apply_pose_to_frame(frame: dict, names: dict[int, str], pose: dict) -> None
                 if part == "swap_object":
                     return (63.0, orig_idx)
             else:
-                is_left_tag = tag.startswith("free_l")
-                bval = (pose["free_l"]["back_val"] if pose.get("free_l") else 0.0) if is_left_tag else (
-                    pose["free_r"]["back_val"] if pose.get("free_r") else 0.0
-                )
+                group = "normal" if tag.endswith("_norm") else "free"
+                side = "l" if tag.startswith("free_l") else "r"
+                bval = pose[f"{group}_{side}"]["back_val"]
                 if part == "arm_upper":
                     return (13.0 if bval >= 0.0 else 15.0, orig_idx)
                 if part == "arm_upper_skin":
