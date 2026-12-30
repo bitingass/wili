@@ -6,7 +6,7 @@ local BLINK_SOUND = "wili_blink/sfx/blink"
 
 -- Keep the attacker on the approach side. These distances are between
 -- entity origins on the ground, independent of the weapon's attack range.
-local STANDOFF = 1.5
+local STANDOFF = 1
 local DIST_SQ_EPSILON = 1e-6 -- avoid retriggering at diagonal boundaries
 local LANDING_ANGLES = { 0, 30, -30, 60, -60 }
 
