@@ -66,6 +66,8 @@ local function gait(anim, kind)
     return 0
 end
 
+-- Third result permits a local turn into the wind. It follows motion even
+-- when the first run_pre frame looks idle or run_pst still looks like a run.
 local function pose(anim, state, t, history_only)
     -- Only a stop or its queued idle can inherit wind from the last run.
     -- All other clips, including attack and burn-out, interrupt it immediately.
@@ -115,11 +117,12 @@ local function pose(anim, state, t, history_only)
     end
     if speed >= .75 then
         state.settle = tick - tick%3 + 3
-        return "run", i
+        return "run", i, not stopping
     end
     if history_only then return end
-    if speed > .23 or gait(anim, "walk") > .35 then return "walk", math.floor(i/2) end
-    return "idle", i
+    local walk, walk_stop = gait(anim, "walk")
+    if speed > .23 or walk > .35 then return "walk", math.floor(i/2), not stopping and not walk_stop end
+    return "idle", i, stopping == false or walk_stop == false
 end
 
 -- A dedicated server needs the previous run/attack even if nobody blinked
@@ -186,6 +189,7 @@ local function clear(inst, state)
     end
     state.since, state.symbol, state.phase, state.linked = nil, nil, nil, nil
     state.settle, state.head = nil, nil
+    state.facing, state.turn = nil, nil
     if not inst._wili_flame_active then return end
     inst._wili_flame_active = nil
     local a = inst.AnimState
@@ -201,6 +205,32 @@ local function clear(inst, state)
     end
 end
 
+-- Facing is relative to each viewer's camera. Only a moving flame needs
+-- to pick up wind after turning from a front view to either profile.
+local function turn_wind(anim, state, t, clip, i, moving)
+    if not anim.GetCurrentFacing then return clip, i end
+    local previous = state.facing
+    local facing = anim:GetCurrentFacing()
+    state.facing = facing
+    if not moving or facing == FACING_UP then
+        state.turn = nil
+        return clip, i
+    end
+    -- A momentary return to the front must not restart the same gust.
+    if state.turn and t - state.turn >= 3/HZ - 1e-6 then state.turn = nil end
+    local side = facing == FACING_LEFT or facing == FACING_RIGHT
+    if side and (state.turn or previous == FACING_DOWN) then
+        state.turn = state.turn or t
+        -- Each three-cel group ends with the gentlest wind. Pick the group
+        -- closest to the upcoming cycle phase, including the 23 -> 0 wrap.
+        local tick = math.floor((state.turn - IGNITE_TIME)*HZ + 1e-6)
+        local group = (math.floor((tick+4)/3)*3)%24
+        local step = math.floor((t-state.turn)*HZ + 1e-6)
+        return "settle", group+2-step
+    end
+    return clip, i
+end
+
 local function update(inst)
     local s = inst._wili_revenge_fx
     if not s.since then return end
@@ -210,7 +240,10 @@ local function update(inst)
         return
     end
     local a, m = inst.AnimState, moon()
-    local clip, i = pose(a, s, t)
+    local clip, i, moving = pose(a, s, t)
+    -- A shared blink must not broadcast the host's camera turn to other players.
+    s.head = head_id(m, clip, i)
+    clip, i = turn_wind(a, s, t, clip, i, moving)
     local symbol = string.format("wr%d_%s_%02d", m, clip, i)
     if s.symbol == symbol then return end
     if not inst._wili_flame_active then
@@ -218,8 +251,7 @@ local function update(inst)
         hide_face(a)
     end
     put_head(a, m, clip, i, symbol, s.phase ~= m)
-    s.phase, s.head = m, head_id(m, clip, i)
-    s.symbol = symbol
+    s.phase, s.symbol = m, symbol
 end
 
 local function sync(inst)
