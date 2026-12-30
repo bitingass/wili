@@ -1,8 +1,13 @@
-"""Join Wili's side-view stance and walk to the running boots."""
+"""Fit Wili's side-view arms and boots through idle and locomotion."""
 from __future__ import annotations
 
 import copy
 import math
+
+from wili_run_front import (
+    ARM_CARRY_UPPER_LEN, _from_local, _lerp_angle, _make_trs,
+    _place_bone_with_partner, _smoothstep, _to_local,
+)
 
 # Lower silhouette vertices in symbol space, with foot:26 scaled about
 # (4, 21.514). Project the soles onto world Y to retain the original foot
@@ -129,3 +134,135 @@ def apply_side_fit(clip: dict, names: dict[int, str], base: str, idle_ref_frame:
             else:
                 _boot(foot, far, guard, stance)
                 _straight_leg(leg, foot, far, stance, guard)
+
+
+def _side_arms(frame, names):
+    """The shared sleeve and glove are on the leg and torso layers in profile."""
+    parts = {"near": {}, "far": {}, "grip": {}}
+    for e in frame["elements"]:
+        symbol = names[e["symbol"]]
+        if symbol in ("arm_upper", "arm_upper_skin", "arm_lower", "arm_lower_cuff", "hand", "swap_object"):
+            role = {"ARM_normal": "near", "ARM_carry": "grip"}.get(names[e["layer"]], "far")
+            parts[role][symbol] = e
+    return parts
+
+
+def _torso(frame, names):
+    return next(e["matrix"] for e in frame["elements"] if names[e["symbol"]] == "torso")
+
+
+def _match_arm_order(frame, names, arms):
+    # Idle reverses the two arms relative to the gait. Keep the selectable
+    # sleeve over the ribs and the shared arm behind, even in the stop tail.
+    elements = frame["elements"]
+    chest = next(i for i, e in enumerate(elements) if names[e["symbol"]] == "torso")
+    if elements.index(arms["near"]["arm_upper"]) < chest:
+        return
+    depths = [e["matrix"][6] for e in elements]
+    near = list(arms["near"].values()) + list(arms["grip"].values())
+    far = list(arms["far"].values())
+    arm_ids = {id(e) for e in near + far}
+    body = [e for e in elements if id(e) not in arm_ids]
+    i = next(i for i, e in enumerate(body) if names[e["symbol"]] == "headbase") + 1
+    elements[:] = body[:i] + near + body[i:] + far
+    for e, z in zip(elements, depths, strict=True):
+        e["matrix"][6] = z
+
+
+def _swing(a, b, start, end, weight):
+    """Interpolate the segment's direction and length to avoid a collapsing elbow."""
+    dx, dy = b[0] - a[0], b[1] - a[1]
+    tx, ty = end[4] - start[4], end[5] - start[5]
+    angle = math.atan2(dy, dx)
+    angle += weight * math.remainder(math.atan2(ty, tx) - angle, math.tau)
+    length = _mix(math.hypot(dx, dy), math.hypot(tx, ty), weight)
+    return length * math.cos(angle), length * math.sin(angle)
+
+
+def _standing_arms(guard, breath):
+    # Shoulder, elbow, wrist in torso space, then glove angle and arm width.
+    # Leave the blade hand in its authored guard. The free fist sits just
+    # outside the rear hip in the more open, crouched stance.
+    if guard:
+        return {"far": ((-9.9, -59), (-25, -30), (-19, -5), 12, 1.02)}
+    return {
+        "near": ((1.5, -61.5), (-6 - breath, -31), (5 - 2 * breath, -3.5), -12 + 2 * breath, 1.1),
+        "far": ((-9, -61), (-20, -31), (-17 + breath, -4), -5, 1.04),
+    }
+
+
+def fit_side_arms(clip: dict, names: dict[int, str], base: str, loop: dict | None) -> None:
+    """Fit idle and its transitions against the unchanged walk/run loop entry pose."""
+    guard = base.startswith("wili_scimitar_")
+    frames = clip["frames"]
+    if loop is not None:
+        moving = _side_arms(loop, names)
+        torso0 = _torso(loop, names)
+    for i, frame in enumerate(frames):
+        weight = 0.0
+        if loop is not None:
+            t = i / len(frames) if base.endswith("_pre") else 1.0 - i / (len(frames) - 1)
+            weight = _smoothstep(t)
+            if weight == 1.0:
+                continue  # First braking frame is already the loop entry pose.
+
+        arms = _side_arms(frame, names)
+        torso = _torso(frame, names)
+        if not guard:
+            _match_arm_order(frame, names, arms)
+        # Ease the wrist back slightly over the 7.2-unit idle breathing range.
+        breath = (torso[5] - _torso(frames[0], names)[5]) / 7.2 if loop is None else 0.0
+        for role, (s, e, h, roll, width) in _standing_arms(guard, breath).items():
+            shoulder, elbow, wrist = (_from_local(torso, *p) for p in (s, e, h))
+            if weight:
+                upper, lower, hand = (moving[role][k]["matrix"] for k in ("arm_upper", "arm_lower", "hand"))
+                joint = _to_local(torso0, *upper[4:6])
+                da = _swing(shoulder, elbow, upper, lower, weight)
+                db = _swing(elbow, wrist, lower, hand, weight)
+                shoulder = _from_local(torso, _mix(s[0], joint[0], weight), _mix(s[1], joint[1], weight))
+                elbow = shoulder[0] + da[0], shoulder[1] + da[1]
+                wrist = elbow[0] + db[0], elbow[1] + db[1]
+                roll = _lerp_angle(roll, math.degrees(math.atan2(-hand[2], hand[3])), weight)
+                width = _mix(width, math.hypot(*upper[:2]), weight)
+
+            arm = arms[role]
+            _place_bone_with_partner(arm["arm_upper"], arm["arm_upper_skin"], shoulder, elbow, width, 33.1, max_sy=1.4)
+            _place_bone_with_partner(arm["arm_lower"], arm["arm_lower_cuff"], elbow, wrist, width, 30.0)
+            arm["hand"]["frame"] = 2
+            arm["hand"]["matrix"][:6] = _make_trs(*wrist, width * 0.96, width * 0.98, roll)
+            if role == "near":
+                # Seat the held sleeve on the same shoulder without moving
+                # the forearm, grip, held object or lantern overlay.
+                grip = arms["grip"]
+                pivot = grip["arm_lower"]["matrix"][4:6]
+                _place_bone_with_partner(grip["arm_upper"], grip["arm_upper_skin"], shoulder, pivot,
+                                         1.1, ARM_CARRY_UPPER_LEN, max_sy=1.5)
+
+
+def clear_guard_boot(clip: dict, names: dict[int, str], base: str) -> None:
+    """Turn the tip away from the leading boot about the existing grip pivot."""
+    frames = clip["frames"]
+    for i, frame in enumerate(frames):
+        clearance = 11.5
+        if base.endswith("run_loop"):
+            # At speed the heel passes the tip on frames 14..16. Return to
+            # the original angle at full extension to preserve ground clearance.
+            phase = (i / len(frames) - 0.55) / 0.40
+            if not 0.0 < phase < 1.0:
+                continue
+            clearance = 7.5 * math.sin(math.pi * phase) ** 2
+        elif base.endswith("run_pre"):
+            clearance *= 1.0 - _smoothstep(i / len(frames))
+        elif base.endswith("run_pst"):
+            clearance *= _smoothstep(i / (len(frames) - 1))
+            if i == 0:
+                continue
+
+        grip = _side_arms(frame, names)["grip"]
+        hand = grip["hand"]["matrix"]
+        blade = grip["swap_object"]["matrix"]
+        # The native side guard registers the hilt 105.809 degrees from
+        # the glove. Use the glove as reference so rebuilds never add turns.
+        angle = math.degrees(math.atan2(hand[1], hand[0])) + 105.809 - clearance
+        sx, sy = math.hypot(*blade[:2]), math.hypot(*blade[2:4])
+        blade[:4] = _make_trs(0, 0, sx, sy, angle)[:4]

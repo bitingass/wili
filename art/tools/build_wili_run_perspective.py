@@ -33,7 +33,7 @@ from zipfile import ZIP_DEFLATED, ZipFile
 
 from wili_run_back import apply_back_run_clip
 from wili_run_front import apply_front_run_clip
-from wili_side_fit import apply_side_fit
+from wili_side_fit import apply_side_fit, clear_guard_boot, fit_side_arms
 from wili_stance import apply_stance
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -320,6 +320,22 @@ def _check_stance(clips: dict, names: dict[int, str]) -> None:
                 ids = [e["frame"] for e in frame["elements"] if names[e["symbol"]] == symbol]
                 if len(ids) != 2 or any(fid not in allowed for fid in ids):
                     raise ValueError(f"Unexpected {symbol} {ids} in {name} facing={facing} frame={i}")
+            if facing == 5 and base in BASE_IDLE_CLIPS and not base.startswith("wili_scimitar_"):
+                # Matching a broken idle at both ends would still pass the
+                # seam check. Check the profile itself throughout breathing.
+                elems = frame["elements"]
+                chest = next(j for j, e in enumerate(elems) if names[e["symbol"]] == "torso")
+                inverse = _mat_inv_2d(elems[chest]["matrix"])
+                for j, e in enumerate(elems):
+                    symbol, layer = names[e["symbol"]], names[e["layer"]]
+                    if symbol not in ("arm_upper", "arm_lower", "hand"):
+                        continue
+                    if (j < chest) != (layer in ("ARM_normal", "ARM_carry")):
+                        raise ValueError(f"Reversed side sleeve in {name} frame={i}")
+                    if layer == "ARM_normal":
+                        x, y = _mat_mul_2d(inverse, e["matrix"])[4:6]
+                        if abs(x) > 12 or (symbol == "arm_upper" and not -70 < y < -50):
+                            raise ValueError(f"Detached side arm in {name} frame={i}")
             if base in BASE_IDLE_CLIPS and anchors(frame, "foot") != anchors(frames[0], "foot"):
                 raise ValueError(f"Sliding idle boots in {name} facing={facing} frame={i}")
 
@@ -331,6 +347,16 @@ def _check_stance(clips: dict, names: dict[int, str]) -> None:
             parts = ("foot", "headbase", "torso")
             if facing == 8:
                 parts += ("arm_upper",)
+            if facing == 5:
+                # Side rigs keep the shared arm on separate leg/torso
+                # layers. Check each joint by layer so arms cannot swap.
+                def joints(frame):
+                    return {(e["symbol"], e["layer"]): e["matrix"][4:6] for e in frame["elements"]
+                            if names[e["symbol"]] in ("arm_upper", "arm_lower", "hand")}
+
+                a, b = joints(idle), joints(end)
+                if a.keys() != b.keys() or any(math.dist(a[k], b[k]) > 0.01 for k in a):
+                    raise ValueError(f"Side arm discontinuity in {name}")
             for symbol in parts:
                 a, b = anchors(idle, symbol), anchors(end, symbol)
                 if any(math.dist(x, y) > 0.01 for x, y in zip(a, b, strict=True)):
@@ -393,6 +419,22 @@ def patch_anim_bytes(data: bytes, *, side_only: bool = False) -> tuple[bytes, di
                 else:
                     apply_stance(clip, names, base, idle_ref_frame=ref)
                 patched_map[key] = clip
+
+    # Resolve the side arms independently of boot fitting, including archives
+    # with current boots but the original idle shoulders. Only the blade
+    # angle needs to change during a gait loop.
+    for base in BASE_IDLE_CLIPS + BASE_WALK_CLIPS + BASE_RUN_CLIPS:
+        for suffix in ("", *HAT_SUFFIXES):
+            side = patched_map[base + suffix, 5]
+            if base.startswith("wili_scimitar_"):
+                clear_guard_boot(side, names, base)
+            if base.endswith(("walk_loop", "run_loop")):
+                continue
+            loop = None
+            if base not in BASE_IDLE_CLIPS:
+                loop_name = base.rsplit("_", 1)[0] + "_loop"
+                loop = patched_map[loop_name + suffix, 5]["frames"][0]
+            fit_side_arms(side, names, base, loop)
 
     # Pass 3: derive the front and rear running poses and hat variants.
     for base_name in BASE_RUN_CLIPS:
