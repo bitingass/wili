@@ -36,6 +36,10 @@ python3 art/tools/build_wili_actions.py --install
 python3 art/tools/build_wili_run_perspective.py --front-back-gait-only --in-place --update-manifest --verify-idempotent
 python3 art/tools/build_wili_actions.py --install
 
+专武战斗站姿
+角色左脚在前、右脚在后。正面与背面均为画面右靴近、左靴远。主包两脚踝横向间距为 34.02，靴底投影高差为 11.5。近腿和靴子放大 5%，远腿和靴子缩小 5%，保留平底。备用攻击包按自身比例换算。
+运行 build_wili_actions.py 时，wili_guard.py 会同步待机、拔刀、走跑起停、攻击和拾取的衔接帧。侧面和走跑循环沿用原动作。
+
 全动作腿脚和持物摆臂校验
 python3 art/tools/build_wili_actions.py --verify-only
 逐帧检查 wili_body_fit 与 wili_scimitar_attack 的腿脚编号和可隐藏图层，核对常规双腿姿态的脚踝接缝、正面待机站距和攻击、受击、拾取、拔刀时的接续位置，检查跑动时空闲手的图号、位置、旋转和遮挡。保留 shock 的电击骨骼。弯刀的跑动频率仍为普通跑动的 1.15 倍。

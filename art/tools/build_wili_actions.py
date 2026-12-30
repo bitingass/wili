@@ -15,6 +15,7 @@ from pathlib import Path
 from zipfile import ZipFile
 
 import build_wili_run_perspective as run
+import wili_guard
 from wili_action_legs import check_ankles, fit_legs
 from wili_action_upper import fit_upper
 from wili_free_arm import check_arm_joins, check_swing, sync_free_arm
@@ -57,6 +58,7 @@ def verify_actions(folder):
             return run._decode_clip_record(data, lookup[name, facing][0])
 
         check_joins(read, names, filename == BODY)
+        wili_guard.check_guard(read, names, filename == BODY, run.HAT_SUFFIXES)
         rests = {}
         for name, facing, start, stop in spans:
             clip = run._decode_clip_record(data, start)
@@ -103,10 +105,21 @@ def verify_actions(folder):
 
 
 def patch_bank(data, body):
-    spans, lookup, tail, names = run.index_clips(data)
-    out = bytearray(data[:24])
+    spans, lookup, _, names = run.index_clips(data)
+    out = bytearray(data)
     stats = Counter(records=len(spans))
     stances = set(run.BASE_RUN_CLIPS + run.BASE_IDLE_CLIPS + run.BASE_WALK_CLIPS)
+    guards = {}
+
+    def store(clip):
+        key = clip["name"], clip["facing"]
+        start, stop = lookup[key]
+        record = run._encode_clip_record(clip)
+        if len(record) != stop - start:
+            raise ValueError(f"Unexpected structural change in {key}")
+        if record != data[start:stop]:
+            stats["modified_records"] += 1
+            out[start:stop] = record
 
     def front(name):
         clip = run._decode_clip_record(data, lookup[name, 8][0])
@@ -118,7 +131,7 @@ def patch_bank(data, body):
         return clip
 
     changes = rest_changes(front, names, body)
-    for name, facing, start, stop in spans:
+    for name, facing, start, _ in spans:
         clip = run._decode_clip_record(data, start)
         base, suffix = run._split_hat_variant(name)
         stats["frames"] += len(clip["frames"])
@@ -142,12 +155,18 @@ def patch_bank(data, body):
             phase = base.split("_")[-1]
             ref = run._decode_clip_record(data, lookup[f"wili_carry_run_{phase}{suffix}", facing][0])
             sync_free_arm(clip, ref, names, "scimitar" in base, phase)
-        record = run._encode_clip_record(clip)
-        if len(record) != stop - start:
-            raise ValueError(f"Unexpected structural change in {name} ({facing})")
-        stats["modified_records"] += int(record != data[start:stop])
-        out.extend(record)
-    out.extend(data[tail:])
+        if facing in run.TARGET_FACINGS and base in wili_guard.GUARD_CLIPS:
+            guards[name, facing] = clip
+        else:
+            store(clip)
+
+    # Actions can precede their idle in the bank. Register them only once
+    # the fitted idle in this bank's own coordinate system is available.
+    targets = {f: wili_guard.guard_target(guards[wili_guard.IDLE, f]["frames"][0], names, body)
+               for f in run.TARGET_FACINGS}
+    for (name, facing), clip in guards.items():
+        wili_guard.fit_guard(clip, names, run._split_hat_variant(name)[0], targets[facing])
+        store(clip)
     return bytes(out), stats
 
 

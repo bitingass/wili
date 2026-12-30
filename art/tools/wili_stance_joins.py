@@ -5,6 +5,7 @@ import copy
 import math
 
 from wili_action_legs import _BENT, bind_shin
+from wili_guard import PERSPECTIVE, SPREAD
 from wili_run_front import _from_local, _smoothstep
 from wili_stance import _pair, _shift_body, refine_stance
 
@@ -47,11 +48,13 @@ def _boots(frame, names):
 def check_front_idle(clip, names):
     """Check the selected preview dimensions on every breathing and hat cel."""
     guard = clip["name"].startswith("wili_scimitar_")
-    spacing = 34.02 if guard else 21.4704
+    spacing = SPREAD if guard else 21.4704
+    taper = PERSPECTIVE if guard else 0.
     for i, frame in enumerate(clip["frames"]):
         left, right = _boots(frame, names)
         if (abs(right[4] - left[4] - spacing) > .0001 or
-                any(abs(math.hypot(*b[:2]) - .936) > .0001 for b in (left, right))):
+                abs(math.hypot(*left[:2]) - .936 * (1 - taper)) > .0001 or
+                abs(math.hypot(*right[:2]) - .936 * (1 + taper)) > .0001):
             raise ValueError(f"Incorrect front stance in {clip['name']} #{i}")
 
 
