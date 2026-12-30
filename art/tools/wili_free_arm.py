@@ -37,7 +37,11 @@ def _layer_arm(frame, ref, names, free, swing, facing):
     front = facing == 8
     pivot = "torso" if front else "foot"
     forward = before(ref["elements"], swing["hand"], pivot)
-    if (before(elements, free["hand"], pivot) == forward
+    # In a forward-facing guard, keep the elbow under the same sleeve
+    # on both swings. A hand crossing the torso must not swap the cuff.
+    guard = (front and free["arm_upper"]["matrix"][4] > 0
+             and names[free["arm_upper"]["layer"]] == "arm_upper")
+    if (not guard and before(elements, free["hand"], pivot) == forward
             and (not front or not before(elements, free["arm_lower"], "torso"))):
         return
     depths = [e["matrix"][6] for e in elements]
@@ -51,11 +55,12 @@ def _layer_arm(frame, ref, names, free, swing, facing):
     upper = ("arm_upper", "arm_upper_skin")
     lower = ("arm_lower_cuff", "arm_lower")
     if front:
+        chain = lower + upper if guard else upper + lower
         if forward:
             insert("torso", ("hand",))
-            insert("torso_pelvis", upper + lower)
+            insert("torso_pelvis", chain)
         else:
-            insert(None, ("hand",) + upper + lower)
+            insert(None, ("hand",) + chain)
     else:
         insert("foot", upper)
         insert("foot" if forward else None, ("hand",) + lower)
@@ -64,11 +69,20 @@ def _layer_arm(frame, ref, names, free, swing, facing):
         e["matrix"][6] = z
 
 
-def sync_free_arm(target, empty, names, guard, phase):
+def _guard_orientation(m, facing):
+    # The scimitar is in the opposite hand from ordinary objects. Keep
+    # the unarmed swing path, but use the guard's resting sleeve and glove.
+    sign = 1 if facing == 8 else -1
+    if sign * (m[0] * m[3] - m[1] * m[2]) < 0:
+        m[0], m[1] = -m[0], -m[1]
+    return m
+
+
+def sync_free_arm(target, empty, names, guard, phase, idle_frame=None):
     """Match every joint, including the glove and both clothing overlays.
 
-    The two profile rigs already share the far arm. Leave the grip, object,
-    lantern and the selectable empty-hand layers untouched in every view.
+    The two profile rigs already share the far arm. For front and rear
+    views, register the idle endpoint before blending the swing.
     """
     facing = target["facing"]
     if facing == 5:
@@ -76,10 +90,31 @@ def sync_free_arm(target, empty, names, guard, phase):
     side = 1 if (facing == 8) == guard else -1
     frames = target["frames"]
     refs = empty["frames"]
-    if guard and phase != "loop":
+    if phase != "loop":
         end = 0 if phase == "pre" else -1
         rest = _arm(frames[end], names, side, False)
         ref_rest = _arm(refs[end], names, side, True)
+        if idle_frame is not None:
+            frame = frames[end]
+            # At rest the body has a shared free sleeve. Running has
+            # separate empty and equipped layers. Align both at the seam.
+            def register(arm, idle):
+                for key, part in arm.items():
+                    part["matrix"][:6] = idle[key]["matrix"][:6]
+                    part["frame"] = idle[key]["frame"]
+                _layer_arm(frame, idle_frame, names, arm, idle, facing)
+
+            register(rest, _arm(idle_frame, names, side, False))
+            if guard:
+                grip = {e["symbol"]: e for e in idle_frame["elements"]
+                        if names[e["layer"]] == "ARM_carry"}
+                for e in frame["elements"]:
+                    if names[e["layer"]] == "ARM_carry":
+                        e["matrix"][:6] = grip[e["symbol"]]["matrix"][:6]
+            else:
+                for direction in (-1, 1):
+                    register(_arm(frame, names, direction, True),
+                             _arm(idle_frame, names, direction, True))
     for i, (frame, ref) in enumerate(zip(frames, refs, strict=True)):
         t = 0.
         if phase == "pre":
@@ -94,6 +129,8 @@ def sync_free_arm(target, empty, names, guard, phase):
         for key, part in free.items():
             src = swing[key]
             m = src["matrix"][:6]
+            if guard:
+                _guard_orientation(m, facing)
             if weight:
                 # Ease out of the lower guard. Apply the wrist offset to
                 # the moving reference, never to an already-patched joint.
@@ -129,7 +166,11 @@ def check_swing(target, empty, names, guard):
             arm = _arm(frame, names, side, reference)
         pivots = [next(i for i, e in enumerate(elements) if names[e["symbol"]] == symbol)
                   for symbol in ("headbase", "torso", "leg", "foot")]
-        return [(arm[key]["frame"], arm[key]["matrix"][:6],
+        def matrix(key):
+            m = arm[key]["matrix"][:6]
+            return _guard_orientation(m, facing) if guard and reference and facing != 5 else m
+
+        return [(arm[key]["frame"], matrix(key),
                  [elements.index(arm[key]) < z for z in pivots]) for key in PARTS]
 
     # The guard stride runs 15% faster, but uses the same phase per cel.
@@ -138,3 +179,24 @@ def check_swing(target, empty, names, guard):
     for i, (frame, ref) in enumerate(zip(target["frames"], empty["frames"], strict=True)):
         if signature(frame, False) != signature(ref, True):
             raise ValueError(f"Free arm mismatch in {target['name']} ({facing}), frame {i}")
+
+
+def check_arm_joins(clip, names, idle, guard, phase):
+    """Do not let a single flipped sleeve hide between idle and the stride."""
+    facing = clip["facing"]
+    side = 1 if (facing == 8) == guard else -1
+    ref = _arm(idle, names, side, False)
+
+    def orientation(e):
+        a, b, c, d = e["matrix"][:4]
+        return e["frame"], a*d > b*c
+
+    for i, frame in enumerate(clip["frames"]):
+        free = _arm(frame, names, side, False)
+        seam = (phase == "pre" and i == 0) or (phase == "pst" and i == len(clip["frames"])-1)
+        for key, part in free.items():
+            mismatch = orientation(part) != orientation(ref[key])
+            if seam:
+                mismatch |= math.dist(part["matrix"][:6], ref[key]["matrix"][:6]) > .001
+            if mismatch:
+                raise ValueError(f"Discontinuous {key} in {clip['name']} ({facing}) #{i}")

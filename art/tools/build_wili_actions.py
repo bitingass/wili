@@ -17,7 +17,8 @@ from zipfile import ZipFile
 import build_wili_run_perspective as run
 from wili_action_legs import check_ankles, fit_legs
 from wili_action_upper import fit_upper
-from wili_free_arm import check_swing, sync_free_arm
+from wili_free_arm import check_arm_joins, check_swing, sync_free_arm
+from wili_grip import ATTACK_EDGES, check_grip, join_attack
 from wili_stance import refine_stance
 from wili_stance_joins import check_front_idle, check_joins, join_actions, rest_changes
 
@@ -56,13 +57,22 @@ def verify_actions(folder):
             return run._decode_clip_record(data, lookup[name, facing][0])
 
         check_joins(read, names, filename == BODY)
+        rests = {}
         for name, facing, start, stop in spans:
             clip = run._decode_clip_record(data, start)
             count["records"] += 1
             # Profile runs and walk cycles have separate shoe registration.
-            base, _ = run._split_hat_variant(name)
+            base, suffix = run._split_hat_variant(name)
             stance = filename == BODY and base in stances
             head_on_run = facing in run.TARGET_FACINGS and base in run.BASE_RUN_CLIPS
+            if stance and facing in run.TARGET_FACINGS and base.startswith(("wili_carry_", "wili_weapon_")):
+                check_grip(clip, names)
+            if head_on_run:
+                key = run._idle_clip_for_base(base) + suffix, facing
+                if key not in rests:
+                    rests[key] = read(*key)["frames"][0]
+                check_arm_joins(clip, names, rests[key], base.startswith("wili_scimitar_"),
+                                base.rsplit("_", 1)[1])
             if filename == BODY and facing == 8 and base in run.BASE_IDLE_CLIPS:
                 check_front_idle(clip, names)
             for i, frame in enumerate(clip["frames"]):
@@ -125,6 +135,9 @@ def patch_bank(data, body):
             refine_stance(clip, names, base)
         elif base not in stances:
             join_actions(clip, names, changes)
+        if body and facing in run.TARGET_FACINGS and name in ATTACK_EDGES:
+            idle = run._decode_clip_record(data, lookup["wili_carry_idle_loop", facing][0])
+            join_attack(clip, names, idle["frames"][0])
         if body and facing in (2, 8) and base in run.BASE_RUN_CLIPS:
             phase = base.split("_")[-1]
             ref = run._decode_clip_record(data, lookup[f"wili_carry_run_{phase}{suffix}", facing][0])

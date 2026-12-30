@@ -34,6 +34,7 @@ from zipfile import ZIP_DEFLATED, ZipFile
 from wili_run_back import apply_back_run_clip
 from wili_run_front import apply_front_run_clip
 from wili_free_arm import PARTS, sync_free_arm
+from wili_grip import fit_grip
 from wili_side_fit import apply_side_fit, clear_guard_boot, fit_side_arms
 from wili_stance import apply_stance, refine_stance
 
@@ -261,7 +262,7 @@ def _validate_patched_clip(
             if abs(m[6] - expected_z) > 1e-3:
                 z_errors += 1
 
-        # The free arm now uses the handedness of the empty-hand frame.
+        # The free arm retains its equipped idle handedness.
         # Compare everything else, including the actual grip, by slot.
         for key, osigns in orig_signs.items():
             layer, symbol, fid = key
@@ -400,7 +401,7 @@ def index_clips(data: bytes):
 
 
 def patch_anim_bytes(data: bytes, *, side_only: bool = False, front_stance_only: bool = False,
-                     front_back_run_only: bool = False) -> tuple[bytes, dict]:
+                     front_back_run_only: bool = False, front_back_gait_only: bool = False) -> tuple[bytes, dict]:
     """Build idle references first so that both gaits can use the fitted stance."""
     spans, span_by_key, hash_table_start, names = index_clips(data)
     magic, version, tot_elems, tot_frames, tot_events, count = struct.unpack_from("<4s5I", data)
@@ -471,7 +472,7 @@ def patch_anim_bytes(data: bytes, *, side_only: bool = False, front_stance_only:
             phase = base_name.rsplit("_", 1)[1]
             empty = transformed if base_name.startswith("wili_carry_") else patched_map[
                 f"wili_carry_run_{phase}", fac]
-            sync_free_arm(transformed, empty, names, base_name.startswith("wili_scimitar_"), phase)
+            sync_free_arm(transformed, empty, names, base_name.startswith("wili_scimitar_"), phase, idle_fr)
             _validate_patched_clip(orig, transformed, names)
 
             patched_map[key] = transformed
@@ -486,6 +487,20 @@ def patch_anim_bytes(data: bytes, *, side_only: bool = False, front_stance_only:
                 _validate_patched_clip(hat_orig, hat_new, names)
                 patched_map[hkey] = hat_new
 
+    # Items and weapons share one idle and walk. Solve both endpoints
+    # first, then ease the held arm into them without moving the other arm.
+    grips = [base for base in BASE_IDLE_CLIPS + BASE_WALK_CLIPS + BASE_RUN_CLIPS
+             if base.startswith(("wili_carry_", "wili_weapon_"))]
+    for fac in pose_facings:
+        for suffix in ("", *HAT_SUFFIXES):
+            for base in sorted(grips, key=lambda b: not b.endswith("_loop")):
+                idle = loop = None
+                if not base.endswith("_loop"):
+                    idle = patched_map["wili_carry_idle_loop" + suffix, fac]["frames"][0]
+                    loop_name = base.rsplit("_", 1)[0] + "_loop"
+                    loop = patched_map[loop_name + suffix, fac]["frames"][0]
+                fit_grip(patched_map[base + suffix, fac], names, base, idle, loop)
+
     _check_stance(patched_map, names)
 
     if front_stance_only:
@@ -496,10 +511,12 @@ def patch_anim_bytes(data: bytes, *, side_only: bool = False, front_stance_only:
         patched_map = {key: clip for key, clip in patched_map.items()
                        if key[1] == 8 and _split_hat_variant(key[0])[0] in keep}
 
-    if front_back_run_only:
-        # Leave the profile and all non-running records byte-for-byte intact.
+    if front_back_gait_only or front_back_run_only:
+        keep = set(BASE_RUN_CLIPS)
+        if front_back_gait_only:
+            keep.update(grips)
         patched_map = {key: clip for key, clip in patched_map.items()
-                       if key[1] in TARGET_FACINGS and _split_hat_variant(key[0])[0] in BASE_RUN_CLIPS}
+                       if key[1] in TARGET_FACINGS and _split_hat_variant(key[0])[0] in keep}
 
     # Pass 4: assemble output anim.bin, copying every non-target clip byte-for-byte verbatim
     out = bytearray(data[:24])
@@ -553,12 +570,13 @@ def build_body_fit_zip(
     side_only: bool = False,
     front_stance_only: bool = False,
     front_back_run_only: bool = False,
+    front_back_gait_only: bool = False,
 ) -> dict:
     with ZipFile(source_zip) as z:
         raw = z.read("anim.bin")
         orig_info = z.getinfo("anim.bin")
     options = dict(side_only=side_only, front_stance_only=front_stance_only,
-                   front_back_run_only=front_back_run_only)
+                   front_back_run_only=front_back_run_only, front_back_gait_only=front_back_gait_only)
     payload, stats = patch_anim_bytes(raw, **options)
     if verify_idempotent:
         payload2, _ = patch_anim_bytes(payload, **options)
@@ -624,7 +642,9 @@ def main() -> None:
     )
     views = parser.add_mutually_exclusive_group()
     views.add_argument("--front-back-run-only", action="store_true",
-                       help="Update front and rear running clips, including starts and stops")
+                       help="Update front and rear runs using the installed idle grip")
+    views.add_argument("--front-back-gait-only", action="store_true",
+                       help="Update front and rear runs and the shared idle/walk grip")
     views.add_argument("--front-stance-only", action="store_true",
                        help="Update only front idle poses and the adjacent gait transitions")
     views.add_argument(
@@ -643,6 +663,7 @@ def main() -> None:
     stats = build_body_fit_zip(
         args.source, target, verify_idempotent=args.verify_idempotent, side_only=args.side_only,
         front_stance_only=args.front_stance_only, front_back_run_only=args.front_back_run_only,
+        front_back_gait_only=args.front_back_gait_only,
     )
     if args.update_manifest:
         update_manifest_hash(stats["zip_sha256"])

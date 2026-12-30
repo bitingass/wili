@@ -44,7 +44,7 @@ from __future__ import annotations
 import copy
 import math
 
-from wili_run_front import RUN_HIP_LIFT, sample_run_leg
+from wili_run_front import RUN_HIP_LIFT, run_hip_y, sample_run_leg
 from wili_run_swing import project_swing
 
 HEAD_SYMS = {
@@ -253,7 +253,7 @@ def _foot_sole_y(foot_mat: list[float], foot_frame: int) -> float:
 
 def _rear_leg(fi: float, side: int, torso_tx: float, torso_ty: float) -> dict:
     # The center of the rear pelvis is 1.6 local units left of the torso pivot.
-    pose = sample_run_leg(fi, side, -0.84, torso_tx - 0.94, torso_ty)
+    pose = sample_run_leg(fi, side, -0.84, torso_tx - 0.94, torso_ty + RUN_HIP_LIFT)
     hx, hy, ax, ay, _, _, fsy, _, _, _, leg, foot, front_depth = pose
     depth = -front_depth
     planted = foot == 20
@@ -273,6 +273,7 @@ def _rear_leg(fi: float, side: int, torso_tx: float, torso_ty: float) -> dict:
     # The rear boot is broader at the ball than the front toe. Leave a
     # sliver of daylight between the passing soles.
     ankle = (ax + 0.30 * side, sole_y - _REAR_SOLE_Y * scale)
+    hy = run_hip_y(hx, hy, *ankle)
     return dict(
         leg_mat=_aim_bone_mat((hx, hy), ankle, _REAR_ANKLE, scale, flip, 0.0, 0.5, 1.2),
         leg_frame={20: 23, 21: 24, 22: 25}[leg],

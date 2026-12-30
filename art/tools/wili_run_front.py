@@ -53,9 +53,18 @@ TORSO_SYMS = {
     "tail",
 }
 
-# Lift the pelvis and everything supported by it in both head-on views.
-# Ankles use world-space curves, so sole contact and foot travel stay fixed.
-RUN_HIP_LIFT = 4.0
+# Keep the original world-space ankle paths. The belt follows the mean
+# extension of a 32-unit leg, independent of the two alternating strides.
+RUN_LEG_SCALE = 1.16
+RUN_HIP_LIFT = 32.0 * (RUN_LEG_SCALE - 1.0)
+
+
+def run_hip_y(hx, hy, ax, ay):
+    """Scale the projected hip-to-ankle span, including the folded swing leg."""
+    dx = ax - hx
+    span = RUN_LEG_SCALE * math.hypot(dx, ay - hy)
+    return ay - math.sqrt(span * span - dx * dx)
+
 
 # Canonical local bone spans measured from anim/wili.zip, wili_proto.zip & idle_loop
 LEG_ANKLE_LOCAL_Y = 30.0             # Legacy leg:0 rig ankle Y (idle_loop)
@@ -488,8 +497,11 @@ def _eval_loop_pose(fi: float, kind: str) -> dict:
 
     t_tx, t_ty, t_sx, t_sy, t_ay = _sample_run_torso(fi)
 
-    leg1 = sample_run_leg(p20, -1, 0.77, t_tx - 0.77, t_ty)
-    leg0 = sample_run_leg(p20, +1, 0.77, t_tx - 0.77, t_ty)
+    def front_leg(side):
+        leg = sample_run_leg(p20, side, 0.77, t_tx - 0.77, t_ty + RUN_HIP_LIFT)
+        return (leg[0], run_hip_y(*leg[:4]), *leg[2:])
+
+    leg1, leg0 = front_leg(-1), front_leg(1)
 
     # Free swinging arms:
     # Viewer-RIGHT arm (side=+1) drives forward at f04 (u=p20)

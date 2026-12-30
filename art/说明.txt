@@ -29,10 +29,11 @@ tools：构建、补丁、校验与打包工具。
 python3 art/tools/build_wili_run_perspective.py --front-stance-only --in-place --update-manifest --verify-idempotent
 python3 art/tools/build_wili_actions.py --install
 
-正面与背面奔跑腿长
-奔跑时髋部和上身一起提高 4 个单位，小腿沿髋到脚踝的方向伸长。保持靴子的落点、抬脚高度和步频。起跑和停步按各自的过渡曲线衔接原待机姿势。空手、持物、普通武器和弯刀共用这一调整，侧面保持原样。
-从 77d61a7 的运行包重做时，依次运行以下命令。
-python3 art/tools/build_wili_run_perspective.py --front-back-run-only --in-place --update-manifest --verify-idempotent
+正背面奔跑腿长与持物手臂
+以 77d61a7 为基准，每帧分别计算两腿的髋踝距离，支撑、腾空和回摆均加长 16%。保持踝点轨迹、靴子尺寸和原有步频。起停按过渡权重衔接待机，侧面不变。
+专武空闲臂沿用空手摆动的关节路径，保留专武待机时的袖口和手套朝向。普通持物与武器的待机、走路、奔跑共用一套握持尺寸，上臂长 33、前臂长 27.5、上臂横向缩放 0.93。武器和灯具随手掌移动。普通攻击起手和收势衔接新握姿，保留原有挥击和命中帧。
+从 4bad4d0 的运行包重做时，依次运行以下命令。
+python3 art/tools/build_wili_run_perspective.py --front-back-gait-only --in-place --update-manifest --verify-idempotent
 python3 art/tools/build_wili_actions.py --install
 
 全动作腿脚和持物摆臂校验
