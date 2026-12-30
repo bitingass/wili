@@ -139,7 +139,6 @@ def _leg(leg, boot, rear, bank_scale):
     """Fit the drawn hip-to-ankle axis, keeping the original knee bend."""
     m = leg["matrix"]
     fid = leg["frame"]
-    sign = _mirror(m)
     # The straight pieces were drawn slightly left of the hip pivot.
     hip = _point(m, {0:-1.7, 1:-2.27, 3:-2.0, 5:-3.5}.get(fid, 0.), 0)
     ankle = _ankle(boot)
@@ -147,24 +146,30 @@ def _leg(leg, boot, rear, bank_scale):
     length = math.hypot(dx, dy)
     if fid in (4, 6, 7) and length > 8 * bank_scale:
         new = 26 if fid == 4 else 27
-        ux, uy = _BENT[new]
     else:
         new = 24 if boot["frame"] in (22,23,24,25) or rear else 21
-        ux, uy = 0., 39.5
+    if length < 1:
+        _convert(leg, "leg")
+        return
+    width = (1.05 if fid == 2 else 1.1) * bank_scale
+    bind_shin(m, hip, ankle, _BENT.get(new, (0., 39.5)), width)
+    leg["frame"] = new
+
+
+def bind_shin(m, hip, ankle, pivot, width):
+    """Keep the transverse width of both straight and bent shin drawings."""
+    ux, uy = pivot
+    dx, dy = ankle[0]-hip[0], ankle[1]-hip[1]
+    length = math.hypot(dx, dy)
     # Translate the hip, rotate into the new direction and only stretch
     # along the line of the shin. A crouch must not flatten the calf.
     span = math.hypot(ux, uy)
     wx, wy = dx / max(length, .01), dy / max(length, .01)
-    width = (1.05 if fid == 2 else 1.1) * bank_scale
     if ux:
         width = min(width, 1.25 * length/span)
-    if length < 1:
-        _convert(leg, "leg")
-        return
-    k = sign*width/span
+    k = _mirror(m)*width/span
     m[:6] = (dx*ux/span**2 + k*wy*uy, dy*ux/span**2 - k*wx*uy,
              dx*uy/span**2 - k*wy*ux, dy*uy/span**2 + k*wx*ux, *hip)
-    leg["frame"] = new
 
 
 def _airborne_hips(parts, names, legs, feet, links, clip_name):

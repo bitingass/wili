@@ -137,3 +137,69 @@ def apply_stance(clip: dict, names: dict[int, str], base: str, idle_ref_frame: d
             if li < bi:
                 elements[li], elements[bi] = boot, leg
                 leg["matrix"][6], boot["matrix"][6] = boot["matrix"][6], leg["matrix"][6]
+
+
+# Front idle was fitted in two stages. First narrow the skeleton, then
+# translate the finished leg/boot pairs inward without changing their angles.
+STANCE_SCALE = .84
+PAIR_SCALE = .90
+BOOT_WIDTH = .90
+LEG_LENGTH = 1.10
+
+
+def _pair(frame, names, part):
+    return sorted((e for e in frame["elements"] if names[e["symbol"]] == part),
+                  key=lambda e: e["matrix"][4])
+
+
+def _shift_body(frame, names, lift):
+    for e in frame["elements"]:
+        if names[e["symbol"]] not in ("leg", "foot"):
+            e["matrix"][5] -= lift
+
+
+def refine_stance(clip, names, base, walk_lift=None):
+    """Lengthen the fitted shins about their planted ankles. Return the lift at rest.
+
+    The carry walk has a different pelvis height from the standing pose. Ease
+    its entire upper body out of the same idle lift to keep the head registered.
+    Front running transitions read these updated idle matrices directly.
+    """
+    frames = clip["frames"]
+    rest = frames[-1] if base.endswith("_pst") else frames[0]
+    feet = _pair(rest, names, "foot")
+    left, right = (e["matrix"] for e in feet)
+    if math.isclose(math.hypot(*left[:2]) / math.hypot(*left[2:4]), BOOT_WIDTH, abs_tol=1e-5):
+        return 0.0  # Already fitted, including the smaller fallback animation bank.
+    ankle = (right[4] - left[4]) / 2
+    a, b = _pair(rest, names, "leg")
+    hip = (b["matrix"][4] - a["matrix"][4]) / 2
+    slide = ankle * STANCE_SCALE * (1 - PAIR_SCALE)
+    first_lift = 0.
+    for i, frame in enumerate(frames):
+        weight = 1 - _step(base, i, len(frames))[1]
+        if not weight:
+            continue
+        rises = []
+        for side, leg, boot in zip((-1, 1), _pair(frame, names, "leg"),
+                                   _pair(frame, names, "foot"), strict=True):
+            m, f = leg["matrix"], boot["matrix"]
+            hx = m[4] - side * weight * (hip * (1 - STANCE_SCALE) + slide)
+            f[4] -= side * weight * (ankle * (1 - STANCE_SCALE) + slide)
+            width = 1 - weight * (1 - BOOT_WIDTH)
+            f[0] *= width
+            f[1] *= width
+            dx, dy = f[4] - hx, f[5] - m[5]
+            if walk_lift is None:
+                distance = math.hypot(dx, dy) * (1 + weight * (LEG_LENGTH - 1))
+                rise = math.sqrt(distance**2 - dx**2) - dy
+            else:
+                rise = walk_lift * weight
+            rises.append(rise)
+            m[:6] = front._make_bone_matrix((hx, m[5] - rise), f[4:6], math.hypot(*m[:2]),
+                                             front.LEG_CUSTOM_ANKLE_Y[leg["frame"]], front._det2(m))
+        lift = sum(rises) / 2
+        if frame is rest:
+            first_lift = lift
+        _shift_body(frame, names, lift)
+    return first_lift

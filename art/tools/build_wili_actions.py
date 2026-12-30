@@ -18,6 +18,8 @@ import build_wili_run_perspective as run
 from wili_action_legs import check_ankles, fit_legs
 from wili_action_upper import fit_upper
 from wili_free_arm import check_swing, sync_free_arm
+from wili_stance import refine_stance
+from wili_stance_joins import check_front_idle, check_joins, join_actions, rest_changes
 
 ROOT = Path(__file__).resolve().parents[2]
 BODY = "wili_body_fit.zip"
@@ -50,11 +52,18 @@ def verify_actions(folder):
         with ZipFile(folder / filename) as z:
             data = z.read("anim.bin")
         spans, lookup, _, names = run.index_clips(data)
+        def read(name, facing=8):
+            return run._decode_clip_record(data, lookup[name, facing][0])
+
+        check_joins(read, names, filename == BODY)
         for name, facing, start, stop in spans:
             clip = run._decode_clip_record(data, start)
             count["records"] += 1
             # The stance builder uses its own contact and swing pivots.
-            stance = filename == BODY and run._split_hat_variant(name)[0] in stances
+            base, _ = run._split_hat_variant(name)
+            stance = filename == BODY and base in stances
+            if filename == BODY and facing == 8 and base in run.BASE_IDLE_CLIPS:
+                check_front_idle(clip, names)
             for i, frame in enumerate(clip["frames"]):
                 count["frames"] += 1
                 if not stance and name != "shock":
@@ -86,6 +95,18 @@ def patch_bank(data, body):
     spans, lookup, tail, names = run.index_clips(data)
     out = bytearray(data[:24])
     stats = Counter(records=len(spans))
+    stances = set(run.BASE_RUN_CLIPS + run.BASE_IDLE_CLIPS + run.BASE_WALK_CLIPS)
+
+    def front(name):
+        clip = run._decode_clip_record(data, lookup[name, 8][0])
+        # Measure the setup on the same rig used in the per-frame pass.
+        frame = clip["frames"][0]
+        if legacy(frame, names, name):
+            fit_upper(frame, names, name, 8)
+            fit_legs(frame, names, 1. if body else 1/1.1, name)
+        return clip
+
+    changes = rest_changes(front, names, body)
     for name, facing, start, stop in spans:
         clip = run._decode_clip_record(data, start)
         base, suffix = run._split_hat_variant(name)
@@ -99,6 +120,10 @@ def patch_bank(data, body):
                         e["layer"] = e["symbol"]
                 fit_legs(frame, names, 1. if body else 1/1.1, name)
                 stats["fitted_frames"] += 1
+        if not body and facing == 8 and base == "wili_scimitar_idle_loop":
+            refine_stance(clip, names, base)
+        elif base not in stances:
+            join_actions(clip, names, changes)
         if body and facing in (2, 8) and base in run.BASE_RUN_CLIPS:
             phase = base.split("_")[-1]
             ref = run._decode_clip_record(data, lookup[f"wili_carry_run_{phase}{suffix}", facing][0])

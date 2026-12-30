@@ -23,9 +23,15 @@ tools：构建、补丁、校验与打包工具。
 八个月相的完整火焰头以各自的下巴为中心等比缩至 88%，正侧面对齐普通头的下巴，背面对齐后颈中央发尖。点燃和熄灭时只调整已燃烧的区域。图集像素、播放节奏与残影取帧方式保持不变。
 如需重新生成，用 git 从 3760c4b 导出原始 anim 目录，在仓库根目录运行 python3 art/tools/align_wili_revenge.py --source <原始 anim 目录>。默认输出到 art/.work/revenge，加 --install 可同步运行包和清单。脚本校验原始几何数据，避免叠加位移和缩放。
 
+正面待机与动作衔接
+腿长增加 10%，靴宽缩小 10%。两腿间距先缩小 16%，再从该站姿收窄 10%，最终为原间距的 75.6%。空手与普通持物的脚踝中心距为 21.4704，弯刀防守架势按相同比例调整到 34.02。起步和收步接到对应站姿，走跑循环保持原步幅。转动脚尖或抬脚时，躯干高度单独过渡。
+从 45b9b7d 的运行包重做时，在仓库根目录依次运行以下命令。第二步会同步正面动作、备用弯刀动画和闪身残影。
+python3 art/tools/build_wili_run_perspective.py --front-stance-only --in-place --update-manifest --verify-idempotent
+python3 art/tools/build_wili_actions.py --install
+
 全动作腿脚和持物摆臂校验
 python3 art/tools/build_wili_actions.py --verify-only
-逐帧检查 wili_body_fit 与 wili_scimitar_attack 的腿脚编号和可隐藏图层，核对常规双腿姿态的脚踝接缝，检查跑动时空闲手的图号、位置、旋转和遮挡。保留 shock 的电击骨骼。弯刀的跑动频率仍为普通跑动的 1.15 倍。
+逐帧检查 wili_body_fit 与 wili_scimitar_attack 的腿脚编号和可隐藏图层，核对常规双腿姿态的脚踝接缝、正面待机站距和攻击、受击、拾取、拔刀时的接续位置，检查跑动时空闲手的图号、位置、旋转和遮挡。保留 shock 的电击骨骼。弯刀的跑动频率仍为普通跑动的 1.15 倍。
 
 更新动作后，在站姿、步态和拾取动作定稿后运行
 python3 art/tools/build_wili_actions.py

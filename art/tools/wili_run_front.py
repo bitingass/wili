@@ -985,7 +985,7 @@ def _apply_pose_to_frame(frame: dict, names: dict[int, str], pose: dict, kind: s
 
         ref_len = LEG_CUSTOM_ANKLE_Y.get(leg_fr_i, LEG0_ANKLE_VIS_LOCAL[1])
         _place_bone_with_partner(
-            leg_e, lskin, (hx, hy), (ax, ay), lsx, ref_len, min_sy=0.50, max_sy=1.20
+            leg_e, lskin, (hx, hy), (ax, ay), lsx, ref_len, min_sy=0.50, max_sy=1.25
         )
 
         foot_e["frame"] = foot_fr_i

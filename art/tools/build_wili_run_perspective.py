@@ -35,7 +35,7 @@ from wili_run_back import apply_back_run_clip
 from wili_run_front import apply_front_run_clip
 from wili_free_arm import PARTS, sync_free_arm
 from wili_side_fit import apply_side_fit, clear_guard_boot, fit_side_arms
-from wili_stance import apply_stance
+from wili_stance import apply_stance, refine_stance
 
 ROOT = Path(__file__).resolve().parents[2]
 BODY_FIT_ZIP = ROOT / "anim/wili_body_fit.zip"
@@ -399,7 +399,7 @@ def index_clips(data: bytes):
     return spans, span_by_key, hash_table_start, names
 
 
-def patch_anim_bytes(data: bytes, *, side_only: bool = False) -> tuple[bytes, dict]:
+def patch_anim_bytes(data: bytes, *, side_only: bool = False, front_stance_only: bool = False) -> tuple[bytes, dict]:
     """Build idle references first so that both gaits can use the fitted stance."""
     spans, span_by_key, hash_table_start, names = index_clips(data)
     magic, version, tot_elems, tot_frames, tot_events, count = struct.unpack_from("<4s5I", data)
@@ -420,6 +420,17 @@ def patch_anim_bytes(data: bytes, *, side_only: bool = False) -> tuple[bytes, di
                 else:
                     apply_stance(clip, names, base, idle_ref_frame=ref)
                 patched_map[key] = clip
+
+    # Walking was registered against the original idle. Fit both together
+    # before deriving the running transitions from the new planted pose.
+    if 8 in pose_facings:
+        for suffix in ("", *HAT_SUFFIXES):
+            lifts = {base: refine_stance(patched_map[base + suffix, 8], names, base)
+                     for base in BASE_IDLE_CLIPS}
+            for base in BASE_WALK_CLIPS:
+                if not base.endswith("_loop"):
+                    lift = lifts["wili_carry_idle_loop"] if base.startswith("wili_carry_") else None
+                    refine_stance(patched_map[base + suffix, 8], names, base, lift)
 
     # Resolve the side arms independently of boot fitting, including archives
     # with current boots but the original idle shoulders. Only the blade
@@ -476,6 +487,14 @@ def patch_anim_bytes(data: bytes, *, side_only: bool = False) -> tuple[bytes, di
 
     _check_stance(patched_map, names)
 
+    if front_stance_only:
+        # Keep unrelated layers bit-identical, even when decomposing a
+        # float32 transform in another view would cause a one-ULP change.
+        keep = set(BASE_IDLE_CLIPS)
+        keep.update(n for n in BASE_WALK_CLIPS + BASE_RUN_CLIPS if not n.endswith("_loop"))
+        patched_map = {key: clip for key, clip in patched_map.items()
+                       if key[1] == 8 and _split_hat_variant(key[0])[0] in keep}
+
     # Pass 4: assemble output anim.bin, copying every non-target clip byte-for-byte verbatim
     out = bytearray(data[:24])
     base_count = sum(not _split_hat_variant(name)[1] for name, _ in patched_map)
@@ -526,13 +545,14 @@ def build_body_fit_zip(
     out_zip: Path,
     verify_idempotent: bool = False,
     side_only: bool = False,
+    front_stance_only: bool = False,
 ) -> dict:
     with ZipFile(source_zip) as z:
         raw = z.read("anim.bin")
         orig_info = z.getinfo("anim.bin")
-    payload, stats = patch_anim_bytes(raw, side_only=side_only)
+    payload, stats = patch_anim_bytes(raw, side_only=side_only, front_stance_only=front_stance_only)
     if verify_idempotent:
-        payload2, stats2 = patch_anim_bytes(payload, side_only=side_only)
+        payload2, stats2 = patch_anim_bytes(payload, side_only=side_only, front_stance_only=front_stance_only)
         # Float32 serialization can introduce tiny 1-ULP diffs on re-composition; verify <= 1e-3 max element drift
         if payload2 != payload:
             # Verify max numeric drift across all patched records
@@ -593,7 +613,10 @@ def main() -> None:
         action="store_true",
         help="Update body_fit.runtime_sha256 in art/source/manifest.json",
     )
-    parser.add_argument(
+    views = parser.add_mutually_exclusive_group()
+    views.add_argument("--front-stance-only", action="store_true",
+                       help="Update only front idle poses and the adjacent gait transitions")
+    views.add_argument(
         "--side-only",
         action="store_true",
         help="Fit side-view stance and locomotion without recalculating front or rear poses",
@@ -608,6 +631,7 @@ def main() -> None:
     target = BODY_FIT_ZIP if args.in_place else args.out
     stats = build_body_fit_zip(
         args.source, target, verify_idempotent=args.verify_idempotent, side_only=args.side_only,
+        front_stance_only=args.front_stance_only,
     )
     if args.update_manifest:
         update_manifest_hash(stats["zip_sha256"])
