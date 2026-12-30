@@ -1,4 +1,4 @@
-"""Rebuild Wili's running animations in anim/wili_body_fit.zip.
+"""Rebuild Wili's stance, walking and running animations in anim/wili_body_fit.zip.
 
 Replaces the front-facing (facing=8) and back-facing (facing=2) perspective, stride kinematics,
 crouch posture, arm/weapon silhouettes, draw order, and idle/pre/loop/pst transitions across all
@@ -7,11 +7,10 @@ three active Wili running clip families AND all seven hat-adjustment variants (1
   - wili_carry_run_{pre,loop,pst}     (+ _ct, _sp, _fa, _ba, _fb, _bb, _gf)
   - wili_weapon_run_{pre,loop,pst}    (+ _ct, _sp, _fa, _ba, _fb, _bb, _gf)
 
-The 72 side-view variants (facing=5) use dedicated running leg and boot sprites.
-Only their sprite indices change. Native run_*, idle, walk, attack and emote
-clips are copied verbatim. Hat variants preserve their exact local swap_hat transform
-R_rel = inv(M_hat_base) @ M_hat_variant relative to the transformed base clip (0.000px drift,
-including _sp brim rotation and pivot).
+The 72 idle and 144 walking variants use the same legs and boots. The 72
+side-view runs keep their authored stride and ease to the fitted stance.
+Unrelated clips (including native run_*, attacks and emotes) are copied verbatim.
+Hat variants preserve their local swap_hat transform.
 
 Pure Python 3.12 stdlib (zero third-party dependencies).
 
@@ -34,6 +33,8 @@ from zipfile import ZIP_DEFLATED, ZipFile
 
 from wili_run_back import apply_back_run_clip
 from wili_run_front import apply_front_run_clip
+from wili_side_fit import apply_side_fit
+from wili_stance import apply_stance
 
 ROOT = Path(__file__).resolve().parents[2]
 BODY_FIT_ZIP = ROOT / "anim/wili_body_fit.zip"
@@ -53,7 +54,18 @@ BASE_RUN_CLIPS = (
     "wili_weapon_run_loop",
     "wili_weapon_run_pst",
 )
-BASE_RUN_SET = set(BASE_RUN_CLIPS)
+BASE_IDLE_CLIPS = ("idle_loop", "wili_carry_idle_loop", "wili_scimitar_idle_loop")
+BASE_WALK_CLIPS = tuple(
+    f"wili_{family}_walk_{phase}"
+    for family in ("carry", "scimitar")
+    for phase in ("pre", "loop", "pst")
+)
+
+FITTED_SPRITES = {
+    8: {"leg": (20, 21, 22), "foot": (20, 21)},
+    2: {"leg": (23, 24, 25), "foot": (22, 23, 24, 25)},
+    5: {"leg": (21, 26, 27), "foot": (26,)},
+}
 
 IDLE_REF_FOR_PREFIX = {
     "wili_scimitar": "wili_scimitar_idle_loop",
@@ -278,22 +290,8 @@ def _validate_patched_clip(
                     continue
             det_errors += 1
 
-        # Start and stop transitions can still use the idle art. During the
-        # loop require the view-specific boot, so an oblique idle toe cannot
-        # accidentally replace a planted sole.
-        if facing == 8:
-            allowed = {"leg": (20, 21, 22), "foot": (20, 21)}
-            idle_frame = 0
-        else:
-            allowed = {"leg": (23, 24, 25), "foot": (22, 23, 24, 25)}
-            idle_frame = 3
-        if not base_name.endswith("_loop"):
-            allowed = {symbol: frames + (idle_frame,) for symbol, frames in allowed.items()}
-        for symbol, frames in allowed.items():
+        for symbol in ("leg", "foot"):
             pair = [e for e in nfr["elements"] if names.get(e["symbol"], "").lower() == symbol]
-            for e in pair:
-                if e["frame"] not in frames:
-                    raise ValueError(f"Unexpected {symbol}:{e['frame']} in {name} facing={facing} frame={fi}")
             if sorted(1 if _mat_det(e["matrix"]) > 0 else -1 for e in pair) != [-1, 1]:
                 det_errors += 1
 
@@ -305,23 +303,42 @@ def _validate_patched_clip(
     return {"frames": len(new_clip["frames"]), "det_errors": det_errors, "z_errors": z_errors}
 
 
-def _apply_side_run_sprites(clip: dict, names: dict[int, str]) -> None:
-    """Use the bent-knee and boot artwork without changing any transforms."""
-    remap = {("leg", 4): 26, ("leg", 6): 27, ("foot", 2): 26}
-    for frame in clip["frames"]:
-        # The foot is shared with idle. Switch boots only on frames with
-        # running legs, leaving both idle ends of the transitions intact.
-        elements = frame["elements"]
-        if not any(names[e["symbol"]] == "leg" and e["frame"] in (4, 6, 26, 27) for e in elements):
-            continue
-        for e in elements:
-            key = names[e["symbol"]], e["frame"]
-            if key in remap:
-                e["frame"] = remap[key]
+def _check_stance(clips: dict, names: dict[int, str]) -> None:
+    """Catch mismatches between separately authored idle, walk and run clips."""
+    def anchors(frame, symbol):
+        return sorted(
+            tuple(e["matrix"][4:6]) for e in frame["elements"]
+            if names[e["symbol"]] == symbol
+            and (symbol != "arm_upper" or names[e["layer"]] != "ARM_carry")
+        )
+
+    for (name, facing), clip in clips.items():
+        base, suffix = _split_hat_variant(name)
+        frames = clip["frames"]
+        for i, frame in enumerate(frames):
+            for symbol, allowed in FITTED_SPRITES[facing].items():
+                ids = [e["frame"] for e in frame["elements"] if names[e["symbol"]] == symbol]
+                if len(ids) != 2 or any(fid not in allowed for fid in ids):
+                    raise ValueError(f"Unexpected {symbol} {ids} in {name} facing={facing} frame={i}")
+            if base in BASE_IDLE_CLIPS and anchors(frame, "foot") != anchors(frames[0], "foot"):
+                raise ValueError(f"Sliding idle boots in {name} facing={facing} frame={i}")
+
+        if base.endswith(("_pre", "_pst")):
+            idle = clips[_idle_clip_for_base(base) + suffix, facing]["frames"][0]
+            end = frames[0] if base.endswith("_pre") else frames[-1]
+            # The front walk and run duplicate the free arm on the carry
+            # layer, whereas idle shares one sleeve between the two outfits.
+            parts = ("foot", "headbase", "torso")
+            if facing == 8:
+                parts += ("arm_upper",)
+            for symbol in parts:
+                a, b = anchors(idle, symbol), anchors(end, symbol)
+                if any(math.dist(x, y) > 0.01 for x, y in zip(a, b, strict=True)):
+                    raise ValueError(f"Discontinuous {symbol} in {name} facing={facing}")
 
 
 def patch_anim_bytes(data: bytes, *, side_only: bool = False) -> tuple[bytes, dict]:
-    """Update side running sprites and optionally rebuild front and rear running poses."""
+    """Build idle references first so that both gaits can use the fitted stance."""
     magic, version, tot_elems, tot_frames, tot_events, count = struct.unpack_from("<4s5I", data)
     if magic != b"ANIM" or version != 4:
         raise ValueError(f"Unsupported anim.bin header: {magic!r} v{version}")
@@ -359,40 +376,32 @@ def patch_anim_bytes(data: bytes, *, side_only: bool = False) -> tuple[bytes, di
     if p != len(data):
         raise ValueError(f"Trailing bytes in anim.bin: {p} != {len(data)}")
 
-    # Pass 2: decode idle references (frame 0)
+    # Pass 2: fit the standing clips before building any transitions.
     pose_facings = () if side_only else TARGET_FACINGS
-    idle_refs: dict[tuple[str, int], dict] = {}
-    for idle_name in set(IDLE_REF_FOR_PREFIX.values()):
-        for fac in pose_facings:
-            if (idle_name, fac) not in span_by_key:
-                raise KeyError(f"Missing idle reference clip ({idle_name}, f={fac})")
-            start, _ = span_by_key[(idle_name, fac)]
-            idle_clip = _decode_clip_record(data, start)
-            idle_refs[(idle_name, fac)] = idle_clip["frames"][0]
-
-    # Pass 3: remap the side sprites and rebuild the requested poses and hat variants.
-    base_orig_map: dict[tuple[str, int], dict] = {}
-    base_new_map: dict[tuple[str, int], dict] = {}
     patched_map: dict[tuple[str, int], dict] = {}
+    for base in BASE_IDLE_CLIPS + BASE_WALK_CLIPS + BASE_RUN_CLIPS:
+        facings = (5,) if base in BASE_RUN_CLIPS else (5, *pose_facings)
+        for fac in facings:
+            for suffix in ("", *HAT_SUFFIXES):
+                key = (base + suffix, fac)
+                clip = _decode_clip_record(data, span_by_key[key][0])
+                ref = None
+                if base not in BASE_IDLE_CLIPS:
+                    ref = patched_map[_idle_clip_for_base(base) + suffix, fac]["frames"][0]
+                if fac == 5:
+                    apply_side_fit(clip, names, base, idle_ref_frame=ref)
+                else:
+                    apply_stance(clip, names, base, idle_ref_frame=ref)
+                patched_map[key] = clip
 
+    # Pass 3: derive the front and rear running poses and hat variants.
     for base_name in BASE_RUN_CLIPS:
-        # Preserve each side clip's original order, hat offsets and Z values.
-        for suffix in ("", *HAT_SUFFIXES):
-            key = (base_name + suffix, 5)
-            side = _decode_clip_record(data, span_by_key[key][0])
-            _apply_side_run_sprites(side, names)
-            patched_map[key] = side
-
         idle_name = _idle_clip_for_base(base_name)
         for fac in pose_facings:
             key = (base_name, fac)
-            if key not in span_by_key:
-                raise KeyError(f"Missing base run clip {key}")
             orig = _decode_clip_record(data, span_by_key[key][0])
-            base_orig_map[key] = orig
-
             transformed = copy.deepcopy(orig)
-            idle_fr = idle_refs[(idle_name, fac)]
+            idle_fr = patched_map[idle_name, fac]["frames"][0]
             if fac == 8:
                 apply_front_run_clip(transformed, names, idle_ref_frame=idle_fr)
             elif fac == 2:
@@ -406,7 +415,6 @@ def patch_anim_bytes(data: bytes, *, side_only: bool = False) -> tuple[bytes, di
                     e["matrix"][6] = 10.0 * idx / nel - 5.0
             _validate_patched_clip(orig, transformed, names)
 
-            base_new_map[key] = transformed
             patched_map[key] = transformed
 
             for suf in HAT_SUFFIXES:
@@ -419,15 +427,16 @@ def patch_anim_bytes(data: bytes, *, side_only: bool = False) -> tuple[bytes, di
                 _validate_patched_clip(hat_orig, hat_new, names)
                 patched_map[hkey] = hat_new
 
+    _check_stance(patched_map, names)
+
     # Pass 4: assemble output anim.bin, copying every non-target clip byte-for-byte verbatim
     out = bytearray(data[:24])
-    patched_keys: list[str] = []
+    base_count = sum(not _split_hat_variant(name)[1] for name, _ in patched_map)
     untouched_count = 0
     for name, facing, start, end in spans:
         key = (name, facing)
         if key in patched_map:
             out.extend(_encode_clip_record(patched_map[key]))
-            patched_keys.append(f"{name}:f{facing}")
         else:
             out.extend(data[start:end])
             untouched_count += 1
@@ -441,9 +450,9 @@ def patch_anim_bytes(data: bytes, *, side_only: bool = False) -> tuple[bytes, di
         raise RuntimeError("ANIM v4 header count mismatch after patching!")
 
     return payload, {
-        "patched_records": len(patched_keys),
-        "base_clips_patched": len(BASE_RUN_CLIPS) * (len(pose_facings) + 1),
-        "hat_variant_records_patched": len(BASE_RUN_CLIPS) * len(HAT_SUFFIXES) * (len(pose_facings) + 1),
+        "patched_records": len(patched_map),
+        "base_clips_patched": base_count,
+        "hat_variant_records_patched": len(patched_map) - base_count,
         "untouched_records_verbatim": untouched_count,
         "total_records": count,
         "anim_bin_bytes": len(payload),
@@ -540,7 +549,7 @@ def main() -> None:
     parser.add_argument(
         "--side-only",
         action="store_true",
-        help="Remap side running sprites without recalculating front or rear poses",
+        help="Fit side-view stance and locomotion without recalculating front or rear poses",
     )
     parser.add_argument(
         "--verify-idempotent",

@@ -279,7 +279,7 @@ def _catmull_periodic(samples: list[tuple[float, float]], x: float, period: floa
 # Viewer-RIGHT leg (side = +1) mirrors X and shifts phase by +10 frames.
 # Drives dedicated straight front-view sprint sprites (leg:20 knee-drive, leg:21 stride/planted,
 # leg:22 trailing receding; foot:20 planted straight-ahead sole y=+15.0, foot:21 lifted toe-down tip y=+15.5)
-# along tight athletic parallel rails (hip_x ~ 5.6..6.4, ankle_x <= hip_x) — ZERO bowlegs, ZERO O-gap, ZERO duck-feet!
+# with lateral room for the boots added in sample_run_leg.
 # Columns: (u, hip_x_mag, hip_y_off, ankle_x_mag, ankle_y, leg_sx, foot_sx, foot_sy, foot_rot_deg, depth_z)
 _LEG_KEYS = [
     # u,   hip_x, hip_dy, ank_x,  ank_y, leg_sx, ft_sx, ft_sy, f_rot, depth_z
@@ -433,6 +433,10 @@ def sample_run_leg(fi: float, side: int, center_x: float, sway: float, torso_y: 
     """Front leg pose shared with the rear view. Screen left leads by half a cycle."""
     u = (fi + (10.0 if side > 0 else 0.0)) % 20.0
     hx, dy, ax, ay, lsx, fsx, fsy, rot, depth = _eval_leg_curve(u)
+    # Keep the shins parallel and leave space for the wider inside edges
+    # when the two soles pass. This translation leaves the stride timing intact.
+    hx += 2.8
+    ax += 2.8
     leg, foot = _select_front_leg_foot_frames(u)
     return (
         center_x + 0.48 * sway + side * hx, torso_y + dy,
@@ -642,16 +646,20 @@ def _extract_idle_pose(idle_frame: dict | None, names: dict[int, str], kind: str
     legs = [e for e in elems if sym(e) == "leg"]
     feet = [e for e in elems if sym(e) == "foot"]
     # Match leg0 (right, det<0) and leg1 (left, det>0)
-    # Use unified visual-ankle ref length (38.0 for leg:0, matching 36.5/39.5 for leg:20..22)
-    # so blending ankle (ax, ay) across leg:0 <-> leg:20..22 is monotonic with ZERO vertical pop!
     for lg in legs:
         is_right = _det2(lg["matrix"]) < 0.0
         ft = next((f for f in feet if (_det2(f["matrix"]) < 0.0) == is_right), None)
         if ft is None:
             continue
         ltx, lty, lsx, _, _ = decomp(lg["matrix"])
-        ax, ay = _from_local(lg["matrix"], 0.0, LEG0_ANKLE_VIS_LOCAL[1])
         ftx, fty, fsx, fsy, fay = decomp(ft["matrix"])
+        key = "leg0" if is_right else "leg1"
+        if lg["frame"] in LEG_CUSTOM_ANKLE_Y:
+            # The fitted idle boots use the same ankle pivot as the stride.
+            pose[key] = (ltx, lty, ftx, fty, lsx, fsx, fsy, fay,
+                         0.0, 0.0, lg["frame"], ft["frame"], 0.0)
+            continue
+        ax, ay = _from_local(lg["matrix"], 0.0, LEG0_ANKLE_VIS_LOCAL[1])
         det_s = -1.0 if is_right else 1.0
         # Compute cuff-anchor residual against reconstructed leg matrix so t=0 reproduces idle foot to 0.00000px
         m_leg_rec = _make_bone_matrix((ltx, lty), (ax, ay), lsx, LEG0_ANKLE_VIS_LOCAL[1], det_s, min_sy=0.50, max_sy=1.20)
@@ -660,7 +668,6 @@ def _extract_idle_pose(idle_frame: dict | None, names: dict[int, str], kind: str
         cuff_w = _from_local(m_zero, FOOT0_CUFF_LOCAL[0], FOOT0_CUFF_LOCAL[1])
         ftx_cuff = ank_vis[0] - cuff_w[0]
         fty_cuff = ank_vis[1] - cuff_w[1]
-        key = "leg0" if is_right else "leg1"
         pose[key] = (
             ltx, lty, ax, ay, lsx, fsx, fsy, fay,
             ftx - ftx_cuff, fty - fty_cuff, 0, 0, 0.0,
@@ -732,7 +739,7 @@ def _blend_poses(pose_a: dict, pose_b: dict, t: float, is_pst: bool = False) -> 
         )
     for k in ("leg0", "leg1"):
         a, b = pose_a[k], pose_b[k]
-        # Switch cleanly between idle leg:0/foot:0 (t < 0.40) and custom front-run sprites (t >= 0.40)
+        # Keep the planted idle pose at the edges of both transitions.
         if t < 0.40:
             lf, ff = int(a[10]), int(a[11])
             f_dx = _lerp(a[8], 0.0, t)

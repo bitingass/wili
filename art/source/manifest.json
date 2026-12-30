@@ -6,7 +6,7 @@
       "archive": "anim/wili.zip",
       "source": "anim/wili",
       "frames": 185,
-      "runtime_sha256": "36d56e3f4322c58c539771e2163769003727b7cc9dc84b6b6d3081bd482ecc87",
+      "runtime_sha256": "7157fa14a59be2ea866f0de51a7987689a66a8a1c68d4087517fc54cf2f71f68",
       "source_archive": "anim/wili/wili_drape.zip",
       "head_scale": 0.855,
       "hide_hairpigtails": true
@@ -212,7 +212,7 @@
     "archive": "anim/wili_body_fit.zip",
     "builder": "art/tools/build_wili_body_fit.py",
     "recipe": "anim/wili_body_fit/recipe.json",
-    "runtime_sha256": "c5451bd8768486483399e55068b0994ac70b023ffff0d1e5cd5fc4c1e05f5417",
+    "runtime_sha256": "3c3c25668437a0c3823d574b58ca3d934d699e392d97159afc8f44d1c92eb16f",
     "body_scale": 1.1,
     "head_scale": 1.0,
     "weapon_scale": 1.0,

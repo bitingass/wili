@@ -549,7 +549,7 @@ def _extract_pose_from_frame(frame: dict, names: dict[int, str], clip_kind: str)
             foot_mat=list(foot_l_e["matrix"]),
             foot_frame=fl_fr,
             depth=0.0,
-            foot_in_front=False,
+            foot_in_front=fl_fr >= 22,
             sole_y=_foot_sole_y(foot_l_e["matrix"], fl_fr),
         ),
         leg_r=dict(
@@ -558,7 +558,7 @@ def _extract_pose_from_frame(frame: dict, names: dict[int, str], clip_kind: str)
             foot_mat=list(foot_r_e["matrix"]),
             foot_frame=fr_fr,
             depth=0.0,
-            foot_in_front=False,
+            foot_in_front=fr_fr >= 22,
             sole_y=_foot_sole_y(foot_r_e["matrix"], fr_fr),
         ),
         free_l=free_l,
@@ -633,6 +633,20 @@ def _blend_leg_chain(l0: dict, l1: dict, t: float) -> dict:
         return l0
     if t >= 1.0:
         return l1
+
+    if l0["foot_frame"] != 3 and l1["foot_frame"] != 3:
+        # Both poses are ankle-centred. Interpolate the hip and the planted
+        # heel independently, then aim the shin at the new ankle each frame.
+        hip = tuple(_lerp(l0["leg_mat"][i], l1["leg_mat"][i], t) for i in (4, 5))
+        foot = _blend_mat(l0["foot_mat"], l1["foot_mat"], t)
+        width = _lerp(math.hypot(*l0["leg_mat"][:2]), math.hypot(*l1["leg_mat"][:2]), t)
+        near = l0 if t < 0.5 else l1
+        return dict(
+            leg_mat=_aim_bone_mat(hip, foot[4:6], _REAR_ANKLE, width, _mat_det(foot) < 0, 0.0, 0.5, 1.2),
+            leg_frame=near["leg_frame"], foot_mat=foot, foot_frame=near["foot_frame"],
+            depth=_lerp(l0["depth"], l1["depth"], t), foot_in_front=True,
+            sole_y=_lerp(l0["sole_y"], l1["sole_y"], t),
+        )
 
     idle, run, w = (l0, l1, t) if l0["foot_frame"] == 3 else (l1, l0, 1.0 - t)
     flip = _mat_det(run["foot_mat"]) < 0.0

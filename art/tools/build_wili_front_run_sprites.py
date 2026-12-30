@@ -213,6 +213,45 @@ CUSTOM_FRAME_IDS = {
 }
 
 
+def _world_spec(symbol: str, fid: int) -> dict:
+    """Fit the art to the character without resampling or moving its UVs.
+
+    Expand each boot about the ground plane so the enlarged cuff overlaps
+    the shin and the heel stays planted. Keep the slope of the side sole.
+    """
+    spec = SPRITE_SPECS[symbol, fid]
+    anchors = spec["anchors"]
+    px = py = 0.0
+    if symbol == "leg":
+        if fid >= 26:  # bent side legs already match the side boot
+            return spec
+        sx, sy = 1.18, 1.0
+    elif fid == 26:
+        sx = sy = 1.19
+        px = 4.0
+        py = anchors["sole_y"] + px * anchors["sole_slope"]
+    else:
+        sx, sy = (1.56 if fid < 22 else 1.64), 1.22
+        py = anchors["toe_tip_y" if fid == 21 else "sole_bottom_y"]
+
+    def x(v):
+        return px + sx * (v - px)
+
+    def y(v):
+        return py + sy * (v - py)
+
+    fitted = dict(anchors)
+    for key, value in anchors.items():
+        if key == "sole_flat_span_x":
+            fitted[key] = tuple(map(x, value))
+        elif key in ("ankle_center", "cuff_center", "ankle_pivot", "cuff_top_edge"):
+            fitted[key] = (x(value[0]), y(value[1]))
+    return dict(spec, x=x(spec["x"]), y=y(spec["y"]), w=sx*spec["w"], h=sy*spec["h"], anchors=fitted)
+
+
+WORLD_SPECS = {key: _world_spec(*key) for key in SPRITE_SPECS}
+
+
 # ---------------------------------------------------------------------------
 # Pure Python + Pillow Painterly DST Drawing Primitives
 # ---------------------------------------------------------------------------
@@ -1012,7 +1051,7 @@ def patch_wili_archive(
         existing_by_id = {f["frame"]: f for f in sym["frames"]}
 
         for fid in fids:
-            spec = SPRITE_SPECS[(sym_name, fid)]
+            spec = WORLD_SPECS[(sym_name, fid)]
             ax, ay = spec["atlas_xy"]
             sw, sh = sprites[(sym_name, fid)].size
             left = spec["x"] - spec["w"] / 2.0
@@ -1149,11 +1188,11 @@ def verify_archive(source_zip: Path, patched_zip: Path) -> dict:
         pages = [ktex.decode_mip(zp.read(a), 0, unpremultiply=True) for a in b_pat["atlases"]]
         for fid in (20, 22):
             boot, fr = _extract_uv_sprite(b_pat, pages, "foot", fid)
-            anchors = SPRITE_SPECS["foot", fid]["anchors"]
+            anchors = WORLD_SPECS["foot", fid]["anchors"]
             left, right = anchors["sole_flat_span_x"]
-            x0 = round((fr["w"] / 2 - fr["x"] + left) * TEXEL_DENSITY)
-            x1 = round((fr["w"] / 2 - fr["x"] + right) * TEXEL_DENSITY)
-            bottom = round((fr["h"] / 2 - fr["y"] + anchors["sole_bottom_y"]) * TEXEL_DENSITY)
+            x0 = round((fr["w"] / 2 - fr["x"] + left) * boot.width / fr["w"])
+            x1 = round((fr["w"] / 2 - fr["x"] + right) * boot.width / fr["w"])
+            bottom = round((fr["h"] / 2 - fr["y"] + anchors["sole_bottom_y"]) * boot.height / fr["h"])
             alpha = boot.getchannel("A").point(lambda a: 255 if a >= 128 else 0)
             bounds = alpha.getbbox()
             if not bounds or bounds[3] != bottom or not all(alpha.getpixel((x, bottom - 1)) for x in range(x0, x1)):
@@ -1162,19 +1201,20 @@ def verify_archive(source_zip: Path, patched_zip: Path) -> dict:
         # The side boot has a recessed arch. Check both pads after removing
         # the slope baked in for the planted foot's rotation, within a texel.
         boot, fr = _extract_uv_sprite(b_pat, pages, "foot", 26)
-        anchors = SPRITE_SPECS["foot", 26]["anchors"]
+        anchors = WORLD_SPECS["foot", 26]["anchors"]
         alpha = boot.getchannel("A").point(lambda a: 255 if a >= 128 else 0)
         for column in range(boot.width):
-            x = fr["x"] - fr["w"] / 2 + (column + 0.5) / TEXEL_DENSITY
+            x = fr["x"] - fr["w"] / 2 + (column + 0.5) * fr["w"] / boot.width
             bounds = alpha.crop((column, 0, column + 1, boot.height)).getbbox()
             pad = -4 <= x <= 0 or 8 <= x <= 17
             if not bounds:
                 if pad:
                     raise ValueError("Gap in side boot contact surface")
                 continue
-            y = fr["y"] - fr["h"] / 2 + bounds[3] / TEXEL_DENSITY
+            y = fr["y"] - fr["h"] / 2 + bounds[3] * fr["h"] / boot.height
             height = y - x * anchors["sole_slope"] - anchors["sole_y"]
-            if height > 1 / TEXEL_DENSITY or (pad and height < -1 / TEXEL_DENSITY):
+            texel = fr["h"] / boot.height
+            if height > texel or (pad and height < -texel):
                 raise ValueError(f"Misplaced side boot contact at x={x}")
 
     try:
@@ -1287,7 +1327,7 @@ def render_comparison_sheet(patched_zip: Path, out_png: Path) -> None:
 
         if is_new:
             draw.line([(px0, oy), (px0, oy + dh)], fill=(80, 140, 230, 120), width=1)
-            anc = SPRITE_SPECS[(sym_name, fid)]["anchors"]
+            anc = WORLD_SPECS[(sym_name, fid)]["anchors"]
             for k, v in anc.items():
                 if k in ("knee_center", "ankle_center", "cuff_center"):
                     ly = py0 + v[1] * sc
@@ -1466,12 +1506,12 @@ def main() -> None:
         "atlas0_sha256": res["atlas0_sha256"],
         "sprites": {
             f"{sn}:{fid}": {
-                "name": SPRITE_SPECS[(sn, fid)]["name"],
-                "world_wh": [SPRITE_SPECS[(sn, fid)]["w"], SPRITE_SPECS[(sn, fid)]["h"]],
-                "pivot_xy": [SPRITE_SPECS[(sn, fid)]["x"], SPRITE_SPECS[(sn, fid)]["y"]],
-                "atlas_xy": list(SPRITE_SPECS[(sn, fid)]["atlas_xy"]),
+                "name": WORLD_SPECS[(sn, fid)]["name"],
+                "world_wh": [WORLD_SPECS[(sn, fid)]["w"], WORLD_SPECS[(sn, fid)]["h"]],
+                "pivot_xy": [WORLD_SPECS[(sn, fid)]["x"], WORLD_SPECS[(sn, fid)]["y"]],
+                "atlas_xy": list(WORLD_SPECS[(sn, fid)]["atlas_xy"]),
                 "atlas_wh": list(sprites[(sn, fid)].size),
-                "anchors": SPRITE_SPECS[(sn, fid)]["anchors"],
+                "anchors": WORLD_SPECS[(sn, fid)]["anchors"],
             }
             for sn, fid in sorted(SPRITE_SPECS.keys())
         },
