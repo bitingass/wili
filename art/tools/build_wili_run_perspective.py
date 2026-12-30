@@ -247,16 +247,21 @@ def _validate_patched_clip(
             if abs(m[6] - expected_z) > 1e-3:
                 z_errors += 1
 
-        # Verify determinant sign multisets match except for intentional back-view fixes:
+        # Verify determinant sign multisets match except for intentional perspective fixes:
         #   - On f=2 carry/weapon pre/loop/pst[0..4], baseline ARM_carry free right arm (frame=0,
         #     arm_upper/arm_upper_skin/arm_lower/arm_lower_cuff) had an inverted det>0 vs idle_loop[0]
         #     and pst[5..7] (det<0); wili_run_back aligns it to idle's det<0 to remove shoulder flip pops.
-        #   - On f=2, foot:0 (pointing sideways) is replaced by continuous foot:3 while keeping 1 det>0 & 1 det<0.
+        #   - On f=2, foot:0/foot:3 is replaced by vertical straight-away foot:5 (or idle foot:3) while
+        #     keeping 1 det>0 & 1 det<0.
+        #   - On f=8, leg:0 and foot:0 are swapped to dedicated front-run sprites (leg:20..22, foot:20..21)
+        #     while keeping 1 det>0 & 1 det<0 on both leg and foot.
         for key, osigns in orig_signs.items():
             ln = names.get(key[0], "").lower()
             sn = names.get(key[1], "").lower()
             fr_idx = key[2]
             if sn == "foot" and facing == 2:
+                continue
+            if sn in ("leg", "foot") and facing == 8:
                 continue
             nsigns = new_signs.get(key, [])
             if sorted(osigns) != sorted(nsigns):
@@ -279,6 +284,16 @@ def _validate_patched_clip(
             )
             if f_signs != [-1, 1]:
                 det_errors += 1
+        elif facing == 8:
+            # Verify f=8 legs and feet each have exactly one det>0 and one det<0
+            for sym_check in ("leg", "foot"):
+                s_signs = sorted(
+                    1 if _mat_det(e["matrix"]) > 0 else -1
+                    for e in nfr["elements"]
+                    if names.get(e["symbol"], "").lower() == sym_check
+                )
+                if s_signs != [-1, 1]:
+                    det_errors += 1
 
     if finite_errors or det_errors or z_errors:
         raise RuntimeError(

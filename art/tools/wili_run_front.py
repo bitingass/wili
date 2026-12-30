@@ -51,22 +51,28 @@ TORSO_SYMS = {
     "tail",
 }
 
-# Canonical local bone spans measured from anim/wili.zip & idle_loop
-LEG_ANKLE_LOCAL_Y = 30.0
-LEG_ANKLE_VIS_LOCAL = (-2.0, 38.0)   # Visual ankle center near bottom of leg:0 shin
-FOOT_CUFF_LOCAL = (-1.7, 6.8)        # Visual top-cuff center of foreshortened straight-forward foot:0
+# Canonical local bone spans measured from anim/wili.zip, wili_proto.zip & idle_loop
+LEG_ANKLE_LOCAL_Y = 30.0             # Legacy leg:0 rig ankle Y (idle_loop)
+LEG0_ANKLE_VIS_LOCAL = (-2.0, 38.0)  # Visual ankle center near bottom of idle leg:0 shin
+FOOT0_CUFF_LOCAL = (-1.7, 6.8)       # Visual top-cuff center of idle foot:0
+# Custom front-run sprites (dead-centered x=0.0, ankle-centered foot:20/21):
+LEG_CUSTOM_ANKLE_Y = {
+    20: 36.5,  # High knee-drive (knee_center=+23.5, crease=+28.4, ankle=+36.5)
+    21: 39.5,  # Mid-stride / grounded (knee_center=+22.0, crease=+25.8, ankle=+39.5)
+    22: 39.5,  # Trailing / receding shaded leg (ankle=+39.5)
+}
 ARM_FREE_UPPER_LEN = 31.88
 ARM_FREE_LOWER_LEN = 29.41
 ARM_CARRY_UPPER_LEN = 36.26
 ARM_CARRY_LOWER_LEN = 42.01
 
 # Canonical idle_loop[0] / wili_scimitar_idle_loop[0] fallbacks if idle_ref_frame is omitted
-# Leg tuple: (hx, hy, ax, ay, lsx, fsx, fsy, pitch, fwx, fwy, f_dx, f_dy)
+# Leg tuple: (hx, hy, ax, ay, lsx, fsx, fsy, f_rot, f_dx, f_dy, leg_frame, foot_frame)
 FALLBACK_IDLE_SCIMITAR = {
     "torso": (0.77, -39.4, 1.100, 1.093, 0.0),
     "head": (-1.30, -121.6, 1.000, 1.000, 0.0),
-    "leg0": (7.4, -34.0, 21.7, -12.0, 1.099, 1.100, 1.100, 0.0, 1.0, 1.0, 0.0, 0.0),
-    "leg1": (-6.1, -34.0, -20.4, -12.0, 1.099, 1.100, 1.100, 0.0, 1.0, 1.0, 0.0, 0.0),
+    "leg0": (7.4, -34.0, 21.7, -12.0, 1.099, 1.100, 1.100, 0.0, 0.0, 0.0, 0, 0),
+    "leg1": (-6.1, -34.0, -20.4, -12.0, 1.099, 1.100, 1.100, 0.0, 0.0, 0.0, 0, 0),
     "free_R": (17.3, -100.7, 36.8, -72.4, 40.1, -44.7, 0.999, 0.996, 0.995, -38.8, False),
     "scim_L": (-15.7, -101.9, -49.3, -91.3, -6.0, -115.6, 1.144, 1.143, 1.093, -73.3, 32.5, 0.949),
 }
@@ -74,8 +80,8 @@ FALLBACK_IDLE_SCIMITAR = {
 FALLBACK_IDLE_CARRY = {
     "torso": (0.77, -50.4, 1.100, 1.100, 0.0),
     "head": (-1.30, -133.1, 1.000, 1.000, 0.0),
-    "leg0": (7.4, -45.0, 7.4, -12.0, 1.100, 1.100, 1.100, 0.0, 1.0, 1.0, 0.0, 0.0),
-    "leg1": (-6.1, -45.0, -6.1, -12.0, 1.100, 1.100, 1.100, 0.0, 1.0, 1.0, 0.0, 0.0),
+    "leg0": (7.4, -45.0, 7.4, -12.0, 1.100, 1.100, 1.100, 0.0, 0.0, 0.0, 0, 0),
+    "leg1": (-6.1, -45.0, -6.1, -12.0, 1.100, 1.100, 1.100, 0.0, 0.0, 0.0, 0, 0),
     "free_L": (-21.9, -123.0, -35.8, -90.9, -43.3, -59.6, 1.098, 1.095, 1.094, -1.8, False),
     "free_R": (22.1, -123.0, 36.0, -90.9, 43.6, -59.6, 1.098, 1.095, 1.094, 1.8, False),
     "item_R": (23.9, -118.3, 59.0, -99.8, 84.3, -112.0, 1.095, 1.093, 1.093, -104.4, 1.4, 0.949),
@@ -153,35 +159,6 @@ def _make_trs(tx: float, ty: float, sx: float, sy: float, ay_deg: float, det_sig
     else:
         ux_x, ux_y = -uy_y, uy_x
     return [sx * ux_x, sx * ux_y, sy * uy_x, sy * uy_y, tx, ty]
-
-
-def _make_front_foot_matrix(
-    tx: float,
-    ty: float,
-    sx: float,
-    sy: float,
-    pitch_deg: float,
-    wx: float,
-    wy: float,
-    det_sign: float,
-) -> list[float]:
-    """Build world-foreshortened straight-forward boot matrix with guaranteed det sign.
-
-    Applies local scale (sx, sy), forward-down toe rotation (-pitch_deg for left foot),
-    world-space foreshortening (wx widens sole horizontally, wy compresses vertical drop
-    so the boot reads sturdy & straight-forward rather than a dangling ballet pointe),
-    and exact horizontal mirror across X for right foot (det_sign < 0).
-    Reduces identically to _make_trs when wx == 1.0 and wy == 1.0.
-    """
-    rad = math.radians(-pitch_deg)
-    cs, sn = math.cos(rad), math.sin(rad)
-    a = wx * (sx * cs)
-    b = wy * (sx * sn)
-    c = wx * (-sy * sn)
-    d = wy * (sy * cs)
-    if det_sign < 0.0:
-        a, c = -a, -c
-    return [a, b, c, d, tx, ty]
 
 
 def _make_bone_matrix(
@@ -298,133 +275,155 @@ def _catmull_periodic(samples: list[tuple[float, float]], x: float, period: floa
 
 # Single-leg periodic curve over u in [0, 20), defined for viewer-LEFT leg (side = -1).
 # Viewer-RIGHT leg (side = +1) mirrors X and shifts phase by +10 frames.
-# Sleek, parallel vertical sprint rails (| |, ankle_x <= hip_x, ZERO A-frame leg splay!) paired with
-# world-foreshortened straight-forward assassin boots (pitch ~49-52 deg, wy ~0.64-0.71, wx ~1.04-1.20)
-# anchored directly at the shin cuff so toes point dead straight toward the camera with sturdy grounded
-# soles on +14.1 (ZERO duck-footed outward splay, ZERO dangling ballet pointe!).
-# Columns: (u, hip_x_mag, ankle_x_mag, ankle_y, leg_sx, foot_sx, foot_sy, foot_pitch_deg, foot_wx, foot_wy, depth_z)
+# Drives dedicated straight front-view sprint sprites (leg:20 knee-drive, leg:21 stride/planted,
+# leg:22 trailing receding; foot:20 planted straight-ahead sole y=+15.0, foot:21 lifted toe-down tip y=+15.5)
+# along tight athletic parallel rails (hip_x ~ 5.6..6.4, ankle_x <= hip_x) — ZERO bowlegs, ZERO O-gap, ZERO duck-feet!
+# Columns: (u, hip_x_mag, hip_y_off, ankle_x_mag, ankle_y, leg_sx, foot_sx, foot_sy, foot_rot_deg, depth_z)
 _LEG_KEYS = [
-    # u,   hip_x, ank_x,  ank_y, leg_sx, ft_sx, ft_sy, pitch, ft_wx, ft_wy, depth_z
-    (0.0,   7.8,   7.5,  -17.6,  1.10,   0.74,  0.88,  52.0,  1.12,  0.69,  +0.78),  # launch / knee punching forward
-    (1.5,   7.9,   7.6,  -18.8,  1.14,   0.76,  0.90,  52.0,  1.13,  0.70,  +0.94),  # climbing to flight apex
-    (3.0,   8.0,   7.7,  -19.4,  1.16,   0.78,  0.92,  52.0,  1.14,  0.70,  +1.00),  # FLIGHT APEX high knee (~11px airborne!)
-    (4.5,   8.0,   7.7,  -13.6,  1.14,   0.78,  0.91,  51.5,  1.16,  0.68,  +1.00),  # reaching straight down-forward
-    (6.0,   7.9,   7.6,   -7.0,  1.11,   0.78,  0.90,  51.5,  1.19,  0.65,  +0.95),  # FOOT STRIKE straight & dead-on +14.1!
-    (7.3,   7.8,   7.5,   -6.9,  1.08,   0.79,  0.90,  51.5,  1.20,  0.65,  +0.60),  # MID-STANCE absorption low (flat planted!)
-    (8.4,   7.7,   7.4,   -9.3,  1.03,   0.76,  0.88,  52.0,  1.16,  0.67,  +0.15),  # late stance rolling under
-    (9.5,   7.5,   7.2,  -12.3,  0.96,   0.72,  0.84,  52.5,  1.11,  0.68,  -0.38),  # TOE-OFF smooth lift (keeps f19->f00 <=3.0px!)
-    (10.8,  7.4,   7.1,  -15.8,  0.89,   0.67,  0.79,  52.5,  1.06,  0.70,  -0.80),  # trailing kick lifting straight behind
-    (12.8,  7.3,   7.0,  -21.8,  0.81,   0.62,  0.74,  53.0,  1.02,  0.71,  -1.00),  # FLIGHT APEX back-kick tucked behind cloak!
-    (14.8,  7.4,   7.1,  -21.0,  0.85,   0.64,  0.77,  52.5,  1.04,  0.71,  -0.70),  # swinging back forward under
-    (16.2,  7.5,   7.2,  -19.2,  0.91,   0.68,  0.80,  52.5,  1.07,  0.70,  -0.28),  # passing cleanly behind planted leg
-    (17.6,  7.6,   7.3,  -18.0,  0.98,   0.71,  0.84,  52.0,  1.09,  0.70,  +0.18),  # transitioning forward
-    (18.9,  7.7,   7.4,  -17.5,  1.05,   0.73,  0.87,  52.0,  1.11,  0.69,  +0.54),  # driving forward into launch
+    # u,   hip_x, hip_dy, ank_x,  ank_y, leg_sx, ft_sx, ft_sy, f_rot, depth_z
+    (0.0,   6.6,  +12.4,   6.1,  -12.4,  1.09,   1.04,  1.03,   0.0,  +0.78),  # launch / knee punching forward (leg:20 + ft:21)
+    (1.5,   6.8,  +13.6,   6.2,  -12.8,  1.12,   1.06,  1.04,   0.0,  +0.94),  # climbing to flight apex
+    (3.0,   7.0,  +14.2,   6.3,  -12.6,  1.14,   1.07,  1.05,   0.0,  +1.00),  # FLIGHT APEX high knee (~10.5px airborne, FULL bright knee dome clears skirt!)
+    (4.3,   6.9,  +13.0,   6.2,   -9.6,  1.11,   1.06,  1.05,   0.0,  +1.00),  # extending forward-down out of knee drive
+    (5.2,   6.7,  +11.5,   6.1,   -5.6,  1.08,   1.06,  1.05,   0.0,  +0.98),  # reaching straight down into strike (leg:21 + ft:21)
+    (6.0,   6.6,  +10.6,   6.1,   -1.3,  1.07,   1.06,  1.06,   0.0,  +0.92),  # FOOT STRIKE dead-on +14.10 (leg:21 + ft:20)
+    (7.0,   6.5,  +10.5,   6.0,   -1.3,  1.06,   1.06,  1.06,   0.0,  +0.62),  # MID-STANCE low dead-on +14.10 (flat solid sole!)
+    (8.0,   6.4,  +10.0,   5.9,   -1.0,  1.03,   1.04,  1.04,   0.0,  +0.20),  # late stance rolling over planted boot (+14.10)
+    (9.0,   6.2,   +9.2,   5.8,   -4.5,  0.98,   0.97,  0.97,   0.0,  -0.30),  # TOE-OFF lifting smoothly behind (leg:22 + ft:21)
+    (10.0,  6.0,   +8.9,   5.7,   -7.2,  0.94,   0.92,  0.92,   0.0,  -0.58),  # pushing off lower behind front knee (crisp f00/f10 stagger, <=2.7px wrap!)
+    (11.5,  5.8,   +6.6,   5.6,  -13.5,  0.89,   0.87,  0.87,   0.0,  -0.88),  # trailing kick whipping up behind
+    (13.0,  5.7,   +5.2,   5.5,  -20.0,  0.86,   0.84,  0.84,   0.0,  -1.00),  # BACK-KICK APEX tucked high & dark behind front leg!
+    (14.8,  5.8,   +5.8,   5.6,  -19.2,  0.88,   0.85,  0.85,   0.0,  -0.75),  # swinging back forward under skirt
+    (16.5,  6.0,   +7.4,   5.7,  -16.0,  0.92,   0.89,  0.89,   0.0,  -0.35),  # passing cleanly behind planted leg
+    (18.0,  6.2,   +9.8,   5.8,  -13.2,  0.98,   0.95,  0.95,   0.0,  +0.12),  # swinging forward past stance leg
+    (19.0,  6.4,  +11.3,   6.0,  -12.1,  1.04,   1.00,  0.99,   0.0,  +0.48),  # starting knee drive (leg:20 + ft:21, smooth <=2.7px wrap into f00!)
 ]
 
-# Half-period (10 frames) vertical torso & head crouch bounce curves:
-# Agile 11.4px athletic spring (T.ty -42.0..-53.4) with smooth launch slope (max 1-frame step <= 2.9px!)
-# so f19->f00 wrap stays <= 3.3px across ALL bones while keeping dynamic crouch-to-flight rhythm.
+
+def _select_front_leg_foot_frames(u: float) -> tuple[int, int]:
+    """Select (leg_frame, foot_frame) for continuous loop phase u in [0, 20).
+
+    Exact half-cycle symmetry & zero frame-ID pop across the f19->f00 loop boundary:
+      - u in [18.5, 20) U [0, 4.5): leg:20 (high knee drive) + foot:21 (lifted boot)
+      - u in [4.5, 5.5):            leg:21 (extending straight) + foot:21 (airborne reach)
+      - u in [5.5, 8.5):            leg:21 (mid-stride/planted) + foot:20 (flat grounded boot)
+      - u in [8.5, 18.5):           leg:22 (receding dark leg) + foot:21 (lifted trailing boot)
+    """
+    u = u % 20.0
+    if u < 4.5 or u >= 18.5:
+        return 20, 21
+    if u < 5.5:
+        return 21, 21
+    if u < 8.5:
+        return 21, 20
+    return 22, 21
+
+
+# Half-period (10 frames) vertical torso & head athletic sprint bounce curves:
+# Restored sleek, open, un-squashed assassin upper-body proportions matching upright idle & side view!
+# - T.ty bounces 10.0px (-49.2 absorption low .. -59.2 flight apex, max 1-frame step <= 2.7px!)
+# - torso.sy stays natural 1.005..1.048 (vs idle 1.100 — only subtle ~5-8% athletic lean, ZERO 23% squash!)
+# - torso.sx stays sleek 1.095..1.124 (NO wide barrel inflation!)
+# - H.ty - T.ty stays open -78.8..-80.8px (vs idle -82.7 — keeping neck, collar & blue crescent brooch 100% clear!)
 _BOUNCE_TORSO_TY = [
-    (0.0, -47.6),
-    (1.3, -50.8),
-    (2.9, -53.4),  # flight apex (crisp airborne spring!)
-    (4.6, -49.2),
-    (6.0, -44.2),  # foot strike
-    (7.3, -42.0),  # absorption low
-    (8.7, -44.2),  # coiled toe-off launch (smooth slope into f00!)
+    (0.0, -54.0),
+    (1.3, -56.9),
+    (2.9, -59.2),  # flight apex (crisp 10px airborne spring!)
+    (4.6, -55.4),
+    (6.0, -51.0),  # foot strike
+    (7.3, -49.2),  # absorption low (clean leg room below skirt!)
+    (8.7, -51.2),  # coiled toe-off launch (smooth wrap into f00!)
 ]
 
 _BOUNCE_TORSO_SY = [
-    (0.0, 0.878),
-    (1.5, 0.895),
-    (2.9, 0.906),  # slight extension at apex
-    (4.6, 0.888),
-    (6.0, 0.862),
-    (7.3, 0.842),  # deepest forward crouch compression on landing
-    (8.7, 0.858),
+    (0.0, 1.028),
+    (1.5, 1.040),
+    (2.9, 1.048),  # sleek extension at apex
+    (4.6, 1.034),
+    (6.0, 1.016),
+    (7.3, 1.005),  # gentle athletic absorption (NEVER crushed!)
+    (8.7, 1.016),
 ]
 
 _BOUNCE_TORSO_SX = [
-    (0.0, 1.148),
-    (2.9, 1.132),  # sleek in flight
-    (6.0, 1.164),
-    (7.3, 1.182),  # athletic shoulder/cloak flare on impact
-    (8.7, 1.164),
+    (0.0, 1.108),
+    (2.9, 1.096),  # sleek in flight
+    (6.0, 1.116),
+    (7.3, 1.124),  # subtle natural breathing on impact
+    (8.7, 1.115),
 ]
 
-# Head follows torso with ~0.4-frame inertia lag & stays tucked low into collar (max step <= 3.0px!)
+# Head follows torso with ~0.35-frame inertia lag while preserving full neck/collar/brooch clearance!
 _BOUNCE_HEAD_TY = [
-    (0.0, -111.6),
-    (1.5, -115.4),
-    (3.2, -118.2),  # flight apex (well below upright idle -133.1)
-    (4.9, -113.8),
-    (6.3, -108.4),
-    (7.7, -105.6),  # predatory chin-tuck low on absorption
-    (9.0, -108.6),  # smooth climb into f00 (-3.0px exact wrap step!)
+    (0.0, -133.6),
+    (1.5, -137.0),
+    (3.2, -139.8),  # flight apex (H - T = -80.6px)
+    (4.9, -135.5),
+    (6.3, -130.6),
+    (7.6, -128.0),  # absorption low (H - T = -78.8px, mask stays clean above blue crescent!)
+    (9.0, -130.9),  # smooth climb into f00 (-2.7px exact wrap step!)
 ]
 
 _BOUNCE_HEAD_SCALE = [
-    (0.0, 1.036),
-    (2.9, 1.028),
-    (6.2, 1.042),
-    (7.6, 1.048),  # subtly closer to camera as head dips forward on impact
-    (9.0, 1.041),
+    (0.0, 1.010),
+    (2.9, 1.004),
+    (6.2, 1.014),
+    (7.6, 1.018),  # subtle natural presence (NO bobblehead inflation!)
+    (9.0, 1.013),
 ]
 
 # Full-cycle (20 frames) lateral weight shift & torso banking (into planted foot):
 # L1 (viewer-LEFT, x<0) plants at f06-f08 -> shift left (-), bank left (-)
 # L0 (viewer-RIGHT, x>0) plants at f16-f18 -> shift right (+), bank right (+)
 _LATERAL_SHIFT_TX = [
-    (0.0, +0.8),
-    (2.5, -0.5),
-    (5.5, -2.0),
-    (7.3, -2.5),  # weight over planted left leg
-    (9.2, -1.5),
-    (10.0, -0.8),
-    (12.5, +0.5),
-    (15.5, +2.0),
-    (17.3, +2.5),  # weight over planted right leg
-    (19.2, +1.5),
+    (0.0, +0.7),
+    (2.5, -0.4),
+    (5.5, -1.7),
+    (7.3, -2.2),  # weight over planted left leg
+    (9.2, -1.3),
+    (10.0, -0.7),
+    (12.5, +0.4),
+    (15.5, +1.7),
+    (17.3, +2.2),  # weight over planted right leg
+    (19.2, +1.3),
 ]
 
 _TORSO_BANK_AY = [
-    (0.0, +1.0),
-    (2.8, -0.9),
-    (5.8, -2.4),
-    (7.5, -2.9),  # subtle predatory lean over planted left leg
-    (9.2, -1.7),
-    (10.0, -1.0),
-    (12.8, +0.9),
-    (15.8, +2.4),
-    (17.5, +2.9),  # mirror over planted right leg
-    (19.2, +1.7),
+    (0.0, +0.8),
+    (2.8, -0.7),
+    (5.8, -2.0),
+    (7.5, -2.4),  # subtle athletic lean over planted left leg
+    (9.2, -1.4),
+    (10.0, -0.8),
+    (12.8, +0.7),
+    (15.8, +2.0),
+    (17.5, +2.4),  # mirror over planted right leg
+    (19.2, +1.4),
 ]
 
 # Free arm swing curve (for viewer-RIGHT arm, side=+1; viewer-LEFT mirrors X and shifts +10f).
+# Restored open, relaxed anatomical shoulder sockets (sh_x = +-20.6..21.8, sh_y = -66.2..-68.0)
+# aligned directly to the un-squashed upper torso & idle cloak shoulder line (idle: +-22.0, -72.6 at sy=1.10)!
 # Contra-lateral: when L1 (viewer-LEFT leg) drives forward (f01-f07), viewer-RIGHT arm drives FORWARD!
-# Forward drive: elbow tucked tightly beside ribs (el_x ~ 25.5, NO lateral elbow poke!), forearm sweeps
-# forward-outward framing the dark cloak (fist center x ~ +-33..36, y ~ -58..-64, 100% separated from
-# scimitar fist & zero dark-on-dark chest lump!).
-# Backswing: foreshortened HIGHER & receding behind hip/cloak (wr_y ~ -14, scale 0.76x, NOT hanging by thigh!).
 # Columns: (u, sh_dx, sh_dy, el_dx, el_dy, wr_dx, wr_dy, u_sx, l_sx, h_scale, h_ang_offset, z_front_score)
 _FREE_ARM_KEYS = [
     # u,   sh_x, sh_y,  el_x,  el_y,  wr_x,  wr_y,  u_sx, l_sx, h_sc, h_off, z_front
-    (0.0,  18.0, -45.5, 27.0, -18.5, 31.5,  -5.0,  0.96, 0.96, 0.95,  -10.0, +0.10),  # passing hip forward
-    (1.3,  17.8, -45.0, 25.8, -15.0, 34.5,  -7.8,  1.02, 1.03, 1.03,  -14.0, +0.55),  # sweeping forward-outward along arc
-    (2.6,  17.6, -44.5, 24.8, -12.5, 34.0, -15.0,  1.08, 1.09, 1.10,  -16.0, +0.88),  # driving forward framing cloak
-    (4.2,  17.4, -44.2, 24.5, -11.5, 32.8, -20.5,  1.12, 1.14, 1.16,  -18.0, +1.00),  # PEAK FORWARD DRIVE (crisp outside cloak!)
-    (6.0,  17.6, -44.5, 24.8, -12.2, 33.2, -18.8,  1.11, 1.12, 1.14,  -16.0, +0.95),  # holding drive at strike
-    (7.6,  18.0, -45.0, 25.8, -14.8, 34.5, -10.0,  1.04, 1.04, 1.05,  -12.0, +0.52),  # releasing back along outward arc
-    (8.9,  18.2, -45.5, 27.0, -18.0, 32.2,  -5.4,  0.97, 0.96, 0.96,  -10.0, +0.10),  # passing hip cleanly
-    (10.0, 18.4, -46.0, 27.5, -20.5, 32.5,  -5.6,  0.91, 0.89, 0.89,   -8.0, -0.35),  # crossing behind torso (smooth wrap!)
-    (11.6, 18.6, -46.5, 27.0, -24.2, 33.0, -10.2,  0.84, 0.81, 0.81,   -6.0, -0.82),  # driving back-up behind cloak
-    (14.0, 18.8, -46.8, 26.2, -26.5, 32.8, -13.5,  0.79, 0.76, 0.75,   -5.0, -1.00),  # PEAK BACKSWING (high, small, foreshortened!)
-    (16.5, 18.6, -46.5, 26.8, -24.8, 32.8, -11.0,  0.83, 0.80, 0.79,   -6.0, -0.85),  # trailing behind hip
-    (18.5, 18.3, -46.0, 27.2, -21.5, 32.0,  -7.2,  0.89, 0.87, 0.87,   -8.0, -0.35),  # swinging back forward
+    (0.0,  21.2, -67.0, 31.2, -36.8, 36.8, -19.5,  0.98, 0.98, 0.98,  -10.0, +0.10),  # passing hip forward
+    (1.3,  20.9, -66.7, 30.4, -34.6, 39.2, -24.5,  1.03, 1.04, 1.04,  -12.0, +0.55),  # sweeping forward-outward
+    (2.6,  20.7, -66.4, 29.8, -33.2, 40.5, -33.5,  1.07, 1.08, 1.09,  -14.0, +0.88),  # driving forward beside waist
+    (4.2,  20.6, -66.2, 29.6, -32.6, 37.8, -40.8,  1.10, 1.12, 1.14,  -15.0, +1.00),  # PEAK FORWARD DRIVE (sleek rib-height fist!)
+    (6.0,  20.7, -66.4, 30.0, -33.2, 39.6, -38.0,  1.09, 1.10, 1.12,  -14.0, +0.95),  # holding drive at strike
+    (7.6,  21.0, -66.7, 30.8, -35.0, 39.8, -26.8,  1.04, 1.04, 1.05,  -12.0, +0.52),  # releasing back along outward arc
+    (8.9,  21.3, -67.0, 31.4, -37.2, 37.2, -20.0,  0.99, 0.98, 0.98,  -10.0, +0.10),  # passing hip cleanly
+    (10.0, 21.5, -67.3, 31.8, -39.2, 37.4, -21.8,  0.94, 0.92, 0.92,   -8.0, -0.35),  # crossing behind torso
+    (11.6, 21.7, -67.6, 31.5, -42.0, 38.0, -26.5,  0.88, 0.86, 0.86,   -6.0, -0.82),  # driving back behind cloak
+    (14.0, 21.8, -68.0, 30.8, -44.2, 38.5, -29.8,  0.84, 0.82, 0.81,   -5.0, -1.00),  # PEAK BACKSWING (high, foreshortened!)
+    (16.5, 21.6, -67.7, 31.2, -42.6, 38.0, -27.2,  0.87, 0.85, 0.84,   -6.0, -0.85),  # trailing behind hip
+    (18.5, 21.4, -67.3, 31.5, -39.5, 37.2, -22.5,  0.92, 0.91, 0.91,   -8.0, -0.35),  # swinging back forward
 ]
 
 
-def _eval_leg_curve(u: float) -> tuple[float, float, float, float, float, float, float, float, float, float]:
+def _eval_leg_curve(u: float) -> tuple[float, float, float, float, float, float, float, float, float]:
     def col(idx: int) -> list[tuple[float, float]]:
         return [(row[0], row[idx]) for row in _LEG_KEYS]
 
@@ -438,7 +437,6 @@ def _eval_leg_curve(u: float) -> tuple[float, float, float, float, float, float,
         _catmull_periodic(col(7), u, 20.0),
         _catmull_periodic(col(8), u, 20.0),
         _catmull_periodic(col(9), u, 20.0),
-        _catmull_periodic(col(10), u, 20.0),
     )
 
 
@@ -461,59 +459,65 @@ def _eval_loop_pose(fi: float, kind: str) -> dict:
     t_sy = _catmull_periodic(_BOUNCE_TORSO_SY, p10, 10.0)
     t_ay = _catmull_periodic(_TORSO_BANK_AY, p20, 20.0)
 
-    # Head counter-stabilized (razor-focused eyes, minimal lateral/roll sway, near-camera boost)
-    h_tx = -1.30 + 0.45 * _catmull_periodic(_LATERAL_SHIFT_TX, p20, 20.0)
+    # Head counter-stabilized (razor-focused eyes, natural scale, full neck/brooch clearance)
+    h_tx = -1.30 + 0.42 * _catmull_periodic(_LATERAL_SHIFT_TX, p20, 20.0)
     h_ty = _catmull_periodic(_BOUNCE_HEAD_TY, p10, 10.0)
     h_sc = _catmull_periodic(_BOUNCE_HEAD_SCALE, p10, 10.0)
-    h_sx = h_sc * 1.006
-    h_sy = h_sc * 0.988
-    h_ay = -0.32 * t_ay  # subtle predator counter-stabilization
+    h_sx = h_sc * 1.003
+    h_sy = h_sc * 0.996
+    h_ay = -0.30 * t_ay  # subtle counter-stabilization
 
-    # Legs: L1 = viewer-LEFT (side=-1) at u=p20; L0 = viewer-RIGHT (side=+1) at u=p20+10
-    hip_y_base = t_ty + 6.5  # hip pivot sits 6.5px below torso origin in crouch
-    l1_hx, l1_ax, l1_ay, l1_lsx, l1_fsx, l1_fsy, l1_pitch, l1_fwx, l1_fwy, l1_z = _eval_leg_curve(p20)
-    l0_hx, l0_ax, l0_ay, l0_lsx, l0_fsx, l0_fsy, l0_pitch, l0_fwx, l0_fwy, l0_z = _eval_leg_curve((p20 + 10.0) % 20.0)
+    # Legs: L1 = viewer-LEFT (side=-1) at u=p20; L0 = viewer-RIGHT (side=+1) at u=(p20+10)%20
+    u_l = p20
+    u_r = (p20 + 10.0) % 20.0
+    l1_hx, l1_hdy, l1_ax, l1_ay, l1_lsx, l1_fsx, l1_fsy, l1_frot, l1_z = _eval_leg_curve(u_l)
+    l0_hx, l0_hdy, l0_ax, l0_ay, l0_lsx, l0_fsx, l0_fsy, l0_frot, l0_z = _eval_leg_curve(u_r)
+    l1_lf, l1_ff = _select_front_leg_foot_frames(u_l)
+    l0_lf, l0_ff = _select_front_leg_foot_frames(u_r)
 
-    # Keep hip & ankle tracking on strictly parallel vertical sprint rails (| |, zero A-frame flare!)
-    hip_shift = 0.50 * (t_tx - 0.77)
-    ank_shift = 0.48 * (t_tx - 0.77)
+    # Keep hip & ankle tracking on sleek, tight athletic vertical sprint rails (ZERO bowlegs / O-gap!)
+    hip_shift = 0.48 * (t_tx - 0.77)
+    ank_shift = 0.45 * (t_tx - 0.77)
     leg1 = (
         0.77 + hip_shift - l1_hx,
-        hip_y_base + (0.6 if l1_z > 0 else -0.8),
+        t_ty + l1_hdy,
         0.77 + ank_shift - l1_ax,
         l1_ay,
         l1_lsx,
         l1_fsx,
         l1_fsy,
-        l1_pitch,
-        l1_fwx,
-        l1_fwy,
+        -l1_frot,
         0.0,
         0.0,
+        l1_lf,
+        l1_ff,
         l1_z,
     )
     leg0 = (
         0.77 + hip_shift + l0_hx,
-        hip_y_base + (0.6 if l0_z > 0 else -0.8),
+        t_ty + l0_hdy,
         0.77 + ank_shift + l0_ax,
         l0_ay,
         l0_lsx,
         l0_fsx,
         l0_fsy,
-        l0_pitch,
-        l0_fwx,
-        l0_fwy,
+        +l0_frot,
         0.0,
         0.0,
+        l0_lf,
+        l0_ff,
         l0_z,
     )
 
     # Free swinging arms:
     # Viewer-RIGHT arm (side=+1) drives forward at f04 (u=p20)
     # Viewer-LEFT arm (side=-1) drives forward at f14 (u=(p20+10)%20)
+    # Scale shoulder Y gently with t_sy so upper arm stays locked to cloak shoulder line across bounce!
+    sy_ratio = t_sy / 1.028
+
     def build_free_arm(u: float, side: float) -> tuple:
         sh_x, sh_y, el_x, el_y, wr_x, wr_y, u_sx, l_sx, h_scale, h_off_r, z_fr = _eval_free_arm_curve(u)
-        sh_rx, sh_ry = _rot_pt(t_ay * 0.65, side * sh_x, sh_y)
+        sh_rx, sh_ry = _rot_pt(t_ay * 0.65, side * sh_x, sh_y * sy_ratio)
         el_rx, el_ry = _rot_pt(t_ay * 0.50, side * el_x, el_y)
         wr_rx, wr_ry = _rot_pt(t_ay * 0.35, side * wr_x, wr_y)
         sh = (t_tx + sh_rx, t_ty + sh_ry)
@@ -528,28 +532,29 @@ def _eval_loop_pose(fi: float, kind: str) -> dict:
     free_L = build_free_arm((p20 + 10.0) % 20.0, -1.0)
 
     # Scimitar reverse-guard carry arm (wili_scimitar_run_*, viewer-LEFT, side=-1):
-    # Compact, low-slung predator guard clear of mask/eyes, subtle counter-pump inertia.
+    # Seated cleanly on restored open shoulder height (~-60.5 * sy_ratio, matching idle's open shoulder!),
+    # compact agile guard with eyes & mask 100% clear, blue crescent brooch fully visible, blade tip >= +20px above +14.1!
     phi = 2.0 * math.pi * ((p20 - 14.0) / 20.0)
     drive_L = math.cos(phi)  # +1 when screen-left drives forward (f14), -1 at f04
     lag_y = _catmull_periodic(_BOUNCE_TORSO_TY, (p10 - 0.6) % 10.0, 10.0) - t_ty
-    sc_sh_x, sc_sh_y = _rot_pt(t_ay * 0.7, -16.8, -42.5)
+    sc_sh_x, sc_sh_y = _rot_pt(t_ay * 0.7, -18.8, -60.5 * sy_ratio)
     sc_sh = (t_tx + sc_sh_x, t_ty + sc_sh_y)
     sc_el = (
-        t_tx - 46.0 - 2.4 * drive_L,
-        t_ty - 24.0 + 2.0 * drive_L + 0.30 * lag_y,
+        t_tx - 48.5 - 2.0 * drive_L,
+        t_ty - 42.8 + 1.6 * drive_L + 0.25 * lag_y,
     )
-    # Gloved fist sits cleanly at collar/crescent height (lower mask V-point clear above fist!)
+    # Gloved fist sits cleanly beside lower-left collar (leaving blue crescent brooch & eyes 100% clear!)
     sc_wr = (
-        t_tx - 12.6 - 2.6 * drive_L,
-        t_ty - 41.0 + 1.6 * drive_L + 0.35 * lag_y,
+        t_tx - 15.8 - 2.2 * drive_L,
+        t_ty - 57.2 + 1.5 * drive_L + 0.30 * lag_y,
     )
-    sc_scale_boost = 1.0 + 0.032 * drive_L
-    sc_u_sx = 1.12 * sc_scale_boost
-    sc_l_sx = 1.10 * sc_scale_boost
+    sc_scale_boost = 1.0 + 0.030 * drive_L
+    sc_u_sx = 1.11 * sc_scale_boost
+    sc_l_sx = 1.09 * sc_scale_boost
     sc_h_sc = 1.06 * sc_scale_boost
-    sc_h_ang = -65.0 + 3.8 * drive_L
-    # Diagonal sweep clear of ground (tip stays >18px above +14.1) & clear of legs
-    sc_obj_ang = 46.5 + 3.8 * drive_L
+    sc_h_ang = -66.0 + 3.5 * drive_L
+    # Diagonal sweep clear of ground (tip stays >= +20px above +14.1) & clear of legs
+    sc_obj_ang = 43.5 + 3.5 * drive_L
     sc_obj_sc = 0.949 * sc_scale_boost
     scim_L = (
         sc_sh[0], sc_sh[1], sc_el[0], sc_el[1], sc_wr[0], sc_wr[1],
@@ -557,35 +562,33 @@ def _eval_loop_pose(fi: float, kind: str) -> dict:
     )
 
     # Item / Weapon carry arm (wili_carry_run_* & wili_weapon_run_* ARM_carry, viewer-RIGHT, side=+1):
-    # Natural downward-outward arm_upper slope (+27..+30 deg below horizontal, matching idle:0!),
-    # clean mid-rib elbow V-bend (ZERO 90-deg shelf!), wrist well below ear/temple (world y ~ -108..-121,
-    # smooth from idle:0 -112 with ZERO upward hoist!), blade/item cleanly inside cell (x <= +119),
-    # clear of right leg & hair locks, and >= +6.5px above +14.1 ground plane even for 138px long weapons!
+    # Restored natural open shoulder height (+21.5, -63.5 * sy_ratio) matching idle:0 (+23.1, -67.9 at sy=1.10)!
+    # Natural downward-outward arm_upper slope (~27 deg below horizontal), graceful rib-height V-bend,
+    # wrist cleanly below ear/hair (relT_y ~ -70, matching idle_loop -68.1), keeping even 138px weapons >= +8.5px above +14.1!
     drive_R = -drive_L  # +1 at f04, -1 at f14
-    it_sh_x, it_sh_y = _rot_pt(t_ay * 0.7, +18.0, -50.0)
+    it_sh_x, it_sh_y = _rot_pt(t_ay * 0.7, +21.5, -63.5 * sy_ratio)
     it_sh = (t_tx + it_sh_x, t_ty + it_sh_y)
     if kind == "wili_weapon":
         it_el = (
-            t_tx + 51.8 + 1.8 * drive_R,
-            t_ty - 33.2 - 1.2 * drive_R + 0.22 * lag_y,
+            t_tx + 55.2 + 1.8 * drive_R,
+            t_ty - 46.2 - 1.2 * drive_R + 0.22 * lag_y,
         )
         it_wr = (
-            t_tx + 83.2 + 2.2 * drive_R,
-            t_ty - 67.2 - 1.6 * drive_R + 0.25 * lag_y,
+            t_tx + 84.5 + 2.0 * drive_R,
+            t_ty - 70.0 - 1.5 * drive_R + 0.25 * lag_y,
         )
-        it_obj_ang = 17.5 + 2.0 * drive_R
+        it_obj_ang = 19.5 + 2.0 * drive_R
     else:
         # wili_carry ARM_carry (lantern, torch, cane, umbrella, tools):
-        # Upright-friendly natural sprint carry (~14-18 deg tilt) matching idle V-bend!
         it_el = (
-            t_tx + 52.0 + 1.6 * drive_R,
-            t_ty - 33.8 - 1.1 * drive_R + 0.22 * lag_y,
+            t_tx + 55.5 + 1.6 * drive_R,
+            t_ty - 46.8 - 1.1 * drive_R + 0.22 * lag_y,
         )
         it_wr = (
-            t_tx + 83.5 + 2.0 * drive_R,
-            t_ty - 68.0 - 1.4 * drive_R + 0.25 * lag_y,
+            t_tx + 84.8 + 1.8 * drive_R,
+            t_ty - 70.6 - 1.4 * drive_R + 0.25 * lag_y,
         )
-        it_obj_ang = 15.8 + 1.8 * drive_R
+        it_obj_ang = 18.0 + 1.8 * drive_R
 
     it_h_ang = -105.8 + it_obj_ang  # natural DST grip alignment matching idle_loop (-104.4 at oa=+1.4)
     it_boost = 1.0 + 0.028 * drive_R
@@ -643,28 +646,28 @@ def _extract_idle_pose(idle_frame: dict | None, names: dict[int, str], kind: str
     legs = [e for e in elems if sym(e) == "leg"]
     feet = [e for e in elems if sym(e) == "foot"]
     # Match leg0 (right, det<0) and leg1 (left, det>0)
+    # Use unified visual-ankle ref length (38.0 for leg:0, matching 36.5/39.5 for leg:20..22)
+    # so blending ankle (ax, ay) across leg:0 <-> leg:20..22 is monotonic with ZERO vertical pop!
     for lg in legs:
         is_right = _det2(lg["matrix"]) < 0.0
         ft = next((f for f in feet if (_det2(f["matrix"]) < 0.0) == is_right), None)
         if ft is None:
             continue
         ltx, lty, lsx, _, _ = decomp(lg["matrix"])
-        ax, ay = _from_local(lg["matrix"], 0.0, LEG_ANKLE_LOCAL_Y)
+        ax, ay = _from_local(lg["matrix"], 0.0, LEG0_ANKLE_VIS_LOCAL[1])
         ftx, fty, fsx, fsy, fay = decomp(ft["matrix"])
-        # Pitch sign: for right foot (det<0), pitch = +fay; for left foot (det>0), pitch = -fay
-        pitch = fay if is_right else -fay
         det_s = -1.0 if is_right else 1.0
-        # Compute residual cuff-anchor offset so t=0 reproduces idle foot matrix to 0.000px
-        # while t in (0, 1) keeps foot cuff smoothly glued to shin ankle!
-        ank_vis = _from_local(lg["matrix"], LEG_ANKLE_VIS_LOCAL[0], LEG_ANKLE_VIS_LOCAL[1])
-        m_zero = _make_front_foot_matrix(0.0, 0.0, fsx, fsy, pitch, 1.0, 1.0, det_s)
-        cuff_w = _from_local(m_zero, FOOT_CUFF_LOCAL[0], FOOT_CUFF_LOCAL[1])
+        # Compute cuff-anchor residual against reconstructed leg matrix so t=0 reproduces idle foot to 0.00000px
+        m_leg_rec = _make_bone_matrix((ltx, lty), (ax, ay), lsx, LEG0_ANKLE_VIS_LOCAL[1], det_s, min_sy=0.50, max_sy=1.20)
+        ank_vis = _from_local(m_leg_rec, LEG0_ANKLE_VIS_LOCAL[0], LEG0_ANKLE_VIS_LOCAL[1])
+        m_zero = _make_trs(0.0, 0.0, fsx, fsy, fay, det_s)
+        cuff_w = _from_local(m_zero, FOOT0_CUFF_LOCAL[0], FOOT0_CUFF_LOCAL[1])
         ftx_cuff = ank_vis[0] - cuff_w[0]
         fty_cuff = ank_vis[1] - cuff_w[1]
         key = "leg0" if is_right else "leg1"
         pose[key] = (
-            ltx, lty, ax, ay, lsx, fsx, fsy, pitch, 1.0, 1.0,
-            ftx - ftx_cuff, fty - fty_cuff, 0.0,
+            ltx, lty, ax, ay, lsx, fsx, fsy, fay,
+            ftx - ftx_cuff, fty - fty_cuff, 0, 0, 0.0,
         )
 
     # Extract arm chains from idle_ref_frame
@@ -719,8 +722,8 @@ def _extract_idle_pose(idle_frame: dict | None, names: dict[int, str], kind: str
     return pose
 
 
-def _blend_poses(pose_a: dict, pose_b: dict, t: float) -> dict:
-    """Smoothly blend two canonical poses (t=0 -> pose_a, t=1 -> pose_b)."""
+def _blend_poses(pose_a: dict, pose_b: dict, t: float, is_pst: bool = False) -> dict:
+    """Smoothly blend two canonical poses (t=0 -> idle pose_a, t=1 -> run pose_b)."""
     out = {}
     for k in ("torso", "head"):
         a, b = pose_a[k], pose_b[k]
@@ -733,7 +736,33 @@ def _blend_poses(pose_a: dict, pose_b: dict, t: float) -> dict:
         )
     for k in ("leg0", "leg1"):
         a, b = pose_a[k], pose_b[k]
-        out[k] = tuple(_lerp(va, vb, t) for va, vb in zip(a, b))
+        # Switch cleanly between idle leg:0/foot:0 (t < 0.40) and custom front-run sprites (t >= 0.40)
+        if t < 0.40:
+            lf, ff = int(a[10]), int(a[11])
+            f_dx = _lerp(a[8], 0.0, t)
+            f_dy = _lerp(a[9], 0.0, t)
+        elif is_pst and t < 0.78:
+            # Deceleration braking frames (pst[2..3]): both legs settle straight-ahead on leg:21 + foot:20
+            lf, ff = 21, 20
+            f_dx, f_dy = 0.0, 0.0
+        else:
+            lf, ff = int(b[10]), int(b[11])
+            f_dx, f_dy = 0.0, 0.0
+        out[k] = (
+            _lerp(a[0], b[0], t),
+            _lerp(a[1], b[1], t),
+            _lerp(a[2], b[2], t),
+            _lerp(a[3], b[3], t),
+            _lerp(a[4], b[4], t),
+            _lerp(a[5], b[5], t),
+            _lerp(a[6], b[6], t),
+            _lerp_angle(a[7], b[7], t),
+            f_dx,
+            f_dy,
+            lf,
+            ff,
+            _lerp(a[12], b[12], t),
+        )
     for k in ("free_L", "free_R"):
         if k in pose_a and k in pose_b:
             a, b = pose_a[k], pose_b[k]
@@ -811,7 +840,7 @@ def _apply_free_arm_chain(
         return
     sh_x, sh_y, el_x, el_y, wr_x, wr_y, u_sx, l_sx, h_sc, h_ang, _z_fr = spec
     _place_bone_with_partner(au, aus, (sh_x, sh_y), (el_x, el_y), u_sx, ARM_FREE_UPPER_LEN, min_sy=0.52, max_sy=1.18)
-    _place_bone_with_partner(al, cuff, (el_x, el_y), (wr_x, wr_y), l_sx, ARM_FREE_LOWER_LEN, min_sy=0.45, max_sy=1.18)
+    _place_bone_with_partner(al, cuff, (el_x, el_y), (wr_x, wr_y), l_sx, ARM_FREE_LOWER_LEN, min_sy=0.36, max_sy=1.18)
     h_det = 1.0 if _det2(ha["matrix"]) >= 0.0 else -1.0
     hm6 = _make_trs(wr_x, wr_y, h_sc, h_sc, h_ang, h_det)
     ha["matrix"] = [hm6[0], hm6[1], hm6[2], hm6[3], hm6[4], hm6[5], ha["matrix"][6]]
@@ -928,26 +957,41 @@ def _apply_pose_to_frame(frame: dict, names: dict[int, str], pose: dict, kind: s
     def place_leg_pair(leg_e, foot_e, leg_spec, is_right: bool):
         if leg_e is None or foot_e is None:
             return
-        hx, hy, ax, ay, lsx, fsx, fsy, pitch, fwx, fwy, f_dx, f_dy, _dz = leg_spec
-        # Lock optional leg_skin / foot_skin if ever present
+        hx, hy, ax, ay, lsx, fsx, fsy, f_rot, f_dx, f_dy, leg_fr, foot_fr, _dz = leg_spec
+        # Lock optional leg_skin / foot_skin safely at frame=0 if ever present
         li = legs.index(leg_e)
         fi_idx = feet.index(foot_e)
         lskin = lskins[li] if li < len(lskins) else None
         fskin = fskins[fi_idx] if fi_idx < len(fskins) else None
 
+        leg_fr_i = int(leg_fr)
+        foot_fr_i = int(foot_fr)
+        leg_e["frame"] = leg_fr_i
+        if lskin is not None:
+            lskin["frame"] = 0
+
+        ref_len = LEG_CUSTOM_ANKLE_Y.get(leg_fr_i, LEG0_ANKLE_VIS_LOCAL[1])
         _place_bone_with_partner(
-            leg_e, lskin, (hx, hy), (ax, ay), lsx, LEG_ANKLE_LOCAL_Y, min_sy=0.50, max_sy=1.14
+            leg_e, lskin, (hx, hy), (ax, ay), lsx, ref_len, min_sy=0.50, max_sy=1.20
         )
-        # Keep foot on clean frame 0 (assassin boot), world-foreshortened straight forward & cuff-locked to shin
-        foot_e["frame"] = 0
+
+        foot_e["frame"] = foot_fr_i
+        if fskin is not None:
+            fskin["frame"] = 0
         f_det = 1.0 if _det2(foot_e["matrix"]) >= 0.0 else -1.0
         old_f = list(foot_e["matrix"])
-        ank_vis = _from_local(leg_e["matrix"], LEG_ANKLE_VIS_LOCAL[0], LEG_ANKLE_VIS_LOCAL[1])
-        m_zero = _make_front_foot_matrix(0.0, 0.0, fsx, fsy, pitch, fwx, fwy, f_det)
-        cuff_w = _from_local(m_zero, FOOT_CUFF_LOCAL[0], FOOT_CUFF_LOCAL[1])
-        ftx = ank_vis[0] - cuff_w[0] + f_dx
-        fty = ank_vis[1] - cuff_w[1] + f_dy
-        new_f6 = [m_zero[0], m_zero[1], m_zero[2], m_zero[3], ftx, fty]
+        if foot_fr_i == 0:
+            ank_vis = _from_local(leg_e["matrix"], LEG0_ANKLE_VIS_LOCAL[0], LEG0_ANKLE_VIS_LOCAL[1])
+            m_zero = _make_trs(0.0, 0.0, fsx, fsy, f_rot, f_det)
+            cuff_w = _from_local(m_zero, FOOT0_CUFF_LOCAL[0], FOOT0_CUFF_LOCAL[1])
+            ftx = ank_vis[0] - cuff_w[0] + f_dx
+            fty = ank_vis[1] - cuff_w[1] + f_dy
+            new_f6 = [m_zero[0], m_zero[1], m_zero[2], m_zero[3], ftx, fty]
+        else:
+            # Custom front-facing boots foot:20 / foot:21 are ankle-centered at (0, 0)
+            ank_vis = _from_local(leg_e["matrix"], 0.0, ref_len)
+            new_f6 = _make_trs(ank_vis[0] + f_dx, ank_vis[1] + f_dy, fsx, fsy, f_rot, f_det)
+
         if fskin is not None:
             inv_f = _mat_inv(old_f)
             if inv_f is not None:
@@ -1220,7 +1264,7 @@ def apply_front_run_clip(
         ]
         for fi, fr in enumerate(frames):
             w = weights[fi]
-            pose = _blend_poses(idle_pose, loop0_pose, w)
+            pose = _blend_poses(idle_pose, loop0_pose, w, is_pst=True)
             # Only apply dynamic run draw order on frames in the run schema (w > 0.20)
             _apply_pose_to_frame(fr, names, pose, kind, is_run_frame=(w > 0.20))
 

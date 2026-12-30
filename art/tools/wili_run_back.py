@@ -24,26 +24,25 @@ Key perspective & biomechanical fixes (running AWAY from camera):
        * Kicking-up rear foot lifts straight back toward camera along its own vertical rail
          (near perspective scale ~1.12-1.18x, drawn IN FRONT of foreshortened calf, smooth
          <= 4.6px/frame velocity, ZERO outward toe and ZERO midline crossing!).
-  2. Predatory Forward-Leaning Assassin Crouch:
-     - Lowers center of gravity into athletic sprint crouch (torso ty ~ -47.6 +/- 4.2),
-       foreshortens torso vertically (~0.90) with full shoulder breadth (~1.16),
-       tucks back of head/hair snugly over collar (H_y - T_y ~ -72 vs upright -85,
-       matching side-view crouch) with damped predator-locked head stabilization,
-       subtle stride weight shift, torso micro-banking (+/-2.4 deg), and cloak rhythm.
+  2. Open, Relaxed Athletic Back Sprint Posture (ZERO shrunk/hunched shoulders):
+     - Preserves Wili's sleek upright back silhouette while running away: natural torso
+       height (sy ~ 1.02-1.05 vs idle 1.10, sx ~ 1.105-1.125, NO vertical crush or wide
+       barrel squash), open neckband & collar (H_y - T_y ~ -80.1..-81.5 vs idle -84.9,
+       ZERO turtle-neck head drop), full idle-matched shoulder breadth, crisp athletic
+       vertical spring, subtle stride weight shift, and micro-banking (+/-2.0 deg).
      - Preserves all head/hat local offsets rigidly (M_head_new @ inv(M_head_old) @ M_elem).
   3. 3D Back-View Arm & Weapon Mechanics:
-     - Free arm(s): contralateral sprint pump tight to ribs with consistent idle-matched
-       sleeve orientation (zero inside-out shoulder humps on pre/loop/pst!). Backswing
-       lifts bent elbow & gloved fist beside cinched waist (~1.12x); forward swing tucks
-       smoothly BEHIND torso in z-order (~0.86x, zero armpit fist stub, zero back overlap).
-     - Scimitar guard arm (screen-right, wili_scimitar_run_*): tucked sleekly into crouch
-       (zero elbow wing fin, zero left-shoulder pommel poke) with wind-swept crescent blade
-       keeping >= +10px clearance above the +14.1 ground plane across all 20 frames.
+     - Free arm(s): contralateral sprint pump from full open shoulder sockets with idle-matched
+       sleeve orientation (zero inside-out shoulder humps on pre/loop/pst, zero inward shoulder
+       collapse!). Backswing lifts bent elbow & gloved fist beside waist; forward swing tucks
+       forearm/hand cleanly BEHIND torso in z-order while keeping outer shoulder line crisp.
+     - Scimitar guard arm (screen-right, wili_scimitar_run_*): open proud shoulder & sleek
+       tucked reverse-grip silhouette (zero elbow wing fin, zero left-shoulder pommel poke)
+       with wind-swept crescent blade keeping >= +18px clearance above +14.1 across all 20f.
      - Carry / weapon arm (screen-left, wili_carry_run_* & wili_weapon_run_*): organic
-       downward-outward shoulder slope (~32 deg below horizontal, matching idle:0!), athletic
-       rib-height elbow bend angling forearm outward-and-upward (~34 deg from vertical, clear
-       of ear & hair), clean elbow sleeve seam, >= +7px ground clearance even with 140px
-       downward blade proxy, and LANTERN_OVERLAY strictly locked.
+       downward-outward shoulder slope matching idle:0's breadth, athletic rib-height elbow
+       bend clear of hair/ear/leg, clean elbow sleeve seam, >= +8.5px ground clearance even
+       with 140px downward blade proxy, and LANTERN_OVERLAY strictly locked to 0.00px.
   4. Seamless Continuity & Schema Fidelity:
      - Mathematically periodic 20f loop wrap (f19 -> f00 <= 3.0px across all elements).
      - Exact 0.00px articulated boundary locks: idle[0] == pre[0], loop[0] == pst[0],
@@ -101,20 +100,23 @@ _FOOT5_HULL = (
     (20.75, 10.85), (15.75, 15.85), (13.75, 16.85), (9.75, 18.85), (6.75, 19.85),
     (-2.25, 21.85), (-10.25, 21.85), (-11.25, 19.85),
 )
-AU0_ELBOW_LOCAL = (-1.6, 33.0)
-AL0_WRIST_LOCAL = (-1.0, 25.4)   # snug seating of hand:25 into arm_lower:0 cuff
+AU0_ELBOW_LOCAL_FLIP = (-1.83, 33.06)    # exact idle_loop joint for flip_x=True (det<0)
+AU0_ELBOW_LOCAL_POS = (-1.30, 31.89)     # exact idle_loop joint for flip_x=False (det>0)
+AL0_WRIST_LOCAL = (-1.45, 27.6)          # snug seating of hand:25 into arm_lower:0 cuff
 AU1_ELBOW_LOCAL = (0.30, 35.56)
-AU1_ELBOW_LOCAL_CARRY = (0.30, 33.0)  # organic forearm seating inside dark left sleeve
+AU1_ELBOW_LOCAL_CARRY = (0.30, 33.2)     # organic forearm seating inside dark left sleeve
 AL1_WRIST_LOCAL = (-0.06, 38.18)
 HA4_WEAPON_LOCAL = (0.96, 12.62)
 
-# Torso-local shoulder & hip anchors (f=2, torso:6; visual torso center x = -1.6)
+# Torso-local shoulder & hip anchors (f=2, torso:6; visual torso center x = -1.2)
+# Matched directly to wili_carry_idle_loop:0 & wili_scimitar_idle_loop:0 so shoulders NEVER shrink or shrug!
 HIP_L_TORSO_LOCAL = (-8.3, 5.2)
 HIP_R_TORSO_LOCAL = (5.1, 5.4)
-SH_L_TORSO_LOCAL = (-15.8, -56.5)
-SH_R_TORSO_LOCAL = (15.6, -56.5)
-SH_L_CARRY_LOCAL = (-16.2, -59.5)
-SH_R_SCIMITAR_LOCAL = (15.2, -54.5)
+SH_L_TORSO_LOCAL = (-18.2, -59.0)
+SH_R_TORSO_LOCAL = (15.9, -59.6)
+SH_L_SCIMITAR_FREE_LOCAL = (-17.8, -58.5)
+SH_L_CARRY_LOCAL = (-18.4, -59.0)
+SH_R_SCIMITAR_LOCAL = (16.0, -56.2)
 
 
 def _clamp(v: float, lo: float, hi: float) -> float:
@@ -503,23 +505,27 @@ def _compute_run_loop_pose(u: float, clip_kind: str) -> dict:
     bob = math.cos(4.0 * math.pi * (u - 0.15))
     bob_h = math.cos(4.0 * math.pi * (u - 0.18))
     stride = math.sin(2.0 * math.pi * (u - 0.10))
-    arm_back_l = math.cos(2.0 * math.pi * (u - 0.05))
+    arm_back_l = math.cos(2.0 * math.pi * (u - 0.025))
     arm_back_r = -arm_back_l
 
-    # --- 1. TORSO (Predatory forward-leaning sprint crouch; reveals clean dark calves below cloak!) ---
-    torso_tx = 0.94 - 2.3 * stride
-    torso_ty = -47.6 - 4.2 * bob  # -43.4 (low crouch) .. -51.8 (flight apex)
-    torso_sx = 1.155 - 0.020 * bob
-    torso_sy = 0.900 + 0.024 * bob
-    torso_ry = -2.3 * stride
+    # --- 1. TORSO (Open, sleek athletic back sprint posture — ZERO vertical crush or barrel squash!) ---
+    torso_tx = 0.94 - 1.6 * stride
+    torso_ty = -51.0 - 3.0 * bob  # -48.0 (mid-stance absorption) .. -54.0 (flight apex), vs idle -52.73
+    torso_sx = 1.112 - 0.008 * bob  # 1.104..1.120 (sleek athletic match to idle 1.100, NO wide barrel!)
+    torso_sy = 1.035 + 0.015 * bob  # 1.020..1.050 (open sleek sprint height vs idle 1.100!)
+    torso_ry = -2.0 * stride        # subtle +/-2.0 deg stride micro-bank
     torso_mat = _make_mat(torso_tx, torso_ty, torso_sx, torso_sy, torso_ry, flip_x=False)
 
-    # --- 2. HEAD (Tucked low into collar for forward lean, predator-locked) ---
-    head_tx = -3.25 - 1.3 * stride
-    head_ty = torso_ty - 72.2 - 1.0 * bob_h  # -115.0 .. -124.6 (deep ninja crouch)
-    head_sx = 0.955
-    head_sy = 0.945
-    head_ry = -3.5 - 0.9 * stride
+    # --- 2. HEAD (Lifted cleanly above collar, open neckband, predator-stabilized!) ---
+    # In idle:0, headbase sits at torso-local (-3.81, -77.2) -> H_y - T_y = -84.92.
+    # At torso.sy ~ 1.035, collar top sits at -79.9; placing head_ty at torso_ty - 81.0 +/- 0.6
+    # gives H_y - T_y in -80.4..-81.6px (only 3-4px subtle forward focus below idle, ZERO turtle-neck!).
+    neck_ref_x, _ = _from_local(torso_mat, -3.81, -77.2)
+    head_tx = _lerp(-3.25 - 1.6 * stride, neck_ref_x, 0.70)
+    head_ty = torso_ty - 81.0 - 0.6 * bob_h
+    head_sx = 0.988
+    head_sy = 0.982
+    head_ry = -3.52 - 0.8 * stride
     head_mat = _make_mat(head_tx, head_ty, head_sx, head_sy, head_ry, flip_x=True)
 
     # --- 3. LEGS & FEET (L0 = Left, L1 = Right; parallel vertical rails | | + foot:5 straight-away!) ---
@@ -547,11 +553,13 @@ def _compute_run_loop_pose(u: float, clip_kind: str) -> dict:
         foot_sx = foot_len_f * persp_s
         foot_sy = foot_wid_f * persp_s
 
-        # Anchor leg:3 visual top deep inside cloak (hip_y + 7.5) and visual bottom cleanly inside boot heel
-        # so leg_sy stays strictly within [0.78, 1.13] and NEVER pokes below the boot sole!
-        leg_start = (hip[0], hip[1] + 7.5)
+        # Anchor leg:3 visual top deep inside cloak (hip_y + 11.0) and seat visual bottom anatomically
+        # inside boot heel (5.2px on vertical kick-up .. 7.2px on planted push-off) so leg_sy stays
+        # strictly within [0.76, 1.09] (never over-stretched or squashed!) and NEVER pokes below sole!
+        leg_start = (hip[0], hip[1] + 11.0)
         ankle_x = hip[0] + sgn_out * out_x
-        leg_end_y = sole_y - 7.0 * persp_s
+        boot_seat = _lerp(5.2, 7.2, _clamp((sole_y + 1.0) / 16.5, 0.0, 1.0)) * persp_s
+        leg_end_y = sole_y - boot_seat
         leg_sx = 1.02 * persp_s
         leg_mat, exact_leg_tip = _aim_vertical_leg3(
             leg_start,
@@ -559,8 +567,8 @@ def _compute_run_loop_pose(u: float, clip_kind: str) -> dict:
             width_sx=leg_sx,
             flip_x=flip,
             z=0.0,
-            min_sy=0.66,
-            max_sy=1.15,
+            min_sy=0.74,
+            max_sy=1.10,
         )
         foot_mat = _place_foot_by_hull(
             5,
@@ -591,8 +599,8 @@ def _compute_run_loop_pose(u: float, clip_kind: str) -> dict:
     #   - wili_carry_idle_loop[0] & pst[5..7]:
     #       Left  free arm (x<0): au=det>0 (flip=False), al=det>0 (flip=False), ha=det<0 (flip=True)
     #       Right free arm (x>0): au=det<0 (flip=True),  al=det<0 (flip=True),  ha=det>0 (flip=False)
-    # Using exact idle-matched sleeve orientation eliminates the inverted shoulder humps on pre[0..1]
-    # and the pst[4]->pst[5] flip pop across all unarmed/carry/weapon transitions!
+    # Anchored on full open idle shoulder sockets with relaxed downward slope and natural scale
+    # so shoulders NEVER shrink inward behind the cape or shrug upward!
     def build_free_arm(side: str, back_val: float, sh_local: tuple[float, float]) -> dict:
         is_left = (side == "L")
         sgn = +1.0 if is_left else -1.0
@@ -610,26 +618,27 @@ def _compute_run_loop_pose(u: float, clip_kind: str) -> dict:
         b_neg = max(0.0, -back_val)
 
         sh_x, sh_y = _from_local(torso_mat, sh_local[0], sh_local[1])
-        sh_x += (-1.8 if is_left else +1.8) * b_pos + (+2.6 if is_left else -2.6) * b_neg
-        sh_y += 0.6 * b_pos + 3.2 * b_neg
+        # Subtle anatomical swing only — keep shoulders relaxed downward & NEVER pull inward behind cape!
+        sh_x += (-0.7 if is_left else +0.7) * b_pos + (+0.5 if is_left else -0.5) * b_neg
+        sh_y += 1.2 * b_pos + 1.0 * b_neg
 
-        up_rot = sgn * (22.0 + 16.0 * b_pos - 9.0 * b_neg)
-        up_sx = 1.02 + 0.12 * b_pos - 0.18 * b_neg
-        up_sy = 0.76 - 0.01 * b_pos - 0.09 * b_neg
+        base_rot = 27.0 if clip_kind == "scimitar" else 25.5
+        up_rot = sgn * (base_rot + 6.5 * b_pos - 3.0 * b_neg)
+        base_up_sx = 1.10 if clip_kind == "scimitar" else 1.07
+        up_sx = base_up_sx + 0.04 * b_pos - 0.04 * b_neg
+        up_sy = 0.94 + 0.03 * b_pos - 0.06 * b_neg
         au_mat = _make_mat(sh_x, sh_y, up_sx, up_sy, up_rot, flip_x=au_flip)
-        # Note: elbow local x mirrors with sleeve flip so visual elbow stays centered in sleeve!
-        el_lx = -1.6 if au_flip else -1.3
-        elbow = _from_local(au_mat, el_lx, AU0_ELBOW_LOCAL[1])
+        el_loc = AU0_ELBOW_LOCAL_FLIP if au_flip else AU0_ELBOW_LOCAL_POS
+        elbow = _from_local(au_mat, el_loc[0], el_loc[1])
 
-        lo_rot = sgn * (-8.0 + 8.0 * b_pos - 28.0 * b_neg)
-        lo_sx = 0.98 + 0.12 * b_pos - 0.14 * b_neg
-        lo_sy = 0.60 + 0.04 * b_pos - 0.12 * b_neg
+        lo_rot = sgn * (-5.0 + 6.0 * b_pos - 13.5 * b_neg)
+        lo_sx = 1.03 + 0.05 * b_pos - 0.07 * b_neg
+        lo_sy = 0.78 + 0.05 * b_pos - 0.09 * b_neg
         al_mat = _make_mat(elbow[0], elbow[1], lo_sx, lo_sy, lo_rot, flip_x=al_flip)
-        wr_lx = -1.0 if al_flip else -0.8
-        wrist = _from_local(al_mat, wr_lx, AL0_WRIST_LOCAL[1])
+        wrist = _from_local(al_mat, AL0_WRIST_LOCAL[0], AL0_WRIST_LOCAL[1])
 
-        h_scale = 0.98 + 0.12 * b_pos - 0.14 * b_neg
-        h_rot = sgn * (6.0 + 16.0 * b_pos - 16.0 * b_neg)
+        h_scale = 1.02 + 0.06 * b_pos - 0.08 * b_neg
+        h_rot = sgn * (4.0 + 12.0 * b_pos - 12.0 * b_neg)
         ha_mat = _make_mat(wrist[0], wrist[1], h_scale, h_scale, h_rot, flip_x=ha_flip)
 
         return dict(
@@ -639,33 +648,32 @@ def _compute_run_loop_pose(u: float, clip_kind: str) -> dict:
             back_val=back_val,
         )
 
-    free_l = build_free_arm("L", arm_back_l, SH_L_TORSO_LOCAL)
+    sh_l_free = SH_L_SCIMITAR_FREE_LOCAL if clip_kind == "scimitar" else SH_L_TORSO_LOCAL
+    free_l = build_free_arm("L", arm_back_l, sh_l_free)
     free_r = build_free_arm("R", arm_back_r, SH_R_TORSO_LOCAL)
 
     # --- 5. SCIMITAR GUARD CARRY ARM (screen-RIGHT, wili_scimitar_run_*) ---
-    # Forearm tucked cleanly behind right waist (zero left-shoulder pommel poke!);
-    # blade pitched to -48 deg with subtle absorption stabilization so lowest blade pixel stays
-    # >= +10px above the +14.1 ground plane across ALL 20 frames!
+    # Open proud right shoulder matching idle:0 breadth, sleek tucked reverse-grip silhouette
+    # (zero elbow wing fin, zero left-shoulder pommel poke), crescent blade >= +18px clear of +14.1!
     sc_sh = _from_local(torso_mat, SH_R_SCIMITAR_LOCAL[0], SH_R_SCIMITAR_LOCAL[1])
     sc_sway = math.cos(2.0 * math.pi * (u - 0.60))
     sc_bob_lag = math.cos(4.0 * math.pi * (u - 0.20))
-    sc_up_rot = -36.0 - 3.6 * sc_sway - 1.6 * sc_bob_lag
-    sc_up_sx = 0.98
-    sc_up_sy = 0.84 - 0.03 * sc_sway
+    sc_up_rot = -42.5 - 3.0 * sc_sway - 1.2 * sc_bob_lag
+    sc_up_sx = 1.01
+    sc_up_sy = 0.88 - 0.02 * sc_sway
     sc_au_mat = _make_mat(sc_sh[0], sc_sh[1], sc_up_sx, sc_up_sy, sc_up_rot, flip_x=True)
     sc_elbow = _from_local(sc_au_mat, AU1_ELBOW_LOCAL[0], AU1_ELBOW_LOCAL[1])
 
-    sc_lo_rot = 106.0 + 2.6 * sc_sway
-    sc_lo_sx = 0.98
-    sc_lo_sy = 0.78
+    sc_lo_rot = 109.0 + 2.4 * sc_sway
+    sc_lo_sx = 1.00
+    sc_lo_sy = 0.88
     sc_al_mat = _make_mat(sc_elbow[0], sc_elbow[1], sc_lo_sx, sc_lo_sy, sc_lo_rot, flip_x=True)
     sc_wrist = _from_local(sc_al_mat, AL1_WRIST_LOCAL[0], AL1_WRIST_LOCAL[1])
 
-    sc_ha_rot = 68.0 + 2.6 * sc_sway
+    sc_ha_rot = 71.0 + 2.4 * sc_sway
     sc_ha_mat = _make_mat(sc_wrist[0], sc_wrist[1], 1.091, 1.091, sc_ha_rot, flip_x=True)
     sc_sw_pos = _from_local(sc_ha_mat, HA4_WEAPON_LOCAL[0], HA4_WEAPON_LOCAL[1])
-    # Pitch -48 deg (+ subtle upward stabilization on low crouch bob<0 -> keeps max_y <= +2.5!)
-    sc_sw_rot = -48.0 + 2.8 * sc_sway + 2.5 * bob
+    sc_sw_rot = -43.0 + 2.4 * sc_sway + 2.0 * bob
     sc_sw_mat = _make_mat(sc_sw_pos[0], sc_sw_pos[1], 0.949, 0.949, sc_sw_rot, flip_x=True)
 
     scimitar_carry = dict(
@@ -676,34 +684,31 @@ def _compute_run_loop_pose(u: float, clip_kind: str) -> dict:
     )
 
     # --- 6. LEFT-HAND CARRY / WEAPON ARM (screen-LEFT, wili_carry_run_* & wili_weapon_run_*) ---
-    # Organic downward-outward shoulder slope (up_rot ~ 56..60 deg, i.e., 30-34 deg below horizontal,
-    # matching idle:0's natural shoulder drop!), athletic bent elbow at mid-rib height with forearm
-    # seated cleanly inside sleeve cuff and angled outward-and-upward (~34-38 deg from vertical,
-    # fist cleanly clear of left ear & hair!), weapon/item swept smoothly outward-diagonal (+34..+40 deg)
-    # with subtle crouch absorption stabilization so even a 140px downward curved blade stays
-    # >= +7px clear above the +14.1 ground plane AND clear of legs & frame edge on ALL 20 frames!
+    # Open downward-outward shoulder slope matching idle:0's exact breadth (-18.4, -59.2, up_sy ~ 0.98),
+    # natural rib-height elbow bend angling forearm cleanly outward-and-upward (well clear of hair/ear/leg!),
+    # 140px downward blade proxy >= +8.5px clear above +14.1, and LANTERN_OVERLAY 0.00px locked!
     lc_sh = _from_local(torso_mat, SH_L_CARRY_LOCAL[0], SH_L_CARRY_LOCAL[1])
     lc_sway = math.cos(2.0 * math.pi * (u - 0.10))
     lc_bob_lag = math.cos(4.0 * math.pi * (u - 0.20))
 
     if clip_kind == "weapon":
-        lc_up_rot = 62.0 + 3.0 * lc_sway - 2.2 * bob     # 57..67 deg (23-33 deg below horizontal!)
-        lc_up_sy = 0.76 + 0.02 * lc_sway
-        lc_lo_rot = 148.0 + 2.4 * lc_sway                # 32 deg outward from vertical (organic diagonal!)
-        lc_lo_sy = 1.02
-        lc_ha_rot = 110.0 + 2.4 * lc_sway
-        lc_sw_rot = 34.0 + 2.4 * lc_sway - 3.6 * bob     # dynamic diagonal carry; >= +7px ground clr & in-frame!
+        lc_up_rot = 56.5 + 2.6 * lc_sway - 1.8 * bob     # ~33.5 deg below horizontal, organic open shoulder!
+        lc_up_sy = 0.98 + 0.02 * lc_sway
+        lc_lo_rot = 136.0 + 2.2 * lc_sway                # 44 deg outward from vertical (clear of ear & hair!)
+        lc_lo_sy = 0.94
+        lc_ha_rot = 104.0 + 2.2 * lc_sway
+        lc_sw_rot = 24.0 + 2.2 * lc_sway - 2.6 * bob     # clean outward diagonal carry, >= +8.5px ground clr!
     else:
-        lc_up_rot = 62.0 + 2.4 * lc_sway - 2.0 * bob
-        lc_up_sy = 0.76 + 0.02 * lc_sway
-        lc_lo_rot = 148.0 + 2.0 * lc_sway
-        lc_lo_sy = 1.02
-        lc_ha_rot = 110.0 + 2.0 * lc_sway
-        lc_sw_rot = 32.0 + 2.2 * lc_sway - 3.4 * bob
+        lc_up_rot = 57.0 + 2.2 * lc_sway - 1.6 * bob
+        lc_up_sy = 0.98 + 0.02 * lc_sway
+        lc_lo_rot = 135.0 + 2.0 * lc_sway
+        lc_lo_sy = 0.94
+        lc_ha_rot = 104.0 + 2.0 * lc_sway
+        lc_sw_rot = 22.0 + 2.0 * lc_sway - 2.4 * bob
 
-    lc_au_mat = _make_mat(lc_sh[0], lc_sh[1], 1.04, lc_up_sy, lc_up_rot, flip_x=True)
+    lc_au_mat = _make_mat(lc_sh[0], lc_sh[1], 1.08, lc_up_sy, lc_up_rot, flip_x=True)
     lc_elbow = _from_local(lc_au_mat, AU1_ELBOW_LOCAL_CARRY[0], AU1_ELBOW_LOCAL_CARRY[1])
-    lc_al_mat = _make_mat(lc_elbow[0], lc_elbow[1], 1.02, lc_lo_sy, lc_lo_rot, flip_x=True)
+    lc_al_mat = _make_mat(lc_elbow[0], lc_elbow[1], 1.04, lc_lo_sy, lc_lo_rot, flip_x=True)
     lc_wrist = _from_local(lc_al_mat, AL1_WRIST_LOCAL[0], AL1_WRIST_LOCAL[1])
     lc_ha_mat = _make_mat(lc_wrist[0], lc_wrist[1], 1.091, 1.091, lc_ha_rot, flip_x=True)
     lc_sw_pos = _from_local(lc_ha_mat, HA4_WEAPON_LOCAL[0], HA4_WEAPON_LOCAL[1])
