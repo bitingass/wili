@@ -53,17 +53,20 @@ TORSO_SYMS = {
 
 # Canonical local bone spans measured from anim/wili.zip & idle_loop
 LEG_ANKLE_LOCAL_Y = 30.0
+LEG_ANKLE_VIS_LOCAL = (-2.0, 38.0)   # Visual ankle center near bottom of leg:0 shin
+FOOT_CUFF_LOCAL = (-1.7, 6.8)        # Visual top-cuff center of foreshortened straight-forward foot:0
 ARM_FREE_UPPER_LEN = 31.88
 ARM_FREE_LOWER_LEN = 29.41
 ARM_CARRY_UPPER_LEN = 36.26
 ARM_CARRY_LOWER_LEN = 42.01
 
 # Canonical idle_loop[0] / wili_scimitar_idle_loop[0] fallbacks if idle_ref_frame is omitted
+# Leg tuple: (hx, hy, ax, ay, lsx, fsx, fsy, pitch, fwx, fwy, f_dx, f_dy)
 FALLBACK_IDLE_SCIMITAR = {
     "torso": (0.77, -39.4, 1.100, 1.093, 0.0),
     "head": (-1.30, -121.6, 1.000, 1.000, 0.0),
-    "leg0": (7.4, -34.0, 21.7, -12.0, 1.099, 1.100, 1.100, 0.0),
-    "leg1": (-6.1, -34.0, -20.4, -12.0, 1.099, 1.100, 1.100, 0.0),
+    "leg0": (7.4, -34.0, 21.7, -12.0, 1.099, 1.100, 1.100, 0.0, 1.0, 1.0, 0.0, 0.0),
+    "leg1": (-6.1, -34.0, -20.4, -12.0, 1.099, 1.100, 1.100, 0.0, 1.0, 1.0, 0.0, 0.0),
     "free_R": (17.3, -100.7, 36.8, -72.4, 40.1, -44.7, 0.999, 0.996, 0.995, -38.8, False),
     "scim_L": (-15.7, -101.9, -49.3, -91.3, -6.0, -115.6, 1.144, 1.143, 1.093, -73.3, 32.5, 0.949),
 }
@@ -71,8 +74,8 @@ FALLBACK_IDLE_SCIMITAR = {
 FALLBACK_IDLE_CARRY = {
     "torso": (0.77, -50.4, 1.100, 1.100, 0.0),
     "head": (-1.30, -133.1, 1.000, 1.000, 0.0),
-    "leg0": (7.4, -45.0, 7.4, -12.0, 1.100, 1.100, 1.100, 0.0),
-    "leg1": (-6.1, -45.0, -6.1, -12.0, 1.100, 1.100, 1.100, 0.0),
+    "leg0": (7.4, -45.0, 7.4, -12.0, 1.100, 1.100, 1.100, 0.0, 1.0, 1.0, 0.0, 0.0),
+    "leg1": (-6.1, -45.0, -6.1, -12.0, 1.100, 1.100, 1.100, 0.0, 1.0, 1.0, 0.0, 0.0),
     "free_L": (-21.9, -123.0, -35.8, -90.9, -43.3, -59.6, 1.098, 1.095, 1.094, -1.8, False),
     "free_R": (22.1, -123.0, 36.0, -90.9, 43.6, -59.6, 1.098, 1.095, 1.094, 1.8, False),
     "item_R": (23.9, -118.3, 59.0, -99.8, 84.3, -112.0, 1.095, 1.093, 1.093, -104.4, 1.4, 0.949),
@@ -150,6 +153,35 @@ def _make_trs(tx: float, ty: float, sx: float, sy: float, ay_deg: float, det_sig
     else:
         ux_x, ux_y = -uy_y, uy_x
     return [sx * ux_x, sx * ux_y, sy * uy_x, sy * uy_y, tx, ty]
+
+
+def _make_front_foot_matrix(
+    tx: float,
+    ty: float,
+    sx: float,
+    sy: float,
+    pitch_deg: float,
+    wx: float,
+    wy: float,
+    det_sign: float,
+) -> list[float]:
+    """Build world-foreshortened straight-forward boot matrix with guaranteed det sign.
+
+    Applies local scale (sx, sy), forward-down toe rotation (-pitch_deg for left foot),
+    world-space foreshortening (wx widens sole horizontally, wy compresses vertical drop
+    so the boot reads sturdy & straight-forward rather than a dangling ballet pointe),
+    and exact horizontal mirror across X for right foot (det_sign < 0).
+    Reduces identically to _make_trs when wx == 1.0 and wy == 1.0.
+    """
+    rad = math.radians(-pitch_deg)
+    cs, sn = math.cos(rad), math.sin(rad)
+    a = wx * (sx * cs)
+    b = wy * (sx * sn)
+    c = wx * (-sy * sn)
+    d = wy * (sy * cs)
+    if det_sign < 0.0:
+        a, c = -a, -c
+    return [a, b, c, d, tx, ty]
 
 
 def _make_bone_matrix(
@@ -266,25 +298,27 @@ def _catmull_periodic(samples: list[tuple[float, float]], x: float, period: floa
 
 # Single-leg periodic curve over u in [0, 20), defined for viewer-LEFT leg (side = -1).
 # Viewer-RIGHT leg (side = +1) mirrors X and shifts phase by +10 frames.
-# Fuller, flatter grounded boots on stance (sx=0.96-1.04, pitch=3.5-6.5 deg, NOT perched on toe tip!),
-# punchy near-leg knee drive & airborne flight lift at f03/f13, smooth toe-off velocity (<=3.5px wrap!).
-# Columns: (u, hip_x_mag, ankle_x_mag, ankle_y, leg_sx, foot_sx, foot_sy, foot_pitch_deg, depth_z)
+# Sleek, parallel vertical sprint rails (| |, ankle_x <= hip_x, ZERO A-frame leg splay!) paired with
+# world-foreshortened straight-forward assassin boots (pitch ~49-52 deg, wy ~0.64-0.71, wx ~1.04-1.20)
+# anchored directly at the shin cuff so toes point dead straight toward the camera with sturdy grounded
+# soles on +14.1 (ZERO duck-footed outward splay, ZERO dangling ballet pointe!).
+# Columns: (u, hip_x_mag, ankle_x_mag, ankle_y, leg_sx, foot_sx, foot_sy, foot_pitch_deg, foot_wx, foot_wy, depth_z)
 _LEG_KEYS = [
-    # u,   hip_x, ank_x,  ank_y, leg_sx, ft_sx, ft_sy, pitch, depth_z
-    (0.0,   8.8,  12.4,  -19.6,  1.12,   0.92,  1.08,  15.0,  +0.78),  # launch / knee punching forward
-    (1.5,   9.0,  13.2,  -21.0,  1.16,   0.91,  1.11,  15.0,  +0.94),  # climbing to flight apex
-    (3.0,   9.2,  13.6,  -21.4,  1.18,   0.91,  1.12,  14.0,  +1.00),  # FLIGHT APEX high knee (big/near, ~9.5px airborne!)
-    (4.5,   9.2,  13.5,  -15.6,  1.16,   0.95,  1.10,   9.5,  +1.00),  # reaching forward-down
-    (6.0,   9.0,  13.2,   -8.6,  1.13,   1.00,  1.08,   5.0,  +0.95),  # FOOT STRIKE flat & dead-on +14.1!
-    (7.3,   8.8,  12.6,   -8.8,  1.09,   1.04,  1.06,   3.5,  +0.60),  # MID-STANCE absorption low (flat sole!)
-    (8.4,   8.5,  12.0,  -10.4,  1.03,   1.01,  1.02,   6.0,  +0.15),  # late stance rolling under
-    (9.5,   8.2,  11.4,  -13.6,  0.96,   0.94,  0.95,  12.5,  -0.38),  # TOE-OFF smooth lift (keeps f19->f00 <=3.3px!)
-    (10.8,  8.0,  10.6,  -18.0,  0.89,   0.86,  0.88,  18.5,  -0.80),  # trailing kick lifting behind
-    (12.8,  7.8,   9.8,  -24.6,  0.81,   0.79,  0.79,  22.0,  -1.00),  # FLIGHT APEX back-kick tucked behind cloak!
-    (14.8,  8.0,  10.2,  -23.0,  0.85,   0.82,  0.83,  20.0,  -0.70),  # swinging back forward under
-    (16.2,  8.2,  10.8,  -20.8,  0.91,   0.86,  0.89,  18.0,  -0.28),  # passing cleanly behind planted leg
-    (17.6,  8.4,  11.4,  -19.8,  0.98,   0.90,  0.96,  17.0,  +0.18),  # transitioning forward
-    (18.9,  8.6,  11.9,  -19.5,  1.06,   0.92,  1.03,  16.0,  +0.54),  # driving forward into launch
+    # u,   hip_x, ank_x,  ank_y, leg_sx, ft_sx, ft_sy, pitch, ft_wx, ft_wy, depth_z
+    (0.0,   7.8,   7.5,  -17.6,  1.10,   0.74,  0.88,  52.0,  1.12,  0.69,  +0.78),  # launch / knee punching forward
+    (1.5,   7.9,   7.6,  -18.8,  1.14,   0.76,  0.90,  52.0,  1.13,  0.70,  +0.94),  # climbing to flight apex
+    (3.0,   8.0,   7.7,  -19.4,  1.16,   0.78,  0.92,  52.0,  1.14,  0.70,  +1.00),  # FLIGHT APEX high knee (~11px airborne!)
+    (4.5,   8.0,   7.7,  -13.6,  1.14,   0.78,  0.91,  51.5,  1.16,  0.68,  +1.00),  # reaching straight down-forward
+    (6.0,   7.9,   7.6,   -7.0,  1.11,   0.78,  0.90,  51.5,  1.19,  0.65,  +0.95),  # FOOT STRIKE straight & dead-on +14.1!
+    (7.3,   7.8,   7.5,   -6.9,  1.08,   0.79,  0.90,  51.5,  1.20,  0.65,  +0.60),  # MID-STANCE absorption low (flat planted!)
+    (8.4,   7.7,   7.4,   -9.3,  1.03,   0.76,  0.88,  52.0,  1.16,  0.67,  +0.15),  # late stance rolling under
+    (9.5,   7.5,   7.2,  -12.3,  0.96,   0.72,  0.84,  52.5,  1.11,  0.68,  -0.38),  # TOE-OFF smooth lift (keeps f19->f00 <=3.0px!)
+    (10.8,  7.4,   7.1,  -15.8,  0.89,   0.67,  0.79,  52.5,  1.06,  0.70,  -0.80),  # trailing kick lifting straight behind
+    (12.8,  7.3,   7.0,  -21.8,  0.81,   0.62,  0.74,  53.0,  1.02,  0.71,  -1.00),  # FLIGHT APEX back-kick tucked behind cloak!
+    (14.8,  7.4,   7.1,  -21.0,  0.85,   0.64,  0.77,  52.5,  1.04,  0.71,  -0.70),  # swinging back forward under
+    (16.2,  7.5,   7.2,  -19.2,  0.91,   0.68,  0.80,  52.5,  1.07,  0.70,  -0.28),  # passing cleanly behind planted leg
+    (17.6,  7.6,   7.3,  -18.0,  0.98,   0.71,  0.84,  52.0,  1.09,  0.70,  +0.18),  # transitioning forward
+    (18.9,  7.7,   7.4,  -17.5,  1.05,   0.73,  0.87,  52.0,  1.11,  0.69,  +0.54),  # driving forward into launch
 ]
 
 # Half-period (10 frames) vertical torso & head crouch bounce curves:
@@ -390,7 +424,7 @@ _FREE_ARM_KEYS = [
 ]
 
 
-def _eval_leg_curve(u: float) -> tuple[float, float, float, float, float, float, float, float]:
+def _eval_leg_curve(u: float) -> tuple[float, float, float, float, float, float, float, float, float, float]:
     def col(idx: int) -> list[tuple[float, float]]:
         return [(row[0], row[idx]) for row in _LEG_KEYS]
 
@@ -403,6 +437,8 @@ def _eval_leg_curve(u: float) -> tuple[float, float, float, float, float, float,
         _catmull_periodic(col(6), u, 20.0),
         _catmull_periodic(col(7), u, 20.0),
         _catmull_periodic(col(8), u, 20.0),
+        _catmull_periodic(col(9), u, 20.0),
+        _catmull_periodic(col(10), u, 20.0),
     )
 
 
@@ -435,31 +471,40 @@ def _eval_loop_pose(fi: float, kind: str) -> dict:
 
     # Legs: L1 = viewer-LEFT (side=-1) at u=p20; L0 = viewer-RIGHT (side=+1) at u=p20+10
     hip_y_base = t_ty + 6.5  # hip pivot sits 6.5px below torso origin in crouch
-    l1_hx, l1_ax, l1_ay, l1_lsx, l1_fsx, l1_fsy, l1_pitch, l1_z = _eval_leg_curve(p20)
-    l0_hx, l0_ax, l0_ay, l0_lsx, l0_fsx, l0_fsy, l0_pitch, l0_z = _eval_leg_curve((p20 + 10.0) % 20.0)
+    l1_hx, l1_ax, l1_ay, l1_lsx, l1_fsx, l1_fsy, l1_pitch, l1_fwx, l1_fwy, l1_z = _eval_leg_curve(p20)
+    l0_hx, l0_ax, l0_ay, l0_lsx, l0_fsx, l0_fsy, l0_pitch, l0_fwx, l0_fwy, l0_z = _eval_leg_curve((p20 + 10.0) % 20.0)
 
-    # Subtle hip lateral follow with torso shift
-    hip_shift = 0.55 * (t_tx - 0.77)
+    # Keep hip & ankle tracking on strictly parallel vertical sprint rails (| |, zero A-frame flare!)
+    hip_shift = 0.50 * (t_tx - 0.77)
+    ank_shift = 0.48 * (t_tx - 0.77)
     leg1 = (
         0.77 + hip_shift - l1_hx,
         hip_y_base + (0.6 if l1_z > 0 else -0.8),
-        0.77 + 0.25 * hip_shift - l1_ax,
+        0.77 + ank_shift - l1_ax,
         l1_ay,
         l1_lsx,
         l1_fsx,
         l1_fsy,
         l1_pitch,
+        l1_fwx,
+        l1_fwy,
+        0.0,
+        0.0,
         l1_z,
     )
     leg0 = (
         0.77 + hip_shift + l0_hx,
         hip_y_base + (0.6 if l0_z > 0 else -0.8),
-        0.77 + 0.25 * hip_shift + l0_ax,
+        0.77 + ank_shift + l0_ax,
         l0_ay,
         l0_lsx,
         l0_fsx,
         l0_fsy,
         l0_pitch,
+        l0_fwx,
+        l0_fwy,
+        0.0,
+        0.0,
         l0_z,
     )
 
@@ -597,15 +642,30 @@ def _extract_idle_pose(idle_frame: dict | None, names: dict[int, str], kind: str
 
     legs = [e for e in elems if sym(e) == "leg"]
     feet = [e for e in elems if sym(e) == "foot"]
-    # Match leg0 (right, tx>0) and leg1 (left, tx<0)
-    for lg, ft in zip(legs, feet):
-        ltx, lty, lsx, _, _ = decomp(lg["matrix"])
-        ftx, fty, fsx, fsy, fay = decomp(ft["matrix"])
+    # Match leg0 (right, det<0) and leg1 (left, det>0)
+    for lg in legs:
         is_right = _det2(lg["matrix"]) < 0.0
+        ft = next((f for f in feet if (_det2(f["matrix"]) < 0.0) == is_right), None)
+        if ft is None:
+            continue
+        ltx, lty, lsx, _, _ = decomp(lg["matrix"])
+        ax, ay = _from_local(lg["matrix"], 0.0, LEG_ANKLE_LOCAL_Y)
+        ftx, fty, fsx, fsy, fay = decomp(ft["matrix"])
         # Pitch sign: for right foot (det<0), pitch = +fay; for left foot (det>0), pitch = -fay
         pitch = fay if is_right else -fay
+        det_s = -1.0 if is_right else 1.0
+        # Compute residual cuff-anchor offset so t=0 reproduces idle foot matrix to 0.000px
+        # while t in (0, 1) keeps foot cuff smoothly glued to shin ankle!
+        ank_vis = _from_local(lg["matrix"], LEG_ANKLE_VIS_LOCAL[0], LEG_ANKLE_VIS_LOCAL[1])
+        m_zero = _make_front_foot_matrix(0.0, 0.0, fsx, fsy, pitch, 1.0, 1.0, det_s)
+        cuff_w = _from_local(m_zero, FOOT_CUFF_LOCAL[0], FOOT_CUFF_LOCAL[1])
+        ftx_cuff = ank_vis[0] - cuff_w[0]
+        fty_cuff = ank_vis[1] - cuff_w[1]
         key = "leg0" if is_right else "leg1"
-        pose[key] = (ltx, lty, ftx, fty, lsx, fsx, fsy, pitch, 0.0)
+        pose[key] = (
+            ltx, lty, ax, ay, lsx, fsx, fsy, pitch, 1.0, 1.0,
+            ftx - ftx_cuff, fty - fty_cuff, 0.0,
+        )
 
     # Extract arm chains from idle_ref_frame
     if kind == "wili_scimitar":
@@ -673,17 +733,7 @@ def _blend_poses(pose_a: dict, pose_b: dict, t: float) -> dict:
         )
     for k in ("leg0", "leg1"):
         a, b = pose_a[k], pose_b[k]
-        out[k] = (
-            _lerp(a[0], b[0], t),
-            _lerp(a[1], b[1], t),
-            _lerp(a[2], b[2], t),
-            _lerp(a[3], b[3], t),
-            _lerp(a[4], b[4], t),
-            _lerp(a[5], b[5], t),
-            _lerp(a[6], b[6], t),
-            _lerp(a[7], b[7], t),
-            _lerp(a[8], b[8], t),
-        )
+        out[k] = tuple(_lerp(va, vb, t) for va, vb in zip(a, b))
     for k in ("free_L", "free_R"):
         if k in pose_a and k in pose_b:
             a, b = pose_a[k], pose_b[k]
@@ -878,7 +928,7 @@ def _apply_pose_to_frame(frame: dict, names: dict[int, str], pose: dict, kind: s
     def place_leg_pair(leg_e, foot_e, leg_spec, is_right: bool):
         if leg_e is None or foot_e is None:
             return
-        hx, hy, ax, ay, lsx, fsx, fsy, pitch, _dz = leg_spec
+        hx, hy, ax, ay, lsx, fsx, fsy, pitch, fwx, fwy, f_dx, f_dy, _dz = leg_spec
         # Lock optional leg_skin / foot_skin if ever present
         li = legs.index(leg_e)
         fi_idx = feet.index(foot_e)
@@ -888,13 +938,16 @@ def _apply_pose_to_frame(frame: dict, names: dict[int, str], pose: dict, kind: s
         _place_bone_with_partner(
             leg_e, lskin, (hx, hy), (ax, ay), lsx, LEG_ANKLE_LOCAL_Y, min_sy=0.50, max_sy=1.14
         )
-        # Keep foot on clean frame 0 (assassin pointed boot)
+        # Keep foot on clean frame 0 (assassin boot), world-foreshortened straight forward & cuff-locked to shin
         foot_e["frame"] = 0
         f_det = 1.0 if _det2(foot_e["matrix"]) >= 0.0 else -1.0
-        # Pitch sign: right foot (det<0) rotates +pitch to angle toe down; left foot (det>0) rotates -pitch
-        rot_deg = pitch if is_right else -pitch
         old_f = list(foot_e["matrix"])
-        new_f6 = _make_trs(ax, ay, fsx, fsy, rot_deg, f_det)
+        ank_vis = _from_local(leg_e["matrix"], LEG_ANKLE_VIS_LOCAL[0], LEG_ANKLE_VIS_LOCAL[1])
+        m_zero = _make_front_foot_matrix(0.0, 0.0, fsx, fsy, pitch, fwx, fwy, f_det)
+        cuff_w = _from_local(m_zero, FOOT_CUFF_LOCAL[0], FOOT_CUFF_LOCAL[1])
+        ftx = ank_vis[0] - cuff_w[0] + f_dx
+        fty = ank_vis[1] - cuff_w[1] + f_dy
+        new_f6 = [m_zero[0], m_zero[1], m_zero[2], m_zero[3], ftx, fty]
         if fskin is not None:
             inv_f = _mat_inv(old_f)
             if inv_f is not None:
@@ -1007,7 +1060,7 @@ def _apply_pose_to_frame(frame: dict, names: dict[int, str], pose: dict, kind: s
         _update_front_draw_order(
             elems, names, kind,
             leg_right, foot_right, leg_left, foot_left,
-            pose["leg0"][8], pose["leg1"][8],
+            pose["leg0"][-1], pose["leg1"][-1],
             free_arm_front_elems, free_arm_upper_under_cape, free_arm_back_elems,
         )
 
