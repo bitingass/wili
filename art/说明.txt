@@ -29,6 +29,12 @@ tools：构建、补丁、校验与打包工具。
 python3 art/tools/build_wili_run_perspective.py --front-stance-only --in-place --update-manifest --verify-idempotent
 python3 art/tools/build_wili_actions.py --install
 
+正面与背面奔跑腿长
+奔跑时髋部和上身一起提高 4 个单位，小腿沿髋到脚踝的方向伸长。保持靴子的落点、抬脚高度和步频。起跑和停步按各自的过渡曲线衔接原待机姿势。空手、持物、普通武器和弯刀共用这一调整，侧面保持原样。
+从 77d61a7 的运行包重做时，依次运行以下命令。
+python3 art/tools/build_wili_run_perspective.py --front-back-run-only --in-place --update-manifest --verify-idempotent
+python3 art/tools/build_wili_actions.py --install
+
 全动作腿脚和持物摆臂校验
 python3 art/tools/build_wili_actions.py --verify-only
 逐帧检查 wili_body_fit 与 wili_scimitar_attack 的腿脚编号和可隐藏图层，核对常规双腿姿态的脚踝接缝、正面待机站距和攻击、受击、拾取、拔刀时的接续位置，检查跑动时空闲手的图号、位置、旋转和遮挡。保留 shock 的电击骨骼。弯刀的跑动频率仍为普通跑动的 1.15 倍。

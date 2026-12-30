@@ -53,6 +53,10 @@ TORSO_SYMS = {
     "tail",
 }
 
+# Lift the pelvis and everything supported by it in both head-on views.
+# Ankles use world-space curves, so sole contact and foot travel stay fixed.
+RUN_HIP_LIFT = 4.0
+
 # Canonical local bone spans measured from anim/wili.zip, wili_proto.zip & idle_loop
 LEG_ANKLE_LOCAL_Y = 30.0             # Legacy leg:0 rig ankle Y (idle_loop)
 LEG0_ANKLE_VIS_LOCAL = (-2.0, 38.0)  # Visual ankle center near bottom of idle leg:0 shin
@@ -455,7 +459,7 @@ def _eval_free_arm_curve(u: float) -> tuple[float, ...]:
 def _sample_run_torso(fi: float) -> tuple[float, ...]:
     p20, p10 = fi % 20.0, fi % 10.0
     t_tx = 0.77 + _catmull_periodic(_LATERAL_SHIFT_TX, p20, 20.0)
-    t_ty = _catmull_periodic(_BOUNCE_TORSO_TY, p10, 10.0)
+    t_ty = _catmull_periodic(_BOUNCE_TORSO_TY, p10, 10.0) - RUN_HIP_LIFT
     t_sx = _catmull_periodic(_BOUNCE_TORSO_SX, p10, 10.0)
     t_sy = _catmull_periodic(_BOUNCE_TORSO_SY, p10, 10.0)
     t_ay = _catmull_periodic(_TORSO_BANK_AY, p20, 20.0)
@@ -474,14 +478,13 @@ def _sample_run_head(fi: float) -> tuple[float, ...]:
         x += weight * (shoulder_x - 0.77)
         y += weight * torso[1]
 
-    # Preserve the neutral pose at torso (0.77, -54.0) and head (-1.30, -133.6).
+    # Preserve the 79.6-unit vertical head offset as the hip height changes.
     return (-1.30 + x / 9.0, -79.6 + y / 9.0, 1.010 * 1.003, 1.010 * 0.996, 0.0)
 
 
 def _eval_loop_pose(fi: float, kind: str) -> dict:
     """Evaluate complete target front-view assassin sprint pose at continuous loop frame fi in [0, 20)."""
     p20 = fi % 20.0
-    p10 = fi % 10.0
 
     t_tx, t_ty, t_sx, t_sy, t_ay = _sample_run_torso(fi)
 
@@ -531,7 +534,7 @@ def _eval_loop_pose(fi: float, kind: str) -> dict:
     # compact agile guard with eyes & mask 100% clear, blue crescent brooch fully visible, blade tip >= +20px above +14.1!
     phi = 2.0 * math.pi * ((p20 - 14.0) / 20.0)
     drive_L = math.cos(phi)  # +1 when screen-left drives forward (f14), -1 at f04
-    lag_y = _catmull_periodic(_BOUNCE_TORSO_TY, (p10 - 0.6) % 10.0, 10.0) - t_ty
+    lag_y = _sample_run_torso(fi - 0.6)[1] - t_ty
     sc_sh_x, sc_sh_y = _rot_pt(t_ay * 0.7, -18.8, -60.5 * sy_ratio)
     sc_sh = (t_tx + sc_sh_x, t_ty + sc_sh_y)
     sc_el = (

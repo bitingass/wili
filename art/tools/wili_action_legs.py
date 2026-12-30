@@ -5,7 +5,7 @@ from itertools import permutations
 import math
 
 from wili_stance import GROUND
-from wili_run_front import _to_local
+from wili_run_front import LEG_CUSTOM_ANKLE_Y, _to_local
 
 # Local pivots of the legacy shins and the custom bent-knee drawings.
 _TIP = ((0, 30), (0, 30.6), (0, 30.6), (0, 30), (-18, 21),
@@ -128,7 +128,12 @@ def check_ankles(frame, names, label):
     feet = [e for e in frame["elements"] if names[e["symbol"]] == "foot"]
     if len(legs) != 2 or len(feet) != 2:
         return  # Partial, transformation and smear frames.
-    tips = [_point(e["matrix"], *_BENT.get(e["frame"], (0., 39.5))) for e in legs]
+    # The high-knee front drawing ends three units above the straight shin.
+    tips = []
+    for leg in legs:
+        fid = leg["frame"]
+        pivot = _BENT.get(fid, (0., LEG_CUSTOM_ANKLE_Y.get(fid, 39.5)))
+        tips.append(_point(leg["matrix"], *pivot))
     error = min(max(math.dist(tip, _ankle(foot)) for tip, foot in zip(tips, pair))
                 for pair in permutations(feet))
     if not error <= .05:

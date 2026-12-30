@@ -44,7 +44,7 @@ from __future__ import annotations
 import copy
 import math
 
-from wili_run_front import sample_run_leg
+from wili_run_front import RUN_HIP_LIFT, sample_run_leg
 from wili_run_swing import project_swing
 
 HEAD_SYMS = {
@@ -301,7 +301,7 @@ def _compute_run_loop_pose(u: float, clip_kind: str) -> dict:
 
     # --- 1. TORSO (Open, sleek athletic back sprint posture — ZERO vertical crush or barrel squash!) ---
     torso_tx = 0.94 - 1.6 * stride
-    torso_ty = -51.0 - 3.0 * bob  # -48.0 (mid-stance absorption) .. -54.0 (flight apex), vs idle -52.73
+    torso_ty = -51.0 - 3.0 * bob - RUN_HIP_LIFT
     torso_sx = 1.112 - 0.008 * bob  # 1.104..1.120 (sleek athletic match to idle 1.100, NO wide barrel!)
     torso_sy = 1.035 + 0.015 * bob  # 1.020..1.050 (open sleek sprint height vs idle 1.100!)
     torso_ry = -2.0 * stride        # subtle +/-2.0 deg stride micro-bank

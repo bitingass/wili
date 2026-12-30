@@ -399,7 +399,8 @@ def index_clips(data: bytes):
     return spans, span_by_key, hash_table_start, names
 
 
-def patch_anim_bytes(data: bytes, *, side_only: bool = False, front_stance_only: bool = False) -> tuple[bytes, dict]:
+def patch_anim_bytes(data: bytes, *, side_only: bool = False, front_stance_only: bool = False,
+                     front_back_run_only: bool = False) -> tuple[bytes, dict]:
     """Build idle references first so that both gaits can use the fitted stance."""
     spans, span_by_key, hash_table_start, names = index_clips(data)
     magic, version, tot_elems, tot_frames, tot_events, count = struct.unpack_from("<4s5I", data)
@@ -495,6 +496,11 @@ def patch_anim_bytes(data: bytes, *, side_only: bool = False, front_stance_only:
         patched_map = {key: clip for key, clip in patched_map.items()
                        if key[1] == 8 and _split_hat_variant(key[0])[0] in keep}
 
+    if front_back_run_only:
+        # Leave the profile and all non-running records byte-for-byte intact.
+        patched_map = {key: clip for key, clip in patched_map.items()
+                       if key[1] in TARGET_FACINGS and _split_hat_variant(key[0])[0] in BASE_RUN_CLIPS}
+
     # Pass 4: assemble output anim.bin, copying every non-target clip byte-for-byte verbatim
     out = bytearray(data[:24])
     base_count = sum(not _split_hat_variant(name)[1] for name, _ in patched_map)
@@ -546,13 +552,16 @@ def build_body_fit_zip(
     verify_idempotent: bool = False,
     side_only: bool = False,
     front_stance_only: bool = False,
+    front_back_run_only: bool = False,
 ) -> dict:
     with ZipFile(source_zip) as z:
         raw = z.read("anim.bin")
         orig_info = z.getinfo("anim.bin")
-    payload, stats = patch_anim_bytes(raw, side_only=side_only, front_stance_only=front_stance_only)
+    options = dict(side_only=side_only, front_stance_only=front_stance_only,
+                   front_back_run_only=front_back_run_only)
+    payload, stats = patch_anim_bytes(raw, **options)
     if verify_idempotent:
-        payload2, stats2 = patch_anim_bytes(payload, side_only=side_only, front_stance_only=front_stance_only)
+        payload2, _ = patch_anim_bytes(payload, **options)
         # Float32 serialization can introduce tiny 1-ULP diffs on re-composition; verify <= 1e-3 max element drift
         if payload2 != payload:
             # Verify max numeric drift across all patched records
@@ -614,6 +623,8 @@ def main() -> None:
         help="Update body_fit.runtime_sha256 in art/source/manifest.json",
     )
     views = parser.add_mutually_exclusive_group()
+    views.add_argument("--front-back-run-only", action="store_true",
+                       help="Update front and rear running clips, including starts and stops")
     views.add_argument("--front-stance-only", action="store_true",
                        help="Update only front idle poses and the adjacent gait transitions")
     views.add_argument(
@@ -631,7 +642,7 @@ def main() -> None:
     target = BODY_FIT_ZIP if args.in_place else args.out
     stats = build_body_fit_zip(
         args.source, target, verify_idempotent=args.verify_idempotent, side_only=args.side_only,
-        front_stance_only=args.front_stance_only,
+        front_stance_only=args.front_stance_only, front_back_run_only=args.front_back_run_only,
     )
     if args.update_manifest:
         update_manifest_hash(stats["zip_sha256"])

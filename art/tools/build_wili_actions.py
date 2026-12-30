@@ -59,14 +59,15 @@ def verify_actions(folder):
         for name, facing, start, stop in spans:
             clip = run._decode_clip_record(data, start)
             count["records"] += 1
-            # The stance builder uses its own contact and swing pivots.
+            # Profile runs and walk cycles have separate shoe registration.
             base, _ = run._split_hat_variant(name)
             stance = filename == BODY and base in stances
+            head_on_run = facing in run.TARGET_FACINGS and base in run.BASE_RUN_CLIPS
             if filename == BODY and facing == 8 and base in run.BASE_IDLE_CLIPS:
                 check_front_idle(clip, names)
             for i, frame in enumerate(clip["frames"]):
                 count["frames"] += 1
-                if not stance and name != "shock":
+                if (not stance or head_on_run) and name != "shock":
                     check_ankles(frame, names, f"{filename} {name} ({facing}) #{i}")
                 for e in frame["elements"]:
                     symbol, fid = names[e["symbol"]], e["frame"]
