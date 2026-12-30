@@ -212,7 +212,7 @@
     "archive": "anim/wili_body_fit.zip",
     "builder": "art/tools/build_wili_body_fit.py",
     "recipe": "anim/wili_body_fit/recipe.json",
-    "runtime_sha256": "584254261ef3f74ee14f36fa5da6c606463dd9e401b5d758497d25d708fd388d",
+    "runtime_sha256": "1f58fab194529dd876186a7588b4089f9e207e4ec47c058ef8458a24567b0b8d",
     "body_scale": 1.1,
     "head_scale": 1.0,
     "weapon_scale": 1.0,
@@ -273,7 +273,8 @@
       "wili_carry_walk_pst",
       "wili_carry_whip"
     ],
-    "notes": "The character and eye builds retain the 0.855 head scale. Ordinary weapons use separate running arm poses. The rear stop and idle clips use hand frame 25. Seven hat variants adjust front and rear placement for selected items and skins."
+    "notes": "The character and eye builds retain the 0.855 head scale. Ordinary weapons use separate running arm poses. The rear stop and idle clips use hand frame 25. Seven hat variants adjust front and rear placement for selected items and skins.",
+    "run_perspective_builder": "art/tools/build_wili_run_perspective.py"
   },
   "release_date": "2026-12-29",
   "eye_anim": {
