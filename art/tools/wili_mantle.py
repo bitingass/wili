@@ -214,6 +214,31 @@ def _sample(grid, xs, ys, x, y):
     return tuple(p + u*(q-p) + v*(r-p) for p, q, r in zip(a, b, c))
 
 
+def _rear_ink(triangles, pins):
+    """Keep the painted stroke narrow without pulling in the sleeve cover."""
+    def shift(v, dx, dy):
+        return (v[0]+dx, v[1]+dy, *v[2:])
+
+    # Locate the inside of the ink by material position, after the cloth
+    # has followed the arms. The two sides cross different mesh diagonals.
+    left, right = pins[-17, -55], pins[11, -55]
+    inside = {left: shift(left, -2.75, -5.25), right: shift(right, 1, -5.5)}
+    # Ease out the left corner. Pin the right outline where its diagonal
+    # crosses the solid black rim, just inside the transparent edge.
+    cuts = ((left, pins[-23, -46], .5, -3.2), (pins[18, -63], right, .43, 0))
+    for tri in triangles:
+        adjusted = tuple(inside.get(v, v) for v in tri)
+        for a, b, t, dx in cuts:
+            if a in tri and b in tri:
+                # Both adjacent triangles must share the same point and UV.
+                point = shift(tuple(x+t*(y-x) for x, y in zip(a, b)), dx, 0)
+                for end in (a, b):
+                    yield tuple(point if v == end else p for v, p in zip(tri, adjusted))
+                break
+        else:
+            yield adjusted
+
+
 def _fit(frame, src, mesh, panel):
     left, top = src[0][:2]
     right, bottom = src[4][:2]
@@ -229,7 +254,8 @@ def _fit(frame, src, mesh, panel):
         tail = mesh[96:]
     pins, controls = panel
     rows = [grid[0]]
-    if frame["frame"] in BACK_FRAMES or BASE_FRAME.get(frame["frame"]) == 6:
+    rear = frame["frame"] in BACK_FRAMES or BASE_FRAME.get(frame["frame"]) == 6
+    if rear:
         # Subdivide the top edge above the raised shoulders. A single fan
         # from the old corners would fold across the lower neck pins.
         rows[0] = [_sample(grid, xs, ys, x, top) for x in (left, *pins, right)]
@@ -243,12 +269,16 @@ def _fit(frame, src, mesh, panel):
         # End the deformation above the belt, even on a single static quad.
         rows.append([_sample(grid, xs, ys, x, -14) for x in (left, *pins, right)])
     rows.append(grid[-1])
+    triangles = (tri for above, below in zip(rows, rows[1:]) for tri in _strip(above, below))
+    if rear:
+        anchors = {(x, row[0]): v for row, line in zip(controls, rows[1:])
+                   for x, v in zip(pins, line[1:-1])}
+        triangles = _rear_ink(triangles, anchors)
     result = []
-    for above, below in zip(rows, rows[1:]):
-        for a, b, c in _strip(above, below):
-            if (b[0]-a[0])*(c[1]-a[1]) <= (b[1]-a[1])*(c[0]-a[0]):
-                raise ValueError(f"Folded mantle on torso {frame['frame']}: {a[:2]} {b[:2]} {c[:2]}")
-            result.extend((a, b, c))
+    for a, b, c in triangles:
+        if (b[0]-a[0])*(c[1]-a[1]) <= (b[1]-a[1])*(c[0]-a[0]):
+            raise ValueError(f"Folded mantle on torso {frame['frame']}: {a[:2]} {b[:2]} {c[:2]}")
+        result.extend((a, b, c))
     result.extend(tail)
     x, y = zip(*(v[:2] for v in result))
     frame.update(x=(min(x)+max(x))/2, y=(min(y)+max(y))/2,

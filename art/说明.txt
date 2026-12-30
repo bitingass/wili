@@ -43,6 +43,7 @@ python3 art/tools/build_wili_actions.py --install
 正背面斗篷
 正背面披肩向外覆盖上半袖，前胸扣饰和背面 V 字尖角仍跟着躯干。使用 c2c6191 的服装造型，直接采样 art/source/illustrations/body/torso-v1.png 中对应的高清原稿。六张上衣图放进 atlas-0.tex 的空白区，腰带以下沿用原贴图和网格。
 背面披肩的上沿按待机摆臂的完整范围调整，两肩比后领多抬一些，外沿包住袖尖。修改后检查背面 idle_loop 全部 66 帧，尤其是双臂外摆时的肩角和内收时的领口两侧。
+背面肩线的粗细在 wili_mantle.py 的 _rear_ink 中单独调整。以 214557e 的描边为准，沿用 0dae0d4 的外轮廓，只调整黑线内侧的布面和肩角。两侧网格的对角线方向与肩线的夹角不同，需要分别检查。
 左右肩分别按上臂袖子中线相对躯干的位置选择布角高度。空手向上收，持械向外搭。转身时只动靠近镜头的一侧。专武攻击的独立布料帧保留原有扭转，按对应动作的手臂姿势调整。站立呼吸期间保持同一组布角，避免在相邻档位跳动。空手和非武器物品共用的移动动作以空手摆臂为准。
 日常构建直接使用 wili_drape.zip。动作包会引用新增的 torso 100 至 163 号姿势，保留变身所用的 99 号空位。角色包、两套动作包和瞬移残影需同时更新。
 重新调整披肩时，将 c2c6191 的 anim/wili.zip 放在 art/.work/before/wili.zip，将当前的 anim/wili_body_fit.zip 与 anim/wili_scimitar_attack.zip 放在 art/.work/mantle 下。从仓库根目录依次运行
