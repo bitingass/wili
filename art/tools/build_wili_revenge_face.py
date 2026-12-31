@@ -2,7 +2,7 @@
 
 Use the anim folder of 63f5df9 or the output of align_wili_revenge.py.
 The input illustration is opaque. Generate premultiplied RGBA on the native
-KTEX grid, preserving the existing plume motion and rear view.
+KTEX grid, preserving plume motion. Remove the lunar haze in all views.
 """
 from __future__ import annotations
 
@@ -41,37 +41,47 @@ def levels(data):
         offset += size
 
 
-def tiles(build, page):
+def views(build, page):
+    """Unique atlas rectangles. The fourth facing reuses the front UVs."""
     h, w = page.shape[:2]
+
+    def vertices(frame):
+        start = frame['vertex_start']
+        return build['vertices'][start:start+frame['vertex_count']]
+
     for sym in build["symbols"]:
         if sym['name'] == 'wr_hidden':
             continue
         phase, clip, index = sym['name'].split('_')
-        if clip == 'out' and int(index) > 4:
-            continue
-        def vertices(frame):
-            start = frame['vertex_start']
-            return build['vertices'][start:start+frame['vertex_count']]
-        front, side, _, mirror = sym['frames']
+        front, side, back, mirror = sym['frames']
         assert vertices(front) == vertices(mirror)
-        for view, frame in enumerate((front, side)):
+        for view, frame in enumerate((front, side, back)):
             v = np.asarray(vertices(frame))
             u0, u1 = np.rint([v[:, 3].min()*w, v[:, 3].max()*w]).astype(int)
             v0, v1 = np.rint([(1-v[:, 4].max())*h, (1-v[:, 4].min())*h]).astype(int)
-            # Only the flame part of the transition mesh has the final scale.
-            # Its fixed end is the bottom during ignition, the top during decay.
-            corner = v[0] if clip == 'out' else v[v[:, 1].argmax()]
-            x = corner[0]*DENSITY
-            y = corner[1]*DENSITY - (0 if clip == 'out' else v1-v0)
-            assert abs(x % 1 - (.357, .131)[view]) < .003
-            assert abs(y % 1 - (.768, .075)[view]) < .003
-            left = round(x)
-            start = TOP - round(y)
-            rows = min(v1-v0-start, BOTTOM-TOP)
-            target = page[v0+start:v0+start+rows, u0:u1]
-            region = np.s_[:rows, HALF+left:HALF+left+u1-u0]
-            assert start >= 0 and -HALF <= left and left+u1-u0 <= HALF
-            yield (int(phase[2:]), clip, int(index), view), target, region, (u0, v0+start)
+            key = int(phase[2:]), clip, int(index), view
+            yield key, v, page[v0:v1, u0:u1], (u0, v0)
+
+
+def tiles(build, page):
+    for key, v, tile, (u0, v0) in views(build, page):
+        _, clip, i, view = key
+        if view == 2 or (clip == 'out' and i > 4):
+            continue
+        # Only the flame part of the transition mesh has the final scale.
+        # Its fixed end is the bottom during ignition, the top during decay.
+        corner = v[0] if clip == 'out' else v[v[:, 1].argmax()]
+        x = corner[0]*DENSITY
+        y = corner[1]*DENSITY - (0 if clip == 'out' else tile.shape[0])
+        assert abs(x % 1 - (.357, .131)[view]) < .003
+        assert abs(y % 1 - (.768, .075)[view]) < .003
+        left = round(x)
+        start = TOP - round(y)
+        rows = min(tile.shape[0]-start, BOTTOM-TOP)
+        target = tile[start:start+rows]
+        region = np.s_[:rows, HALF+left:HALF+left+tile.shape[1]]
+        assert start >= 0 and -HALF <= left and left+tile.shape[1] <= HALF
+        yield key, target, region, (u0, v0+start)
 
 
 def ramp(v, start, end):
@@ -339,6 +349,94 @@ def update_mips(chain, old, new, x, y):
         target[:] = new
 
 
+def guard_sparks(alpha, haze, igniting):
+    """Keep fading flame tips separated from the slow falloff around them."""
+    # Over the top of a cel, follow the local haze gradient from the
+    # transparent side. A sharp rise above this envelope marks a wisp,
+    # even when its interior is as transparent as the surrounding wash.
+    top = alpha[:128]
+    # Quarter-alpha units keep the envelope integral. During ignition
+    # the emerging wisp has a softer edge than a fully burning one.
+    step = 3 if igniting else 5
+    envelope = top * 4
+    for _ in range(16):
+        vertical = envelope.copy()
+        np.minimum(vertical[1:], envelope[:-1], out=vertical[1:])
+        np.minimum(vertical[:-1], envelope[1:], out=vertical[:-1])
+        low = vertical.copy()
+        np.minimum(low[:, 1:], vertical[:, :-1], out=low[:, 1:])
+        np.minimum(low[:, :-1], vertical[:, 1:], out=low[:, :-1])
+        envelope = np.minimum(envelope, low + step)
+    haze[:len(top)] &= top*4 <= envelope + 20
+
+
+def lunar_haze(tile, igniting):
+    """Identify the diffuse lunar wash by its low opacity and gradual falloff.
+
+    The wash peaks near 60/255. It is cool white at full moon, but is
+    darkened on parts of the waxing half moon. Use local alpha similarity
+    in addition to colour, and only accept regions wide enough to contain
+    a 3x3 core. The opaque flame, outline and isolated details are retained.
+    """
+    from PIL import Image, ImageFilter
+
+    alpha = tile[..., 3].astype(np.int16)
+    faint = (alpha > 0) & (alpha < 64)
+    padded = np.pad(alpha, 1)
+    h, w = alpha.shape
+    spread = 1 + alpha//9
+    matches = np.zeros_like(alpha, np.uint8)
+    for i in range(3):
+        for j in range(3):
+            if i == j == 1:
+                continue
+            other = padded[i:i+h, j:j+w]
+            matches += (other > 0) & (np.abs(alpha - other) <= spread)
+    core = faint & (matches >= 5)
+    area = Image.fromarray(core.astype(np.uint8)).filter(ImageFilter.MinFilter(3))
+    near = np.asarray(area.filter(ImageFilter.MaxFilter(7))) != 0
+    # At the outermost edge the light can have only two neighbours. Keep
+    # dark, high-contrast texels on the ink side of the transition.
+    pale = tile[..., 2].astype(np.int16)*4 + 7 >= alpha*3
+    haze = near & faint & ((matches >= 4) | (pale & (matches >= 2)))
+    guard_sparks(alpha, haze, igniting)
+    return haze
+
+
+def clear_moonlight(build, chain):
+    """Remove the wash after registration, including rear and mixed cels."""
+    page = chain[0]
+    erased = np.zeros(page.shape[:2], bool)
+    count = 0
+    for (m, clip, i, view), vertices, tile, (u, v) in views(build, page):
+        if not 2 <= m <= 5 or (clip == 'out' and i >= 12):
+            continue
+        # The new face and collar have no halo. Keep their texels identical
+        # in every fully lit frame, even at the anti-aliased contour.
+        mixed = (clip == 'in' and i < 4) or (clip == 'out' and i > 1)
+        if view < 2 and not mixed:
+            top = vertices[0, 1]*DENSITY if clip == 'out' else vertices[:, 1].max()*DENSITY - len(tile)
+            tile = tile[:max(0, -40 - round(top))]
+        haze = lunar_haze(tile, clip == 'in')
+        if haze.any():
+            erased[v:v+len(tile), u:u+tile.shape[1]] |= haze
+            count += 1
+    if not count:
+        return 0
+    page[erased] = 0
+    # Refilter only mip texels covering the removed wash. Use the actual
+    # premultiplied children so the old rounding cannot leave a faint rim.
+    for parent in chain[1:]:
+        h, w = parent.shape[:2]
+        erased = erased.reshape(h, 2, w, 2).any(axis=(1, 3))
+        y, x = np.nonzero(erased)
+        y, x = y*2, x*2
+        total = page[y, x].astype(np.uint16) + page[y, x+1] + page[y+1, x] + page[y+1, x+1]
+        parent[erased] = (total + 2)//4
+        page = parent
+    return count
+
+
 def compile_page(args):
     path, out, poses = args
     with ZipFile(path) as z:
@@ -346,21 +444,23 @@ def compile_page(args):
         data = bytearray(z.read('atlas-0.tex'))
         headers = z.infolist()
     chain = list(levels(data))
+    build = parse_build_bin(raw)
     count = 0
-    for key, tile, region, origin in tiles(parse_build_bin(raw), chain[0]):
+    for key, tile, region, origin in tiles(build, chain[0]):
         new = fit(key, tile, region, poses)
         if np.array_equal(new, tile):
             continue
         update_mips(chain, tile, new, *origin)
         tile[:] = new
         count += 1
-    if count:
+    cleaned = clear_moonlight(build, chain) if any(2 <= m <= 5 for m in poses) else 0
+    if count or cleaned:
         with ZipFile(out/path.name, 'w') as z:
             z.writestr(headers[0], raw)
             z.writestr(headers[1], data, compresslevel=6)
     else:
         shutil.copyfile(path, out/path.name)
-    return count
+    return count, cleaned
 
 
 def main():
@@ -386,7 +486,7 @@ def main():
         for path in paths:
             phase = int(path.stem.split('_')[2][1:])
             work.append((path, args.out, {phase: poses[phase]}))
-        total = sum(pool.map(compile_page, work))
+        registered, cleaned = zip(*pool.map(compile_page, work))
     if args.install:
         manifest = json.loads(MANIFEST.read_text(encoding='utf-8'))
         for record in manifest['prebuilt_archives']:
@@ -395,7 +495,7 @@ def main():
                 shutil.copyfile(args.out/path.name, path)
                 record['runtime_sha256'] = sha256(path.read_bytes()).hexdigest()
         MANIFEST.write_text(json.dumps(manifest, indent=2, ensure_ascii=False)+'\n', encoding='utf-8')
-    print(f"Updated {total} views across {len(paths)} pages in {args.out}")
+    print(f"Updated {sum(registered)} faces and cleared haze in {sum(cleaned)} views across {len(paths)} pages in {args.out}")
 
 
 if __name__ == '__main__':
