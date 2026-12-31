@@ -81,19 +81,65 @@ def blend(a, b, fraction):
     return np.rint(a*(1-fraction) + b*fraction).astype(np.uint8)
 
 
-# (row, x) in registered texels. The upper segments meet the moving flame.
-# Both cheeks narrow continuously, with the changes of slope at different
-# heights. Preserve the original last half-alpha rows (51 front, 46 profile).
+# Hand-drawn outlines in registered (row, x) texels. Offset the brush
+# accents on opposite cheeks. Each tip ends on the original half-alpha
+# row (51 in front, 46 in profile), independent of the animation frame.
 SHADOW_FRONT = (
-    [(-90, -178), (-76, -110), (-64, -89), (-20, -68), (9, -45), (51.9, 2.5)],
-    [(-90, 183), (-76, 115), (-64, 94), (-28, 77), (4, 54), (51.9, 2.5)],
+    [(-90, -178), (-76, -110), (-64, -89), (-56, -86), (-48.08, -80), (-48.92, -83.5),
+     (-42, -80), (-35, -74), (-31, -68), (-25, -64), (-20.08, -62), (-20.92, -65.5),
+     (-15, -62), (-11, -58), (-6, -49), (0, -45), (6, -42), (6.5, -43.5), (11, -39),
+     (16, -31), (21, -24), (26, -20), (31, -18), (36, -11), (41, -8), (51.9, 2.5)],
+    [(-90, 183), (-76, 115), (-64, 94), (-51, 86), (-45, 80), (-42.08, 79), (-42.92, 82.5),
+     (-37, 80), (-32, 75), (-26, 67), (-20, 63), (-17.08, 62), (-17.92, 65.5), (-12, 62),
+     (-7, 56), (-3, 50), (3, 46), (8, 44), (13, 37), (16, 31), (22, 25), (26, 23), (31, 17),
+     (37, 15), (42, 10), (51.9, 2.5)],
 )
 LUNAR_FRONT = (
-    [(-90, -186), (-77, -128), (-59, -99), (-15, -68), (11, -46), (51.8, 1)],
-    [(-90, 189), (-76, 127), (-57, 98), (-23, 77), (12, 46), (51.8, 1)],
+    [(-90, -186), (-77, -128), (-59, -99), (-51, -96), (-47, -93), (-38, -89), (-31, -84),
+     (-24, -77), (-17.08, -73), (-17.92, -76.5), (-13, -73), (-8, -66), (-5, -61), (0, -58),
+     (6, -54), (11, -49), (14, -42), (18, -36), (23, -31), (27, -25), (29, -21), (33, -19),
+     (37, -13), (40, -9), (44, -7), (51.8, 1)],
+    [(-90, 189), (-76, 127), (-57, 98), (-46, 92), (-40, 86), (-33.08, 79), (-33.92, 83.5),
+     (-29, 80), (-25, 74), (-21, 68), (-11, 62), (-4, 55), (1, 49), (8, 44), (12, 39),
+     (14, 34), (18, 29), (23, 26), (28.92, 18), (28.08, 20.6), (33, 17), (36, 13), (40, 11),
+     (51.8, 1)],
 )
-SHADOW_SIDE = [(-60, 106), (-56, 102.6), (-18, 81.3), (46.8, 34)]
-LUNAR_SIDE = [(-53, 118.3), (-39, 104.7), (46.8, 34)]
+SHADOW_SIDE = [
+    (-60, 106), (-56, 102.6), (-45, 96), (-38, 91), (-28, 87), (-21, 84), (-13, 81), (-8, 77),
+    (-1, 73), (5, 66), (10, 60), (10.5, 62), (16, 59), (21, 53), (25, 49), (30, 47), (35, 42),
+    (36, 40), (46.8, 34),
+]
+LUNAR_SIDE = [
+    (-53, 118.3), (-39, 104.7), (-34, 99), (-29, 93), (-25, 90), (-14, 85), (-7, 81),
+    (-3, 76), (4, 66), (4.3, 68), (8, 65), (10, 60), (14, 57), (18, 55), (22, 51), (25, 50),
+    (31, 45), (35, 44), (40, 39), (46.8, 34),
+]
+SHADOW_NAPE = [
+    (-72, -200), (-33.2, -66), (-30, -57), (-26, -55), (-21, -51), (-16, -42), (-10, -37),
+    (-5, -32), (-3, -26), (1, -24), (5, -19), (8, -13), (11, -12), (15, -8), (18, -1),
+    (23, 4), (26, 10), (31, 14), (34, 20), (37, 24), (46.8, 34),
+]
+LUNAR_NAPE = [
+    (-72, -200), (-33.2, -66), (-30, -58), (-26, -54), (-22, -48), (-19, -46), (-15, -39),
+    (-11, -37), (-7, -34), (-4, -28), (-2, -23), (2, -22), (6, -17), (9, -11), (14, -8),
+    (18, -3), (21, 3), (25, 6), (29, 13), (32, 15), (36, 22), (41, 27), (46.8, 34),
+]
+
+
+def outline_x(rows, path):
+    """Intersect the outline with the integer rows used for ink and grain.
+
+    A short, upward brush flick can turn back inside a single texel. The
+    row it occupies still has only one crossing. Index by that row, then
+    interpolate with the original fractional endpoints to keep the tip.
+    """
+    ys, xs = np.asarray(path).T
+    bands = np.ceil(ys)
+    if (np.diff(bands) < 0).any():
+        raise ValueError("A brush flick crosses more than one scanline")
+    i = np.searchsorted(bands, rows, side='right').clip(1, len(ys)-1)
+    t = ramp(rows, ys[i-1], ys[i])
+    return xs[i-1] + t * (xs[i] - xs[i-1])
 
 
 def extend_grain(cel, left, right, lunar):
@@ -105,7 +151,7 @@ def extend_grain(cel, left, right, lunar):
         if path is None:
             continue
         rows = np.arange(max(-58, path[0][0]), int(path[-1][0])+1)
-        for y, edge in zip(rows, np.interp(rows, *zip(*path))):
+        for y, edge in zip(rows, outline_x(rows, path)):
             stop = sign * (int(np.floor(sign*edge)) + 2)
             xs = np.arange(stop, stop-22*sign, -sign)
             samples = cel[y-TOP, HALF+xs]
@@ -135,7 +181,7 @@ def jaw_mask(lunar, edge):
             dx, dy = x1-x0, y1-y0
             t = np.clip(((x-x0)*dx + (y-y0)*dy) / (dx*dx + dy*dy), 0, 1)
             closest = np.minimum(closest, (x0+dx*t-x)**2 + (y0+dy*t-y)**2)
-        edge = np.interp(y, *zip(*points))
+        edge = outline_x(y, points)
         return np.copysign(np.sqrt(closest), sign*(edge-x))
 
     if edge == 'profile':
@@ -144,7 +190,7 @@ def jaw_mask(lunar, edge):
     elif edge == 'nape':
         # The underside joins the moving plume at a shallower angle. Clip
         # this edge on the animated cel, so the flame above it stays free.
-        d = distance([(-72, -200), (-33.2, -66), (46.8, 34)], -1)
+        d = distance(LUNAR_NAPE if lunar else SHADOW_NAPE, -1)
         weight = ramp(x, -174, -160) * (1-ramp(x, 32, 35))
     else:
         left, right = LUNAR_FRONT if lunar else SHADOW_FRONT
