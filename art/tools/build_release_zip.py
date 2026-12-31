@@ -41,20 +41,6 @@ def read_modinfo_version() -> str:
     return match.group(1)
 
 
-def extract_changelog(version: str) -> str:
-    readme = (PROJECT / "README.md").read_text(encoding="utf-8")
-    pattern = re.compile(
-        rf"^###\s+{re.escape(version)}\b[^\n]*\n(.*?)(?=^###\s+|^##\s+|\Z)",
-        re.MULTILINE | re.DOTALL,
-    )
-    match = pattern.search(readme)
-    if match:
-        body = match.group(1).strip()
-        if body:
-            return body
-    return f"Wili {version} 正式版。"
-
-
 def build_release(tag: str, out_dir: Path, allow_version_mismatch: bool = False) -> dict:
     version = tag[1:] if tag.startswith("v") else tag
     modinfo_version = read_modinfo_version()
@@ -95,10 +81,7 @@ def build_release(tag: str, out_dir: Path, allow_version_mismatch: bool = False)
     sums_path = out_dir / "SHA256SUMS.txt"
     sums_path.write_text(f"{sha256}  {zip_name}\n", encoding="utf-8")
 
-    changelog = extract_changelog(version)
     notes = (
-        f"Wili {version} 正式版\n\n"
-        f"{changelog}\n\n"
         f"下载 `{zip_name}`（包含 {len(names) - 1} 个运行文件和 `LICENSE`），"
         "解压后即可直接放入 Mod 目录或上传至 Steam 创意工坊。`SHA256SUMS.txt` 提供校验值。\n"
     )
