@@ -17,8 +17,8 @@ from zipfile import ZipFile
 
 import numpy as np
 
-from align_wili_revenge import ROOT, MANIFEST
-from build_wili_front_run_sprites import parse_build_bin
+from align_wili_revenge import CHIN, EXTINCTION, IGNITION, ROOT, MANIFEST, write_page
+from build_wili_front_run_sprites import parse_build_bin, serialize_build_bin
 from dst_art_pipeline import tex_info
 
 REGISTERED = "960964a3eb78b9c34fe6159c2265577c465f9f533c0f5e750669f0f57062f17e"
@@ -437,6 +437,82 @@ def clear_moonlight(build, chain):
     return count
 
 
+# Local Y of the lowest texel centre at half alpha after fitting the new
+# portraits. Each pair gives the front and profile for one flame colour.
+PORTRAIT_CHIN = ((21.1035, 22.3435), (20.5664, 22.8812))
+# The first two front ignition frames still have the old mask on the
+# stretched ignition mesh. Its tip needs a separate correction.
+IGNITION_MASK_CHIN = ((31.8521, 28.6275), (34.0021, 34.0021))
+
+
+def seat_chins(build, atlas_height):
+    """Move the finished heads in local space, leaving the UVs untouched."""
+    vertices = build['vertices']
+    for symbol in build['symbols']:
+        if symbol['name'] == 'wr_hidden':
+            continue
+        phase, clip, index = symbol['name'].split('_')
+        lunar = 2 <= int(phase[2:]) <= 5
+        i = int(index)
+        if clip == 'out' and i > len(EXTINCTION):
+            continue
+        for frame in symbol['frames']:
+            view = frame['frame']
+            if view == 2:  # The nape is already aligned.
+                continue
+            side = view == 1
+            chin = PORTRAIT_CHIN[lunar][side]
+            if clip == 'in' and i < 2:
+                if side:
+                    continue
+                chin = IGNITION_MASK_CHIN[lunar][i]
+            dy = CHIN[view] - chin
+            start = frame['vertex_start']
+            end = start + frame['vertex_count']
+            mesh = vertices[start:end]
+            if len(mesh) == 6:
+                frame['y'] += dy
+                vertices[start:end] = [(x, y+dy, z, u, v, p) for x, y, z, u, v, p in mesh]
+                continue
+
+            # Only the burning side of a mixed frame follows the offset.
+            # The existing triangles interpolate across the flame boundary.
+            if clip == 'in':
+                fixed = IGNITION[i][0]
+                moved = sorted({v[1] for v in mesh})[-2]
+                rows = [y + dy * min(1., max(0., (y-fixed)/(moved-fixed)))
+                        for _, y, *_ in mesh]
+            elif i == 1:
+                # The last intact jaw spans the original extinction seam.
+                # Keep the same density as out_00 until the mask returns.
+                top, v0 = mesh[0][1], mesh[0][4]
+                rows = [top + dy + (v0-v[4])*atlas_height/DENSITY for v in mesh]
+            else:
+                fixed = EXTINCTION[i-1][1]
+                fade = min(1., (len(EXTINCTION)+1-i)/5)
+                rows = [y + dy*fade if y < fixed else y for _, y, *_ in mesh]
+            vertices[start:end] = [(v[0], y, *v[2:]) for v, y in zip(mesh, rows)]
+            frame['y'] = (min(rows) + max(rows))/2
+            frame['h'] = max(rows) - min(rows)
+
+
+def check_chins(build, page):
+    """Catch changes to the visible jawline, including the mixed meshes."""
+    for key, vertices, tile, _ in views(build, page):
+        _, clip, i, view = key
+        if view == 2 or (clip == 'out' and i >= 2) or (clip == 'in' and i < 2 and view == 1):
+            continue
+        # The lowest opaque row may lie inside a strip with a different
+        # scale. Evaluate its original UV against the final mesh.
+        row = np.flatnonzero((tile[..., 3] >= 128).any(axis=1))[-1]
+        v = vertices[:, 4]
+        tip = v.max() - (row + .5)/page.shape[0]
+        order = v.argsort()
+        y = np.interp(tip, v[order], vertices[order, 1])
+        if abs(y - CHIN[view]) > .001:
+            raise ValueError(f'Jaw at {y:.4f}, expected {CHIN[view]} in {key}')
+
+
 def compile_page(args):
     path, out, poses = args
     with ZipFile(path) as z:
@@ -454,10 +530,15 @@ def compile_page(args):
         tile[:] = new
         count += 1
     cleaned = clear_moonlight(build, chain) if any(2 <= m <= 5 for m in poses) else 0
+    seat_chins(build, chain[0].shape[0])
+    check_chins(build, chain[0])
+    positioned = serialize_build_bin(build)
     if count or cleaned:
         with ZipFile(out/path.name, 'w') as z:
-            z.writestr(headers[0], raw)
+            z.writestr(headers[0], positioned)
             z.writestr(headers[1], data, compresslevel=6)
+    elif positioned != raw:
+        write_page(path, out/path.name, positioned)
     else:
         shutil.copyfile(path, out/path.name)
     return count, cleaned
