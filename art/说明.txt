@@ -6,7 +6,7 @@ Wili 1.2.25 正式版美术源文件与校验说明
 本版 wili_body_fit.zip 含 1101 个动画名。普通武器和弯刀的奔跑动作沿用同侧空手摆臂，背面收步与待机使用 hand 25。帽饰按物品、头层和皮肤选择挂点。
 
 1.2.24 将头部和眼睛按头部挂点等比调整到原大小的 85.5%，隐藏发辫。wili_drape.zip 保存最终人物构建，build_wili_eye_anim.py 使用同一缩放比例。wili_body_fit.zip 的 wili_carry_run_pst 保留 8 帧，末帧对齐普通待机。
-复仇头焰存放在 176 个 wili_revenge_m*.zip 预编译包内，每包一张图集。scripts/wili_revenge_atlas.lua 将八个月相的动画帧映射到对应图集。停步时沿用每秒 20 帧的燃烧节奏，依次使用三张减弱风力的过渡帧。wili_blade_newmoon.zip 仅用于觉醒弯刀的无月前刺。
+复仇头焰存放在 176 个 wili_revenge_m*.zip 预编译包内，每包一张图集。scripts/wili_revenge_atlas.lua 将八个月相的动画帧映射到对应图集。正背面停步时沿用每秒 20 帧的燃烧节奏，依次使用三张减弱风力的过渡帧。wili_blade_newmoon.zip 仅用于觉醒弯刀的无月前刺。
 
 source/anim：人物、幽灵、基础武器与攻击动画元数据。人物原始运行包锁定在 source/baselines/1.2.4/wili.zip；专武徒步待机与连击动画的 wilson 回退包同步保存在 source/anim/wili_scimitar_attack/anim.bin。
 source/anim/wili_body_fit/recipe.json：基础身体比例调整参数与原生动画来源哈希。1.2.17–1.2.18 的专武持刀动作（待机、拔刀、拾取、走跑、连击）、art/tools/build_wili_hold_pickup.py 生成的持刀拾取杂物动画（wili_scimitar_hold_pickup/_lag/_pst）以及 1.2.20 由 art/tools/build_wili_scimitar_polish.py 精修的姿态/手臂比例/背面图层顺序/手背贴图/步频与摆臂透视均已合入 anim/wili_body_fit.zip 与 anim/wili_scimitar_attack.zip，剪辑清单同步维护于 scripts/wili_body_fit_clips.lua。
@@ -20,7 +20,7 @@ source/manifest.json：正式资源映射、剪辑清单与运行资源 SHA-256 
 tools：构建、补丁、校验与打包工具。
 
 复仇头焰
-八个月相的完整火焰头以各自的下巴为中心等比缩至 88%，正侧面对齐普通头的下巴，背面对齐后颈中央发尖。点燃和熄灭时只调整已燃烧的区域。正面固定笑口与下颌边缘，侧面清除眼旁和嘴下的额外火尖。各月相使用自己的奔跑原画配准，沿相邻像素差异最小的路径连接上部火焰，保留原图比例、网格和背面。点燃共 16 帧。跑动达到四分之三速度时，末三帧依次使用同月相的 settle_02、01、00，随后进入 run_00，停步时沿用原来的顺向收火。走跑中从正面转到左侧或右侧时，各客户端根据自己的画面朝向选择与当前燃烧循环相邻的三帧，逐渐吹向身后。原地转身不加风，联机残影沿用共享的动作时钟。
+八个月相的完整火焰头以各自的下巴为中心等比缩至 88%，正侧面对齐普通头的下巴，背面对齐后颈中央发尖。点燃和熄灭时只调整已燃烧的区域。正面笑口和下颌轮廓固定。暗影和月光分别沿左右两条折线收尖，转折高度错开。cut_jaw 在原始贴图分辨率下按线段距离描边，保留各月相的底色和纹理。侧面清除眼旁和嘴下的额外火尖。各月相使用自己的奔跑原画配准，沿相邻像素差异最小的路径连接上部火焰，保留原图比例、网格和背面。点燃共 16 帧。正背面跑动达到四分之三速度时，末三帧依次使用同月相的 settle_02、01、00，随后进入 run_00。左右侧面完整播放 in_00 至 in_15，起跑、奔跑和收步都使用待机的 24 帧循环。转向时按当前时钟选帧。瞬移残影记录触发时的动作和帧号，各客户端依照自己的镜头朝向显示对应火焰。
 如需重新生成，用 git 从 3760c4b 导出原始 anim 目录，在仓库根目录运行 python3 art/tools/align_wili_revenge.py --source <原始 anim 目录>。默认输出到 art/.work/revenge。再运行 python3 art/tools/build_wili_revenge_face.py --source art/.work/revenge --install 即可同步头焰运行包和清单。第二步也可直接使用 63f5df9 的 anim 目录作为输入，需 NumPy 和 Pillow。脚本核对注册网格和原图集指纹，避免重复处理。
 
 帽饰校准

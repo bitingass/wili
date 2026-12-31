@@ -496,7 +496,7 @@ local function SweepNearby(inst, owner, hit)
 end
 
 local function TryDropGem(owner, target)
-    -- 宝石掉落逻辑
+    if not owner:IsValid() or not ScimitarUpgrade.IsLifeStealTarget(target) then return end
     if PRD.roll(owner, "gem", gem_gen_rate) then
         local gem_to_spawn = gem[math.random(#gem)]
         local pt = target:GetPosition()
@@ -521,8 +521,7 @@ local function onattack(inst, owner, target)
     else
         hit = nil
     end
-    local landed = BlinkOnHit(inst, owner, target)
-    if landed then TryDropGem(owner, target) end
+    BlinkOnHit(inst, owner, target)
     if hit and owner:IsValid() and inst:IsValid() then
         SweepNearby(inst, owner, hit)
     end
@@ -623,6 +622,8 @@ local function make_scimitar(upgraded)
         if inst._upgraded then
             ScimitarUpgrade.ApplyLifeSteal(inst, owner, data.target)
         end
+        -- Check the primary before damage can kill or remove it. Sweep hits bypass this event.
+        TryDropGem(owner, data.target)
     end
     update_moon(inst)
     start_eye_ai(inst)

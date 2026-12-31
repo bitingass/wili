@@ -80,6 +80,53 @@ def blend(a, b, fraction):
     return np.rint(a*(1-fraction) + b*fraction).astype(np.uint8)
 
 
+# Jaw paths on the registered texel grid, (row, x). The cheeks break at
+# slightly different heights. The tips land on the original half-alpha rows
+# (51 in front and 46 in profile). Only the shadow profile needs trimming.
+SHADOW_FRONT = (
+    [(-27, -86.5), (-13, -69), (-10, -61), (4, -53), (6, -46), (20, -33), (26, -23),
+     (30, -24), (33, -18), (45, -7), (51.9, 2.5)],
+    [(-27, 91.5), (-20, 83.5), (-15, 73.5), (-5, 66.5), (1, 52), (10, 45), (14, 37),
+     (16, 39), (19, 38), (29, 26), (37, 20), (38, 15), (51.9, 2.5)],
+)
+SHADOW_SIDE = [(-7, 79), (0, 70), (8, 64), (12, 59), (22, 55), (46.8, 34)]
+LUNAR_FRONT = (
+    [(8, -51), (14, -41), (18, -35), (22, -27), (26, -29), (29, -23), (33, -20),
+     (41, -10), (51.8, 1)],
+    [(8, 42), (14, 35), (19, 30), (25, 26), (30, 20), (33, 22), (39, 13), (43, 11),
+     (51.8, 1)],
+)
+
+
+def cut_jaw(cel, left, right, join, *, lunar=False):
+    """Trim a shared pose once, preserving the original smile and interior grain."""
+    x = np.arange(-HALF, HALF)[None, :]
+    y = np.arange(TOP, BOTTOM)[:, None]
+
+    def distance(points, sign):
+        # Measure to the segments, not along a row. This keeps a thin stroke
+        # through the short return cuts on either side of the chin.
+        closest = np.inf
+        for (y0, x0), (y1, x1) in zip(points, points[1:]):
+            dx, dy = x1-x0, y1-y0
+            t = np.clip(((x-x0)*dx + (y-y0)*dy) / (dx*dx + dy*dy), 0, 1)
+            closest = np.minimum(closest, (x0+dx*t-x)**2 + (y0+dy*t-y)**2)
+        edge = np.interp(y, *zip(*points))
+        return np.copysign(np.sqrt(closest), sign*(edge-x))
+
+    d = distance(right, 1)
+    if left is not None:
+        d = np.minimum(d, distance(left, -1))
+
+    # The black line against the lunar grain is thinner than the charcoal
+    # contour. Apply antialiasing coverage to all four premultiplied channels.
+    ink = cel.astype(float)
+    stroke = .02 + .98*ramp(d, 1.44, 2.74) if lunar else .24 + .76*ramp(d, 1.85, 3.32)
+    ink[:, :, :3] *= stroke[:, :, None]
+    ink *= ramp(d, -.62, .62)[:, :, None]
+    return blend(cel, ink, ramp(y, *join)[:, :, None])
+
+
 def donors(paths):
     refs = {}
     for path in paths:
@@ -104,14 +151,18 @@ def donors(paths):
         left = refs[m, 'run', 3 if 2 <= m <= 5 else 17, 0]
         right = refs[m, 'run', 9, 0]
         front = blend(left, right, ramp(x, -8, 14))
+        profile = refs[m, 'run', 6, 1]
         if m in (0, 1, 6, 7):
             # The shadow cel has a lateral spur just beyond the right eye.
             reflected = left[:, np.clip(2*HALF+5-np.arange(HALF*2), 0, 2*HALF-1)]
             # Mirror only the outer contour, leaving the asymmetric teeth intact.
             margin = np.clip(42 - y, 5, 52)
             front = blend(front, reflected, ramp(x, margin, margin + 10))
-        poses[m] = (front, refs[m, 'run', 6, 1],
-                    refs[m, 'out', 4, 0], refs[m, 'in', 3, 0])
+            front = cut_jaw(front, *SHADOW_FRONT, (-26, -19))
+            profile = cut_jaw(profile, None, SHADOW_SIDE, (-6, -1))
+        else:
+            front = cut_jaw(front, *LUNAR_FRONT, (7, 18), lunar=True)
+        poses[m] = (front, profile, refs[m, 'out', 4, 0], refs[m, 'in', 3, 0])
     return poses
 
 

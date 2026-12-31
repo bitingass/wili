@@ -66,8 +66,8 @@ local function gait(anim, kind)
     return 0
 end
 
--- Third result permits a local turn into the wind. It follows motion even
--- when the first run_pre frame looks idle or run_pst still looks like a run.
+-- Keep the full clock tick when a running pose borrows another clip.
+-- The third result distinguishes these cases from normal ignition and walking.
 local function pose(anim, state, t, history_only)
     -- Only a stop or its queued idle can inherit wind from the last run.
     -- All other clips, including attack and burn-out, interrupt it immediately.
@@ -82,12 +82,10 @@ local function pose(anim, state, t, history_only)
     if t < IGNITE_TIME then
         if history_only then return end
         local i = math.min(IGNITE_FRAMES-1, math.floor(t*HZ))
-        -- The last three ignition cels normally straighten into idle. Build
-        -- wind instead, using the first settling group from gentle to strong.
-        -- Re-evaluate the gait each tick so stopping mid-ignition still works.
+        -- Only front and rear views build wind during the last three cels.
         if i >= IGNITE_FRAMES-3 then
             local speed = gait(anim, "run")
-            if speed >= .75 then return "settle", IGNITE_FRAMES-1-i end
+            if speed >= .75 then return "in", i, true end
         end
         return "in", i
     end
@@ -117,12 +115,26 @@ local function pose(anim, state, t, history_only)
     end
     if speed >= .75 then
         state.settle = tick - tick%3 + 3
-        return "run", i, not stopping
+        return "run", i
     end
     if history_only then return end
-    local walk, walk_stop = gait(anim, "walk")
-    if speed > .23 or walk > .35 then return "walk", math.floor(i/2), not stopping and not walk_stop end
-    return "idle", i, stopping == false or walk_stop == false
+    if speed > .23 then return "walk", i, true end
+    if gait(anim, "walk") > .35 then return "walk", math.floor(i/2) end
+    return "idle", i
+end
+
+-- Facing is camera-relative. Both the owner and a frozen blink select the
+-- visible symbol locally, without restarting the cycle on a camera turn.
+local function visible_pose(anim, clip, i, running)
+    if running or clip == "run" or clip == "settle" then
+        local facing = anim.GetCurrentFacing and anim:GetCurrentFacing()
+        if facing and (facing == FACING_LEFT or facing == FACING_RIGHT) then
+            return clip == "in" and "in" or "idle", i
+        end
+        if clip == "in" then return "settle", IGNITE_FRAMES-1-i end
+        if clip == "walk" then return "walk", math.floor(i/2) end
+    end
+    return clip, i
 end
 
 -- A dedicated server needs the previous run/attack even if nobody blinked
@@ -139,9 +151,11 @@ end
 local clips = { "in", "idle", "run", "walk", "settle", "stab", "link", "next", "out" }
 local clip_id = {}
 for id, name in ipairs(clips) do clip_id[name] = id - 1 end
-local function head_id(m, clip, i)
-    -- 32 slots per clip (currently at most 24 frames). Zero is the normal head.
-    return 1 + (m * #clips + clip_id[clip]) * 32 + i
+-- Keep the original IDs for all eight phases. The next range marks the
+-- two running variants ("in" and "walk") and fits in the existing net_ushortint.
+local RUN_OFFSET = 8 * #clips * 32
+local function head_id(m, clip, i, running)
+    return 1 + (m * #clips + clip_id[clip]) * 32 + i + (running and RUN_OFFSET or 0)
 end
 
 function M.snapshot(inst)
@@ -152,8 +166,7 @@ function M.snapshot(inst)
     if s.render then return s.head or 0 end
     -- Dedicated servers never install the display updater. Sample the same
     -- attack and clock without advancing the owner's pose bookkeeping.
-    local clip, i = pose(inst.AnimState, { linked = s.linked, settle = s.settle }, t)
-    return head_id(moon(), clip, i)
+    return head_id(moon(), pose(inst.AnimState, { linked = s.linked, settle = s.settle }, t))
 end
 
 local function hide_face(a)
@@ -173,8 +186,13 @@ end
 
 function M.apply_snapshot(a, id)
     if not id or id == 0 then return false end
+    local running = id > RUN_OFFSET
+    if running then id = id - RUN_OFFSET end
     local key, i = math.floor((id-1)/32), (id-1)%32
     local m, clip = math.floor(key/#clips), clips[key%#clips + 1]
+    if running and not ((clip == "walk" and i < 24)
+        or (clip == "in" and i >= IGNITE_FRAMES-3 and i < IGNITE_FRAMES)) then return false end
+    clip, i = visible_pose(a, clip, i, running)
     if not (atlas.pages[m] and atlas.pages[m][clip][i+1]) then return false end
     hide_face(a)
     put_head(a, m, clip, i, string.format("wr%d_%s_%02d", m, clip, i), true)
@@ -189,7 +207,6 @@ local function clear(inst, state)
     end
     state.since, state.symbol, state.phase, state.linked = nil, nil, nil, nil
     state.settle, state.head = nil, nil
-    state.facing, state.turn = nil, nil
     if not inst._wili_flame_active then return end
     inst._wili_flame_active = nil
     local a = inst.AnimState
@@ -205,32 +222,6 @@ local function clear(inst, state)
     end
 end
 
--- Facing is relative to each viewer's camera. Only a moving flame needs
--- to pick up wind after turning from a front view to either profile.
-local function turn_wind(anim, state, t, clip, i, moving)
-    if not anim.GetCurrentFacing then return clip, i end
-    local previous = state.facing
-    local facing = anim:GetCurrentFacing()
-    state.facing = facing
-    if not moving or facing == FACING_UP then
-        state.turn = nil
-        return clip, i
-    end
-    -- A momentary return to the front must not restart the same gust.
-    if state.turn and t - state.turn >= 3/HZ - 1e-6 then state.turn = nil end
-    local side = facing == FACING_LEFT or facing == FACING_RIGHT
-    if side and (state.turn or previous == FACING_DOWN) then
-        state.turn = state.turn or t
-        -- Each three-cel group ends with the gentlest wind. Pick the group
-        -- closest to the upcoming cycle phase, including the 23 -> 0 wrap.
-        local tick = math.floor((state.turn - IGNITE_TIME)*HZ + 1e-6)
-        local group = (math.floor((tick+4)/3)*3)%24
-        local step = math.floor((t-state.turn)*HZ + 1e-6)
-        return "settle", group+2-step
-    end
-    return clip, i
-end
-
 local function update(inst)
     local s = inst._wili_revenge_fx
     if not s.since then return end
@@ -240,10 +231,9 @@ local function update(inst)
         return
     end
     local a, m = inst.AnimState, moon()
-    local clip, i, moving = pose(a, s, t)
-    -- A shared blink must not broadcast the host's camera turn to other players.
-    s.head = head_id(m, clip, i)
-    clip, i = turn_wind(a, s, t, clip, i, moving)
+    local clip, i, running = pose(a, s, t)
+    s.head = head_id(m, clip, i, running)
+    clip, i = visible_pose(a, clip, i, running)
     local symbol = string.format("wr%d_%s_%02d", m, clip, i)
     if s.symbol == symbol then return end
     if not inst._wili_flame_active then

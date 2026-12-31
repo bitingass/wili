@@ -75,9 +75,6 @@ local function DrawPose(echo, pose, symbol, frame, opacity, head)
     anim:Hide("LANTERN_OVERLAY")
     anim:Hide("ARM_normal")
     anim:Show("ARM_carry")
-    if not Revenge.apply_snapshot(anim, head) then
-        anim:OverrideSymbol("face", "wili_eye_anim", "face_center")
-    end
     if pose.build then
         anim:OverrideSymbol("swap_object", pose.build, symbol)
     else
@@ -88,6 +85,15 @@ local function DrawPose(echo, pose, symbol, frame, opacity, head)
     anim:SetFrame(frame)
     anim:MakeFacingDirty()
 
+    -- A fresh echo has no reliable local facing before its pose is set.
+    -- Reuse the same snapshot if the engine resolves it on the next tick
+    -- or the camera turns during the fade.
+    local track_facing = head ~= 0 and anim.GetCurrentFacing
+    local facing = track_facing and anim:GetCurrentFacing()
+    if not Revenge.apply_snapshot(anim, head) then
+        anim:OverrideSymbol("face", "wili_eye_anim", "face_center")
+    end
+
     -- Tint the actual pose without spawning a second attack, bloom or hit FX.
     local age = 1
     anim:SetAddColour(.16, .25, .42, 0)
@@ -95,6 +101,11 @@ local function DrawPose(echo, pose, symbol, frame, opacity, head)
     echo:DoPeriodicTask(FRAMES, function(inst)
         age = age + 1
         if FADE[age] then
+            local current = track_facing and anim:GetCurrentFacing()
+            if current ~= facing then
+                facing = current
+                Revenge.apply_snapshot(anim, head)
+            end
             anim:SetMultColour(.54, .59, .54, opacity * FADE[age])
         else
             inst:Remove()
