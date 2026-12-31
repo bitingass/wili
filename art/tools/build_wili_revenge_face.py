@@ -87,22 +87,21 @@ def blend(a, b, fraction):
 SHADOW_FRONT = (
     [(-90, -178), (-76, -110), (-64, -89), (-56, -86), (-48.08, -80), (-48.92, -83.5),
      (-42, -80), (-35, -74), (-31, -68), (-25, -64), (-20.08, -62), (-20.92, -65.5),
-     (-15, -62), (-11, -58), (-6, -49), (0, -45), (6, -42), (6.5, -43.5), (11, -39),
-     (16, -31), (21, -24), (26, -20), (31, -18), (36, -11), (41, -8), (51.9, 2.5)],
+     (-15, -62), (-9, -54), (-4, -49), (1, -47), (-1, -56), (-4, -62), (4, -59), (10, -53),
+     (14, -47), (18, -36), (23, -29), (26, -20), (31, -18), (36, -11), (41, -8), (51.9, 2.5)],
     [(-90, 183), (-76, 115), (-64, 94), (-51, 86), (-45, 80), (-42.08, 79), (-42.92, 82.5),
-     (-37, 80), (-32, 75), (-26, 67), (-20, 63), (-17.08, 62), (-17.92, 65.5), (-12, 62),
-     (-7, 56), (-3, 50), (3, 46), (8, 44), (13, 37), (16, 31), (22, 25), (26, 23), (31, 17),
+     (-37, 80), (-32, 75), (-26, 67), (-20, 63), (-15, 60), (-16, 67), (-19, 74), (-11, 71),
+     (-4, 64), (1, 54), (5, 49), (11, 39), (15, 36), (14, 41), (21, 35), (24, 28), (29, 22),
      (37, 15), (42, 10), (51.9, 2.5)],
 )
 LUNAR_FRONT = (
     [(-90, -186), (-77, -128), (-59, -99), (-51, -96), (-47, -93), (-38, -89), (-31, -84),
-     (-24, -77), (-17.08, -73), (-17.92, -76.5), (-13, -73), (-8, -66), (-5, -61), (0, -58),
-     (6, -54), (11, -49), (14, -42), (18, -36), (23, -31), (27, -25), (29, -21), (33, -19),
-     (37, -13), (40, -9), (44, -7), (51.8, 1)],
-    [(-90, 189), (-76, 127), (-57, 98), (-46, 92), (-40, 86), (-33.08, 79), (-33.92, 83.5),
-     (-29, 80), (-25, 74), (-21, 68), (-11, 62), (-4, 55), (1, 49), (8, 44), (12, 39),
-     (14, 34), (18, 29), (23, 26), (28.92, 18), (28.08, 20.6), (33, 17), (36, 13), (40, 11),
-     (51.8, 1)],
+     (-24, -77), (-17.08, -73), (-17.92, -76.5), (-13, -73), (-8, -66), (-5, -61), (-1, -55),
+     (3, -51), (2, -57), (-1, -64), (6, -61), (14, -51), (18, -41), (22, -34), (25, -24),
+     (31, -18), (34, -13), (41, -9), (51.8, 1)],
+    [(-90, 189), (-76, 127), (-57, 98), (-46, 92), (-40, 86), (-33, 77), (-22, 67), (-23, 74),
+     (-26, 80), (-18, 76), (-11, 68), (-6, 58), (-2, 53), (4, 47), (8, 41), (13, 37),
+     (11, 46), (18, 41), (23, 32), (26, 23), (33, 18), (38, 12), (41, 7), (51.8, 1)],
 )
 SHADOW_SIDE = [
     (-60, 106), (-56, 102.6), (-45, 96), (-38, 91), (-28, 87), (-21, 84), (-13, 81), (-8, 77),
@@ -126,20 +125,24 @@ LUNAR_NAPE = [
 ]
 
 
-def outline_x(rows, path):
-    """Intersect the outline with the integer rows used for ink and grain.
+def outline_x(rows, path, sign):
+    """All intersections, outermost first. A fold can cross a row three times.
 
-    A short, upward brush flick can turn back inside a single texel. The
-    row it occupies still has only one crossing. Index by that row, then
-    interpolate with the original fractional endpoints to keep the tip.
+    Use half-open intervals to count a vertex just once. Outside the path
+    extend the endpoints vertically, as for the original chin and nape.
     """
-    ys, xs = np.asarray(path).T
-    bands = np.ceil(ys)
-    if (np.diff(bands) < 0).any():
-        raise ValueError("A brush flick crosses more than one scanline")
-    i = np.searchsorted(bands, rows, side='right').clip(1, len(ys)-1)
-    t = ramp(rows, ys[i-1], ys[i])
-    return xs[i-1] + t * (xs[i] - xs[i-1])
+    y, x = np.asarray(path).T
+    dy = np.diff(y)
+    # A horizontal segment never crosses a row.
+    t = (rows[:, None] - y[:-1]) / np.where(dy == 0, 1, dy)
+    hits = (rows[:, None] >= y[:-1]) != (rows[:, None] >= y[1:])
+    crossings = np.where(hits, x[:-1] + t * np.diff(x), np.nan)
+    crossings[rows < y[0], 0] = x[0]
+    crossings[rows >= y[-1], 0] = x[-1]
+    count = np.isfinite(crossings).sum(axis=1)
+    if np.any(count % 2 == 0):
+        raise ValueError("Unpaired outline crossing")
+    return -sign * np.sort(-sign * crossings, axis=1)[:, :count.max()]
 
 
 def extend_grain(cel, left, right, lunar):
@@ -151,7 +154,7 @@ def extend_grain(cel, left, right, lunar):
         if path is None:
             continue
         rows = np.arange(max(-58, path[0][0]), int(path[-1][0])+1)
-        for y, edge in zip(rows, outline_x(rows, path)):
+        for y, edge in zip(rows, outline_x(rows, path, sign)[:, 0]):
             stop = sign * (int(np.floor(sign*edge)) + 2)
             xs = np.arange(stop, stop-22*sign, -sign)
             samples = cel[y-TOP, HALF+xs]
@@ -181,8 +184,13 @@ def jaw_mask(lunar, edge):
             dx, dy = x1-x0, y1-y0
             t = np.clip(((x-x0)*dx + (y-y0)*dy) / (dx*dx + dy*dy), 0, 1)
             closest = np.minimum(closest, (x0+dx*t-x)**2 + (y0+dy*t-y)**2)
-        edge = outline_x(y, points)
-        return np.copysign(np.sqrt(closest), sign*(edge-x))
+        # Crossing a second edge leaves a narrow pocket of background
+        # under a tilted flame. Preserve it instead of filling to the tip.
+        crossings = outline_x(y.ravel(), points, sign)
+        inside = np.zeros_like(closest, dtype=bool)
+        for edge in crossings.T:
+            inside ^= x <= edge[:, None] if sign > 0 else x > edge[:, None]
+        return np.where(inside, 1., -1.) * np.sqrt(closest)
 
     if edge == 'profile':
         d = distance(LUNAR_SIDE if lunar else SHADOW_SIDE, 1)
@@ -212,6 +220,31 @@ def apply_ink(cel, gain):
     haze = (cel[:, :, 3] < 32) & (gain[:, :, 0] != gain[:, :, 3])
     result[haze] = cel[haze] * gain[:, :, 3:][haze]
     return np.rint(result).astype(np.uint8)
+
+
+def carry_embers(cheeks):
+    """Carry the red grain of the shadow flame down its two lower folds."""
+    # Sample the existing streak on the left temple before adding pigment
+    # to either side. Only transfer the red excess, preserving alpha and
+    # the charcoal texture. The normal outline is inked afterwards.
+    source = cheeks[:, :, 0].astype(float) - cheeks[:, :, 1]
+    for spine in (
+        [(-3, -60), (4, -53), (10, -45), (14, -38), (19, -31), (26, -20)],
+        [(-19, 73), (-13, 66), (-8, 61), (-2, 55), (3, 48), (10, 38)],
+    ):
+        y = np.arange(spine[0][0], spine[-1][0]+1)[:, None]
+        x = np.arange(-85, 86)[None, :]
+        t = (y - y.min()) / (y.max() - y.min())
+        v = np.rint(-51 + 41*t).astype(int)
+        center = np.interp(v, [-51, -40, -24, -10], [78, 70, 59, 50])
+        offset = (x - np.interp(y, *zip(*spine))) * np.sign(spine[0][1])
+        u = np.rint(center + offset).astype(int)
+        pigment = np.maximum(source[v-TOP, HALF-u] - 9, 0)
+        taper = np.minimum(7*t, 1) * np.minimum(1.9*(1-t), 1)
+        light = pigment * taper * ramp(9 - np.abs(offset), 0, 5)
+        pixels = cheeks[y-TOP, HALF+x]
+        rgb = pixels[:, :, :3] + light[:, :, None] * [1.48, .34, .03]
+        cheeks[y-TOP, HALF+x, :3] = np.minimum(rgb, pixels[:, :, 3:]).round()
 
 
 def donors(paths):
@@ -247,6 +280,8 @@ def donors(paths):
             front = blend(front, reflected, ramp(x, margin, margin + 10))
         lunar = 2 <= m <= 5
         cheeks = extend_grain(front, *(LUNAR_FRONT if lunar else SHADOW_FRONT), lunar)
+        if not lunar:
+            carry_embers(cheeks)
         filled = extend_grain(profile, None, LUNAR_SIDE if lunar else SHADOW_SIDE, lunar)
         inked = apply_ink(filled, jaw_mask(lunar, 'profile'))
         join = (-52, -48) if lunar else (-59, -55)
