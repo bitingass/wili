@@ -7,6 +7,7 @@ from __future__ import annotations
 
 import argparse
 from concurrent.futures import ProcessPoolExecutor
+from functools import lru_cache
 from hashlib import sha256
 import json
 from pathlib import Path
@@ -80,32 +81,55 @@ def blend(a, b, fraction):
     return np.rint(a*(1-fraction) + b*fraction).astype(np.uint8)
 
 
-# Jaw paths on the registered texel grid, (row, x). The cheeks break at
-# slightly different heights. The tips land on the original half-alpha rows
-# (51 in front and 46 in profile). Only the shadow profile needs trimming.
+# (row, x) in registered texels. The upper segments meet the moving flame.
+# Both cheeks narrow continuously, with the changes of slope at different
+# heights. Preserve the original last half-alpha rows (51 front, 46 profile).
 SHADOW_FRONT = (
-    [(-27, -86.5), (-13, -69), (-10, -61), (4, -53), (6, -46), (20, -33), (26, -23),
-     (30, -24), (33, -18), (45, -7), (51.9, 2.5)],
-    [(-27, 91.5), (-20, 83.5), (-15, 73.5), (-5, 66.5), (1, 52), (10, 45), (14, 37),
-     (16, 39), (19, 38), (29, 26), (37, 20), (38, 15), (51.9, 2.5)],
+    [(-90, -178), (-76, -110), (-64, -89), (-20, -68), (9, -45), (51.9, 2.5)],
+    [(-90, 183), (-76, 115), (-64, 94), (-28, 77), (4, 54), (51.9, 2.5)],
 )
-SHADOW_SIDE = [(-7, 79), (0, 70), (8, 64), (12, 59), (22, 55), (46.8, 34)]
 LUNAR_FRONT = (
-    [(8, -51), (14, -41), (18, -35), (22, -27), (26, -29), (29, -23), (33, -20),
-     (41, -10), (51.8, 1)],
-    [(8, 42), (14, 35), (19, 30), (25, 26), (30, 20), (33, 22), (39, 13), (43, 11),
-     (51.8, 1)],
+    [(-90, -186), (-77, -128), (-59, -99), (-15, -68), (11, -46), (51.8, 1)],
+    [(-90, 189), (-76, 127), (-57, 98), (-23, 77), (12, 46), (51.8, 1)],
 )
+SHADOW_SIDE = [(-60, 106), (-56, 102.6), (-18, 81.3), (46.8, 34)]
+LUNAR_SIDE = [(-53, 118.3), (-39, 104.7), (46.8, 34)]
 
 
-def cut_jaw(cel, left, right, join, *, lunar=False):
-    """Trim a shared pose once, preserving the original smile and interior grain."""
+def extend_grain(cel, left, right, lunar):
+    """Fill the old notches before inking. Sample opaque grain from the same
+    row and moon phase, stopping short of the teeth, smile and old outline.
+    """
+    result = cel.copy()
+    for sign, path in ((1, right), (-1, left)):
+        if path is None:
+            continue
+        rows = np.arange(max(-58, path[0][0]), int(path[-1][0])+1)
+        for y, edge in zip(rows, np.interp(rows, *zip(*path))):
+            stop = sign * (int(np.floor(sign*edge)) + 2)
+            xs = np.arange(stop, stop-22*sign, -sign)
+            samples = cel[y-TOP, HALF+xs]
+            g = samples[:, 1]
+            pigment = (g > 186) if lunar else ((g > 14) & (g < 103))
+            solid = xs[(samples[:, 3] >= 254) & pigment]
+            if not len(solid):
+                continue
+            gap = np.arange(solid[0]+sign, stop, sign)
+            if len(gap):
+                source = np.resize(solid[:5], len(gap))
+                result[y-TOP, HALF+gap] = cel[y-TOP, HALF+source]
+    return result
+
+
+@lru_cache(maxsize=6)
+def jaw_mask(lunar, edge):
+    """Compute coverage once per silhouette, including the antialiased ink."""
     x = np.arange(-HALF, HALF)[None, :]
     y = np.arange(TOP, BOTTOM)[:, None]
 
     def distance(points, sign):
         # Measure to the segments, not along a row. This keeps a thin stroke
-        # through the short return cuts on either side of the chin.
+        # around the cheekbones and at the tip of the chin.
         closest = np.inf
         for (y0, x0), (y1, x1) in zip(points, points[1:]):
             dx, dy = x1-x0, y1-y0
@@ -114,17 +138,34 @@ def cut_jaw(cel, left, right, join, *, lunar=False):
         edge = np.interp(y, *zip(*points))
         return np.copysign(np.sqrt(closest), sign*(edge-x))
 
-    d = distance(right, 1)
-    if left is not None:
-        d = np.minimum(d, distance(left, -1))
+    if edge == 'profile':
+        d = distance(LUNAR_SIDE if lunar else SHADOW_SIDE, 1)
+        weight = ramp(x, 29, 34)
+    elif edge == 'nape':
+        # The underside joins the moving plume at a shallower angle. Clip
+        # this edge on the animated cel, so the flame above it stays free.
+        d = distance([(-72, -200), (-33.2, -66), (46.8, 34)], -1)
+        weight = ramp(x, -174, -160) * (1-ramp(x, 32, 35))
+    else:
+        left, right = LUNAR_FRONT if lunar else SHADOW_FRONT
+        d = np.minimum(distance(left, -1), distance(right, 1))
+        weight = ramp(y, -90, -86)
 
     # The black line against the lunar grain is thinner than the charcoal
     # contour. Apply antialiasing coverage to all four premultiplied channels.
-    ink = cel.astype(float)
     stroke = .02 + .98*ramp(d, 1.44, 2.74) if lunar else .24 + .76*ramp(d, 1.85, 3.32)
-    ink[:, :, :3] *= stroke[:, :, None]
-    ink *= ramp(d, -.62, .62)[:, :, None]
-    return blend(cel, ink, ramp(y, *join)[:, :, None])
+    coverage = ramp(d, -.62, .62)
+    gain = np.stack((coverage*stroke,)*3 + (coverage,), axis=-1)
+    return (1 + (gain-1)*weight[:, :, None]).astype(np.float32)
+
+
+def apply_ink(cel, gain):
+    # A faint lunar glow outside the ink line should not pick up a second
+    # dark outline. Retain its hue when reducing alpha on the fringe.
+    result = cel * gain
+    haze = (cel[:, :, 3] < 32) & (gain[:, :, 0] != gain[:, :, 3])
+    result[haze] = cel[haze] * gain[:, :, 3:][haze]
+    return np.rint(result).astype(np.uint8)
 
 
 def donors(paths):
@@ -158,11 +199,13 @@ def donors(paths):
             # Mirror only the outer contour, leaving the asymmetric teeth intact.
             margin = np.clip(42 - y, 5, 52)
             front = blend(front, reflected, ramp(x, margin, margin + 10))
-            front = cut_jaw(front, *SHADOW_FRONT, (-26, -19))
-            profile = cut_jaw(profile, None, SHADOW_SIDE, (-6, -1))
-        else:
-            front = cut_jaw(front, *LUNAR_FRONT, (7, 18), lunar=True)
-        poses[m] = (front, profile, refs[m, 'out', 4, 0], refs[m, 'in', 3, 0])
+        lunar = 2 <= m <= 5
+        cheeks = extend_grain(front, *(LUNAR_FRONT if lunar else SHADOW_FRONT), lunar)
+        filled = extend_grain(profile, None, LUNAR_SIDE if lunar else SHADOW_SIDE, lunar)
+        inked = apply_ink(filled, jaw_mask(lunar, 'profile'))
+        join = (-52, -48) if lunar else (-59, -55)
+        profile = blend(profile, inked, ramp(y, *join))
+        poses[m] = (front, profile, refs[m, 'out', 4, 0], refs[m, 'in', 3, 0], cheeks)
     return poses
 
 
@@ -198,7 +241,7 @@ def contour(a, b, x, y, profile):
 
 def fit(key, tile, region, poses):
     m, clip, i, view = key
-    front, profile, mask, ignite = poses[m]
+    front, profile, mask, ignite, cheeks = poses[m]
     x = np.arange(-HALF, HALF)[region[1]][None, :, None]
     y = np.arange(TOP, BOTTOM)[region[0]][:, None, None]
     if view:
@@ -215,7 +258,13 @@ def fit(key, tile, region, poses):
             weight = ramp(y, -35, -19)
         else:
             weight = contour(tile, profile[region], x, y, True)
-        return blend(tile, profile[region], ramp(x, 34, 57)*weight)
+        # The old seam crossed the chin near x=34, letting a moving sliver
+        # through. Move it behind the outline as the cheek narrows.
+        jaw = ramp(y, 5, 28)
+        joined = blend(tile, profile[region], ramp(x, 34-24*jaw, 57-42*jaw)*weight)
+        if clip == 'in' and i < 4:
+            return joined
+        return apply_ink(joined, jaw_mask(2 <= m <= 5, 'nape')[region])
     # Transition through the ordinary mask, not a tongue of fire at the chin.
     if clip == 'in' and i < 2 or clip == 'out' and i in (2, 3):
         return blend(tile, mask[region], ramp(y, -47, -29))
@@ -224,10 +273,18 @@ def fit(key, tile, region, poses):
     if clip == 'in' and i == 2:
         tile = blend(tile, ignite[region], ramp(y, -60, -43))
     # The line between eyes and mouth is at y=-26 on the source grid.
+    gain = jaw_mask(2 <= m <= 5, 'front')[region]
     if clip == 'in' and i < 4:
         # Both eyes are still human. Keep the ignition rim just above the teeth.
-        return blend(tile, front[region], ramp(y, -36, -26))
-    return np.where(contour(tile, front[region], x, y, False), front[region], tile)
+        jaw = apply_ink(cheeks[region], gain)
+        return blend(tile, jaw, ramp(y, -36, -26))
+    # Clip after joining the cels so a passing flame cannot put a spike
+    # back onto the edge. Keep the mouth and both cheeks on a single pose.
+    joined = np.where(contour(tile, front[region], x, y, False), front[region], tile)
+    # Leave the original moving eye highlights inside the upper seam.
+    side = ramp(np.abs(x-2), 76, 84)
+    held = blend(joined, cheeks[region], ramp(y, -58, -52) * np.maximum(side, ramp(y, -32, -26)))
+    return apply_ink(held, gain)
 
 
 def update_mips(chain, old, new, x, y):
