@@ -9,6 +9,7 @@ from __future__ import annotations
 import argparse
 import hashlib
 import json
+import math
 import shutil
 from collections import Counter
 from pathlib import Path
@@ -22,6 +23,7 @@ from wili_action_upper import fit_upper
 from wili_free_arm import check_arm_joins, check_swing, sync_free_arm
 from wili_grip import ATTACK_EDGES, check_grip, join_attack
 from wili_mantle import BASE_FRAME, FRONT_FRAMES, follow_sleeves
+from wili_run_front import _is_head_sym
 from wili_stance import refine_stance
 from wili_stance_joins import check_front_idle, check_joins, join_actions, rest_changes
 
@@ -41,6 +43,40 @@ def legacy(frame, names, name):
             i in BONES[symbol] for symbol, i in pairs):
         return False
     return any(i < 20 for _, i in pairs)
+
+
+# (first affected frame, reference frame, original head anchor, offsets).
+# Ease the native walk correction in and out with the lean. Leave both
+# standing endpoints and all custom locomotion clips untouched.
+_BOOK_STRIKE = (11, 11, (66.055, -158.141), ((-40, 24),))
+_SIDE_HEAD = {
+    "attack_book": _BOOK_STRIKE,
+    "wili_carry_attack_book": _BOOK_STRIKE,
+    "walk_pre": (1, 4, (49.135, -117.956), ((-1, 1), (-4, 4), (-7, 7), (-8, 8))),
+    "walk_loop": (0, 0, (50.930, -117.166), ((-8, 8),) * 20),
+    "walk_pst": (0, 0, (50.893, -118.425), ((-8, 8), (-8, 8), (-7, 7), (-5, 5), (-1, 1))),
+}
+
+
+def _seat_side_head(clip, names, *, verify=False):
+    """Keep the whole head group on the collar during the book strike and fallback walk."""
+    if clip["facing"] != 5 or clip["name"] not in _SIDE_HEAD:
+        return
+    start, ref, (x, y), offsets = _SIDE_HEAD[clip["name"]]
+    parts = clip["frames"][ref]["elements"]
+    head = next(e for e in parts if names[e["symbol"]] == "headbase")
+    anchor = head["matrix"][4:6]
+    # The builder also runs on fitted banks. Only move the original poses.
+    dx, dy = offsets[ref - start]
+    if head["frame"] == 1 and math.dist(anchor, (x + dx, y + dy)) < .01:
+        return
+    if verify or head["frame"] != 1 or math.dist(anchor, (x, y)) > .01:
+        raise ValueError(f"Unexpected head anchor in {clip['name']} (5) #{ref}")
+    for i, (dx, dy) in enumerate(offsets, start):
+        for e in clip["frames"][i]["elements"]:
+            if _is_head_sym(names[e["symbol"]].lower()):
+                e["matrix"][4] += dx
+                e["matrix"][5] += dy
 
 
 def _guard_mantle(clip, names, *, verify=False):
@@ -97,6 +133,8 @@ def verify_actions(folder):
         rests = {}
         for name, facing, start, stop in spans:
             clip = run._decode_clip_record(data, start)
+            if filename == BODY:
+                _seat_side_head(clip, names, verify=True)
             _guard_mantle(clip, names, verify=True)
             follow_sleeves(clip, names, verify=True)
             count["records"] += 1
@@ -153,6 +191,8 @@ def patch_bank(data, body):
     guards = {}
 
     def store(clip):
+        if body:
+            _seat_side_head(clip, names)
         _guard_mantle(clip, names)
         follow_sleeves(clip, names)
         key = clip["name"], clip["facing"]

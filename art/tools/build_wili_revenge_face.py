@@ -1,7 +1,8 @@
-"""Bind the lower face to clean poses from Wili's registered revenge cels.
+"""Register Wili's illustrated faces and collar on the animated revenge heads.
 
 Use the anim folder of 63f5df9 or the output of align_wili_revenge.py.
-KTEX is premultiplied RGBA. Copy on the native texel grid, before filtering.
+The input illustration is opaque. Generate premultiplied RGBA on the native
+KTEX grid, preserving the existing plume motion and rear view.
 """
 from __future__ import annotations
 
@@ -81,291 +82,243 @@ def blend(a, b, fraction):
     return np.rint(a*(1-fraction) + b*fraction).astype(np.uint8)
 
 
-# Hand-drawn outlines in registered (row, x) texels. Offset the brush
-# accents on opposite cheeks. Each tip ends on the original half-alpha
-# row (51 in front, 46 in profile), independent of the animation frame.
-SHADOW_FRONT = (
-    [(-90, -178), (-76, -110), (-64, -89), (-56, -86), (-48.08, -80), (-48.92, -83.5),
-     (-42, -80), (-35, -74), (-31, -68), (-25, -64), (-20.08, -62), (-20.92, -65.5),
-     (-15, -62), (-9, -54), (-4, -49), (1, -47), (-1, -56), (-4, -62), (4, -59), (10, -53),
-     (14, -47), (18, -36), (23, -29), (26, -20), (31, -18), (36, -11), (41, -8), (51.9, 2.5)],
-    [(-90, 183), (-76, 115), (-64, 94), (-51, 86), (-45, 80), (-42.08, 79), (-42.92, 82.5),
-     (-37, 80), (-32, 75), (-26, 67), (-20, 63), (-15, 60), (-16, 67), (-19, 74), (-11, 71),
-     (-4, 64), (1, 54), (5, 49), (11, 39), (15, 36), (14, 41), (21, 35), (24, 28), (29, 22),
-     (37, 15), (42, 10), (51.9, 2.5)],
-)
-LUNAR_FRONT = (
-    [(-90, -186), (-77, -128), (-59, -99), (-51, -96), (-47, -93), (-38, -89), (-31, -84),
-     (-24, -77), (-17.08, -73), (-17.92, -76.5), (-13, -73), (-8, -66), (-5, -61), (-1, -55),
-     (3, -51), (2, -57), (-1, -64), (6, -61), (14, -51), (18, -41), (22, -34), (25, -24),
-     (31, -18), (34, -13), (41, -9), (51.8, 1)],
-    [(-90, 189), (-76, 127), (-57, 98), (-46, 92), (-40, 86), (-33, 77), (-22, 67), (-23, 74),
-     (-26, 80), (-18, 76), (-11, 68), (-6, 58), (-2, 53), (4, 47), (8, 41), (13, 37),
-     (11, 46), (18, 41), (23, 32), (26, 23), (33, 18), (38, 12), (41, 7), (51.8, 1)],
-)
-SHADOW_SIDE = [
-    (-60, 106), (-56, 102.6), (-45, 96), (-38, 91), (-28, 87), (-21, 84), (-13, 81), (-8, 77),
-    (-1, 73), (5, 66), (10, 60), (10.5, 62), (16, 59), (21, 53), (25, 49), (30, 47), (35, 42),
-    (36, 40), (46.8, 34),
+# The four UV islands below follow the ink on the original, opaque design
+# sheet. Coordinates are in sheet pixels. Include the swept-back tufts but
+# exclude the background, clasp and cape (they belong to the moving torso).
+FRONT_SHADOW = [
+    (65, 62), (101, 107), (80, 112), (101, 128), (121, 136), (143, 143),
+    (154, 151), (163, 165), (167, 185), (147, 166), (155, 190), (160, 205),
+    (170, 215), (186, 223), (204, 229), (212, 237), (220, 255), (197, 237),
+    (210, 255), (218, 266), (231, 272), (243, 275), (251, 281), (263, 296),
+    (241, 283), (251, 298), (267, 308), (286, 314), (307, 332), (328, 345),
+    (351, 363), (364, 376), (380, 359), (409, 339), (425, 325), (443, 315),
+    (454, 302), (468, 294), (490, 285), (500, 275), (518, 252), (496, 265),
+    (502, 254), (512, 247), (524, 240), (545, 234), (558, 225), (570, 207),
+    (581, 197), (569, 201), (553, 211), (564, 193), (588, 175), (609, 165),
+    (590, 165), (606, 159), (627, 154), (651, 135), (661, 119), (668, 81),
+    (667, 47), (640, 80), (628, 87), (644, 58), (647, 43), (78, 43),
 ]
-LUNAR_SIDE = [
-    (-53, 118.3), (-39, 104.7), (-34, 99), (-29, 93), (-25, 90), (-14, 85), (-7, 81),
-    (-3, 76), (4, 66), (4.3, 68), (8, 65), (10, 60), (14, 57), (18, 55), (22, 51), (25, 50),
-    (31, 45), (35, 44), (40, 39), (46.8, 34),
+FRONT_MOON = [
+    (734, 38), (753, 68), (781, 96), (784, 84), (800, 105), (815, 129),
+    (842, 143), (852, 155), (870, 183), (884, 205), (865, 184),
+    (872, 202), (886, 218), (908, 228), (918, 240), (927, 256), (902, 244),
+    (915, 259), (929, 269), (947, 273), (957, 281), (964, 292), (975, 301),
+    (996, 307), (1005, 314), (1016, 326), (1039, 336), (1054, 350),
+    (1076, 363), (1088, 375), (1101, 361), (1124, 343), (1144, 321),
+    (1157, 310), (1182, 301), (1193, 295), (1207, 273), (1232, 261),
+    (1241, 249), (1257, 241), (1268, 230), (1275, 216), (1288, 204),
+    (1269, 214), (1254, 227), (1268, 201), (1288, 186), (1315, 174),
+    (1344, 153), (1370, 129), (1394, 94), (1404, 61), (1407, 23),
 ]
-SHADOW_NAPE = [
-    (-72, -200), (-33.2, -66), (-30, -57), (-26, -55), (-21, -51), (-16, -42), (-10, -37),
-    (-5, -32), (-3, -26), (1, -24), (5, -19), (8, -13), (11, -12), (15, -8), (18, -1),
-    (23, 4), (26, 10), (31, 14), (34, 20), (37, 24), (46.8, 34),
+PROFILE_SHADOW = [
+    (97, 609), (100, 637), (110, 666), (130, 690), (151, 709), (176, 744), (192, 774),
+    (204, 793), (216, 818), (221, 832), (229, 840), (239, 845), (253, 866),
+    (242, 857), (252, 875), (271, 891), (278, 902), (291, 912), (310, 938),
+    (336, 913), (343, 902), (360, 884), (371, 877), (390, 869), (409, 851),
+    (425, 838), (397, 849), (407, 838), (426, 830), (462, 826), (483, 820),
+    (507, 804), (480, 811), (502, 795), (525, 785), (544, 771), (530, 774),
+    (545, 764), (575, 755), (603, 743), (618, 729), (632, 701), (639, 682),
+    (678, 662), (690, 630), (702, 599), (98, 592),
 ]
-LUNAR_NAPE = [
-    (-72, -200), (-33.2, -66), (-30, -58), (-26, -54), (-22, -48), (-19, -46), (-15, -39),
-    (-11, -37), (-7, -34), (-4, -28), (-2, -23), (2, -22), (6, -17), (9, -11), (14, -8),
-    (18, -3), (21, 3), (25, 6), (29, 13), (32, 15), (36, 22), (41, 27), (46.8, 34),
+PROFILE_MOON = [
+    (804, 590), (820, 627), (830, 663), (839, 693), (851, 720), (866, 738), (894, 766),
+    (912, 800), (920, 813), (930, 821), (943, 843), (920, 820), (931, 839),
+    (943, 850), (955, 855), (969, 866), (978, 883), (990, 893), (1001, 907),
+    (1014, 918), (1030, 939), (1049, 918), (1066, 898), (1082, 878),
+    (1107, 869), (1126, 848), (1149, 837), (1180, 831), (1192, 825),
+    (1210, 821), (1226, 812), (1245, 795), (1222, 805), (1232, 791),
+    (1245, 780), (1267, 768), (1305, 759), (1341, 742), (1360, 723),
+    (1379, 697), (1396, 688), (1394, 683), (1380, 689), (1400, 667), (1436, 632), (1445, 589),
 ]
 
 
-def outline_x(rows, path, sign):
-    """All intersections, outermost first. A fold can cross a row three times.
+def surface(u, v, outline):
+    """Rasterize a hand-traced UV boundary and its anti-aliased ink."""
+    inside = np.zeros(u.shape, dtype=bool)
+    closest = np.inf
+    for (x0, y0), (x1, y1) in zip(outline, outline[1:] + outline[:1]):
+        dx, dy = x1-x0, y1-y0
+        if dy:
+            inside ^= ((v >= y0) != (v >= y1)) & (u < x0+dx*(v-y0)/dy)
+        t = ramp(((u-x0)*dx + (v-y0)*dy)/(dx*dx + dy*dy), 0, 1)
+        closest = np.minimum(closest, (u-x0-dx*t)**2 + (v-y0-dy*t)**2)
+    return np.where(inside, 1, -1)*np.sqrt(closest)
 
-    Use half-open intervals to count a vertex just once. Outside the path
-    extend the endpoints vertically, as for the original chin and nape.
+
+def sample(pixels, u, v):
+    """Bilinear sample in sheet coordinates."""
+    i = np.clip(u, 0, pixels.shape[1]-2)
+    j = np.clip(v, 0, pixels.shape[0]-2)
+    a, b = i.astype(int), j.astype(int)
+    f, g = (i-a)[..., None], (j-b)[..., None]
+    return ((pixels[b, a]*(1-f) + pixels[b, a+1]*f)*(1-g)
+            + (pixels[b+1, a]*(1-f) + pixels[b+1, a+1]*f)*g)
+
+
+def fabric(x, y, pixels):
+    """Back the jaw with the design's dark collar. Its upper edge stays
+    under the flame, and the lower edge overlaps the animated cape.
     """
-    y, x = np.asarray(path).T
-    dy = np.diff(y)
-    # A horizontal segment never crosses a row.
-    t = (rows[:, None] - y[:-1]) / np.where(dy == 0, 1, dy)
-    hits = (rows[:, None] >= y[:-1]) != (rows[:, None] >= y[1:])
-    crossings = np.where(hits, x[:-1] + t * np.diff(x), np.nan)
-    crossings[rows < y[0], 0] = x[0]
-    crossings[rows >= y[-1], 0] = x[-1]
-    count = np.isfinite(crossings).sum(axis=1)
-    if np.any(count % 2 == 0):
-        raise ValueError("Unpaired outline crossing")
-    return -sign * np.sort(-sign * crossings, axis=1)[:, :count.max()]
+    d = surface(x, y, [
+        (-46, -39), (-48, -14), (-51, 4), (-42, 13), (-32, 15),
+        (-24, 20), (-10, 26), (1, 28), (8, 9), (8, -27),
+    ])
+    alpha = ramp(d, -.6, .6)
+    u = np.clip(380 - x*1.82, 380, 467)
+    v = 896 - .55*(u-380) + .0019*(u-406)**2
+    v += np.clip(y-.54*x-18, -4, 4)
+    grain = sample(pixels, u, v)
+    shade = .65 + .42*ramp(y-.53*x, 10, 21)
+    rgb = np.minimum(grain, 56) * (shade * (.12+.88*ramp(d, 1, 4)))[..., None]
+    return np.dstack((rgb, np.full_like(d, 255))) * alpha[..., None]
 
 
-def extend_grain(cel, left, right, lunar):
-    """Fill the old notches before inking. Sample opaque grain from the same
-    row and moon phase, stopping short of the teeth, smile and old outline.
-    """
-    result = cel.copy()
-    for sign, path in ((1, right), (-1, left)):
-        if path is None:
-            continue
-        rows = np.arange(max(-58, path[0][0]), int(path[-1][0])+1)
-        for y, edge in zip(rows, outline_x(rows, path, sign)[:, 0]):
-            stop = sign * (int(np.floor(sign*edge)) + 2)
-            xs = np.arange(stop, stop-22*sign, -sign)
-            samples = cel[y-TOP, HALF+xs]
-            g = samples[:, 1]
-            pigment = (g > 186) if lunar else ((g > 14) & (g < 103))
-            solid = xs[(samples[:, 3] >= 254) & pigment]
-            if not len(solid):
-                continue
-            gap = np.arange(solid[0]+sign, stop, sign)
-            if len(gap):
-                source = np.resize(solid[:5], len(gap))
-                result[y-TOP, HALF+gap] = cel[y-TOP, HALF+source]
-    return result
-
-
-@lru_cache(maxsize=6)
-def jaw_mask(lunar, edge):
-    """Compute coverage once per silhouette, including the antialiased ink."""
-    x = np.arange(-HALF, HALF)[None, :]
-    y = np.arange(TOP, BOTTOM)[:, None]
-
-    def distance(points, sign):
-        # Measure to the segments, not along a row. This keeps a thin stroke
-        # around the cheekbones and at the tip of the chin.
-        closest = np.inf
-        for (y0, x0), (y1, x1) in zip(points, points[1:]):
-            dx, dy = x1-x0, y1-y0
-            t = np.clip(((x-x0)*dx + (y-y0)*dy) / (dx*dx + dy*dy), 0, 1)
-            closest = np.minimum(closest, (x0+dx*t-x)**2 + (y0+dy*t-y)**2)
-        # Crossing a second edge leaves a narrow pocket of background
-        # under a tilted flame. Preserve it instead of filling to the tip.
-        crossings = outline_x(y.ravel(), points, sign)
-        inside = np.zeros_like(closest, dtype=bool)
-        for edge in crossings.T:
-            inside ^= x <= edge[:, None] if sign > 0 else x > edge[:, None]
-        return np.where(inside, 1., -1.) * np.sqrt(closest)
-
-    if edge == 'profile':
-        d = distance(LUNAR_SIDE if lunar else SHADOW_SIDE, 1)
-        weight = ramp(x, 29, 34)
-    elif edge == 'nape':
-        # The underside joins the moving plume at a shallower angle. Clip
-        # this edge on the animated cel, so the flame above it stays free.
-        d = distance(LUNAR_NAPE if lunar else SHADOW_NAPE, -1)
-        weight = ramp(x, -174, -160) * (1-ramp(x, 32, 35))
+@lru_cache(maxsize=4)
+def portrait(lunar, side):
+    """Register the artist's eyes and mouth on the head socket, at native density."""
+    from PIL import Image
+    sheet = ROOT/'art/source/illustrations/head/revenge-face.png'
+    with Image.open(sheet) as img:
+        if img.size != (1447, 1087):
+            raise ValueError('Expected a 1447x1087 sheet for the four registered portraits')
+        pixels = np.asarray(img.convert('RGB'))
+    # The side portraits look left on paper and right in the game atlas.
+    y, x = np.mgrid[TOP:BOTTOM, -HALF:HALF]
+    if side:
+        u = (1109 if lunar else 384.65) - 2.135*x
+        v = 848.5 + 2.135*y
+        outline = PROFILE_MOON if lunar else PROFILE_SHADOW
     else:
-        left, right = LUNAR_FRONT if lunar else SHADOW_FRONT
-        d = np.minimum(distance(left, -1), distance(right, 1))
-        weight = ramp(y, -90, -86)
-
-    # The black line against the lunar grain is thinner than the charcoal
-    # contour. Apply antialiasing coverage to all four premultiplied channels.
-    stroke = .02 + .98*ramp(d, 1.44, 2.74) if lunar else .24 + .76*ramp(d, 1.85, 3.32)
-    coverage = ramp(d, -.62, .62)
-    gain = np.stack((coverage*stroke,)*3 + (coverage,), axis=-1)
-    return (1 + (gain-1)*weight[:, :, None]).astype(np.float32)
-
-
-def apply_ink(cel, gain):
-    # A faint lunar glow outside the ink line should not pick up a second
-    # dark outline. Retain its hue when reducing alpha on the fringe.
-    result = cel * gain
-    haze = (cel[:, :, 3] < 32) & (gain[:, :, 0] != gain[:, :, 3])
-    result[haze] = cel[haze] * gain[:, :, 3:][haze]
+        u = (1084 if lunar else 360) + 2.135*x
+        v = 291.5 + 2.135*y
+        outline = FRONT_MOON if lunar else FRONT_SHADOW
+    d = surface(u, v, outline)
+    # Sample a 2x2 footprint in linear texture coordinates before premultiplication.
+    rgb = np.zeros((*x.shape, 3), float)
+    for oy in (-.5, .5):
+        for ox in (-.5, .5):
+            rgb += sample(pixels, u+ox, v+oy) / 4
+    rgb *= (.045+.955*ramp(d, 1.6, 3.25))[..., None]
+    alpha = ramp(d, -1.25, 1.25)[..., None]
+    result = np.dstack((rgb, np.full_like(d, 255))) * alpha
+    if side:
+        result += fabric(x, y, pixels) * (1-alpha)
     return np.rint(result).astype(np.uint8)
 
 
-def carry_embers(cheeks):
-    """Carry the red grain of the shadow flame down its two lower folds."""
-    # Sample the existing streak on the left temple before adding pigment
-    # to either side. Only transfer the red excess, preserving alpha and
-    # the charcoal texture. The normal outline is inked afterwards.
-    source = cheeks[:, :, 0].astype(float) - cheeks[:, :, 1]
-    for spine in (
-        [(-3, -60), (4, -53), (10, -45), (14, -38), (19, -31), (26, -20)],
-        [(-19, 73), (-13, 66), (-8, 61), (-2, 55), (3, 48), (10, 38)],
-    ):
-        y = np.arange(spine[0][0], spine[-1][0]+1)[:, None]
-        x = np.arange(-85, 86)[None, :]
-        t = (y - y.min()) / (y.max() - y.min())
-        v = np.rint(-51 + 41*t).astype(int)
-        center = np.interp(v, [-51, -40, -24, -10], [78, 70, 59, 50])
-        offset = (x - np.interp(y, *zip(*spine))) * np.sign(spine[0][1])
-        u = np.rint(center + offset).astype(int)
-        pigment = np.maximum(source[v-TOP, HALF-u] - 9, 0)
-        taper = np.minimum(7*t, 1) * np.minimum(1.9*(1-t), 1)
-        light = pigment * taper * ramp(9 - np.abs(offset), 0, 5)
-        pixels = cheeks[y-TOP, HALF+x]
-        rgb = pixels[:, :, :3] + light[:, :, None] * [1.48, .34, .03]
-        cheeks[y-TOP, HALF+x, :3] = np.minimum(rgb, pixels[:, :, 3:]).round()
+def stitch(moving, face, left, side):
+    """Register both outlines along the cheeks before crossfading the grain.
+
+    The frame-specific flare moves several texels across the fixed face.
+    Align only the outside strip so a second, translucent tip cannot form.
+    Eye and jaw coordinates are independent of the animation frame.
+    """
+    result = face.copy()
+    rows = 60 if side else 41
+    y = np.arange(rows)[:, None] + TOP
+    row = np.arange(rows)[:, None]
+    x = np.arange(face.shape[1])[None, :]
+    local = x + left
+    rear = (local < 0) & side
+    f = ramp(y, TOP, np.where(rear, -40, -59))
+    w = ramp(np.abs(local), 72, 120)
+    t = ramp(y, TOP+w*7, TOP+9+w*23+rear*20)
+
+    def bounds(a):
+        solid = a[:rows, :, 3] >= 128
+        return solid.argmax(1)[:, None], (solid.shape[1]-1-solid[:, ::-1].argmax(1))[:, None]
+
+    l0, r0 = bounds(moving)
+    l1, r1 = bounds(face)
+    a = np.where(local < 0, l0, r0)
+    b = np.where(local < 0, l1, r1)
+    destination = a+(b-a)*f
+    influence = ramp(np.abs(local), 70, np.maximum(74, np.abs(destination+left)))
+
+    def fetch(plane, edge):
+        col = np.clip(x + (edge-destination)*influence, 0, plane.shape[1]-1.001)
+        i = col.astype(int)
+        return blend(plane[row, i], plane[row, i+1], (col-i)[:, :, None])
+
+    result[:rows] = blend(fetch(moving, a), fetch(face, b), t[:, :, None])
+    return result
 
 
 def donors(paths):
+    """Keep the existing mask while the eyes and hair start to burn."""
     refs = {}
     for path in paths:
         with ZipFile(path) as z:
             build = parse_build_bin(z.read("build.bin"))
-            if not any(s['name'].endswith(('_run_17', '_run_03', '_run_09', '_run_06',
-                                            '_in_03', '_out_04')) for s in build['symbols']):
+            if not any(s['name'].endswith('_out_04') for s in build['symbols']):
                 continue
             page = next(levels(z.read('atlas-0.tex')))
         for (m, clip, i, view), tile, region, _ in tiles(build, page):
-            if (clip, i) in {('run', 17), ('run', 3), ('run', 9), ('run', 6),
-                              ('in', 3), ('out', 4)}:
+            if view == 0 and clip == 'out' and i == 4:
                 ref = np.zeros((BOTTOM-TOP, HALF*2, 4), np.uint8)
                 ref[region] = tile
-                refs[m, clip, i, view] = ref
-    x = np.arange(-HALF, HALF)[None, :, None]
-    y = np.arange(TOP, BOTTOM)[:, None, None]
-    poses = {}
-    for m in range(8):
-        # Each cheek has a different instant at which the passing wisp has
-        # cleared the jaw. The two source cels share exactly the same smile.
-        left = refs[m, 'run', 3 if 2 <= m <= 5 else 17, 0]
-        right = refs[m, 'run', 9, 0]
-        front = blend(left, right, ramp(x, -8, 14))
-        profile = refs[m, 'run', 6, 1]
-        if m in (0, 1, 6, 7):
-            # The shadow cel has a lateral spur just beyond the right eye.
-            reflected = left[:, np.clip(2*HALF+5-np.arange(HALF*2), 0, 2*HALF-1)]
-            # Mirror only the outer contour, leaving the asymmetric teeth intact.
-            margin = np.clip(42 - y, 5, 52)
-            front = blend(front, reflected, ramp(x, margin, margin + 10))
-        lunar = 2 <= m <= 5
-        cheeks = extend_grain(front, *(LUNAR_FRONT if lunar else SHADOW_FRONT), lunar)
-        if not lunar:
-            carry_embers(cheeks)
-        filled = extend_grain(profile, None, LUNAR_SIDE if lunar else SHADOW_SIDE, lunar)
-        inked = apply_ink(filled, jaw_mask(lunar, 'profile'))
-        join = (-52, -48) if lunar else (-59, -55)
-        profile = blend(profile, inked, ramp(y, *join))
-        poses[m] = (front, profile, refs[m, 'out', 4, 0], refs[m, 'in', 3, 0], cheeks)
-    return poses
+                refs[m] = ref
+    return {
+        m: (portrait(2 <= m <= 5, False), portrait(2 <= m <= 5, True), refs[m])
+        for m in range(8)
+    }
 
 
-def contour(a, b, x, y, profile):
-    """Join two cels through similar pixels without double ink or ghost tips.
+def light(tile, portrait, x, y, i, side):
+    """Follow the rising fireline without clipping the uncovered hair.
 
-    Find a minimum-cost path across the cheek above the mouth. Consecutive
-    columns can move the join up or down by one texel. Penalize alpha changes
-    at the outline and favour a short join even in fully transparent areas.
+    Coordinates follow the moving crest in the registered ignition cels.
+    The first two cels still show the mask. The smile appears in the next
+    two, then the eyes. Keep the same jaw as the fully lit face.
     """
-    top, bottom, prefer = (-92, -55, -66) if profile else (-91, -30, -55)
-    lo, hi = top - TOP, bottom - TOP
-    left, right = np.searchsorted(x.ravel(), [33 if profile else -177, 177])
-    u, v = a[lo:hi, left:right], b[lo:hi, left:right]
-    diff = np.abs(u.astype(np.int16) - v)
-    cost = diff.sum(2) + diff[:, :, 3]*3 + np.abs(np.arange(top, bottom) - prefer)[:, None]
-    height, width = cost.shape
-    steps = np.empty((height, width), dtype=np.int8)
-    prev = np.full(height+2, 10**9)
-    prev[1:-1] = cost[:, 0]
-    for i in range(1, width):
-        options = np.array([prev[1:-1], prev[:-2]+1, prev[2:]+1])
-        steps[:, i] = options.argmin(0)
-        prev[1:-1] = options.min(0) + cost[:, i]
-    row = prev.argmin() - 1
-    line = np.full(x.size, prefer)
-    for i in range(width-1, -1, -1):
-        line[i+left] = row + top
-        if i:
-            row += (0, -1, 1)[steps[row, i]]
-    return y >= line[None, :, None]
+    if i == 2:
+        if side:
+            wave = [(-69, 16), (-49, 7), (-38, -1), (-28, 2), (-14, -13),
+                    (0, -27), (15, -29), (26, -21), (39, -17), (55, -21), (92, -10)]
+        else:
+            wave = [(-105, 22), (-80, 5), (-60, 1), (-48, -12), (-37, -10),
+                    (-27, -27), (-17, -26), (-8, -20), (4, -21), (14, -25),
+                    (29, -17), (42, -19), (57, -6), (71, 2), (93, 17)]
+    elif i == 3:
+        if side:
+            wave = [(-114, -48), (-89, -36), (-48, -26), (-16, -27),
+                    (5, -39), (26, -24), (45, -18), (71, -29), (95, -30)]
+        else:
+            wave = [(-123, -57), (-75, -20), (-50, -15), (-22, -28),
+                    (6, -23), (33, -19), (52, -15), (82, -32), (119, -54)]
+    elif side:
+        wave = [(-125, -84), (-56, -47), (-30, -52), (1, -65), (17, -73),
+                (48, -60), (70, -47), (98, -55), (145, -85)]
+    else:
+        wave = [(-132, -88), (-79, -81), (-52, -71), (-22, -51), (0, -49),
+                (20, -50), (51, -71), (80, -84), (124, -87)]
+    crest = np.interp(x, *zip(*wave))
+    width = 3 if i < 4 else 7
+    return blend(tile, portrait, ramp(y, crest-width, crest+width))
 
 
 def fit(key, tile, region, poses):
     m, clip, i, view = key
-    front, profile, mask, ignite, cheeks = poses[m]
+    front, profile, mask = poses[m]
     x = np.arange(-HALF, HALF)[region[1]][None, :, None]
     y = np.arange(TOP, BOTTOM)[region[0]][:, None, None]
+    face = (profile if view else front)[region]
+    if clip == 'in' and 2 <= i <= 6:
+        if i >= 4:
+            face = stitch(tile, face, int(x.min()), bool(view))
+        return light(tile, face, x, y, i, view)
     if view:
-        # Keep the back of the profile moving. Remove the dangling point
-        # beneath the mouth and the second barb beside the eye.
         if clip == 'in' and i == 1:
-            # The tip begins as a detached speck before growing into the barb.
-            return blend(tile, profile[region], ramp(x, 59, 70)*ramp(y, 9, 17))
+            return blend(tile, face, ramp(x, 59, 70)*ramp(y, 9, 17))
         if clip == 'out' and i == 2:
-            return blend(tile, profile[region], ramp(x, 78, 88)*ramp(y, -54, -38))
-        if clip == 'in' and i == 0 or clip == 'out' and i > 2:
+            return blend(tile, face, ramp(x, 78, 88)*ramp(y, -54, -38))
+        if (clip == 'in' and i == 0) or (clip == 'out' and i > 2):
             return tile
-        if clip == 'in' and i < 4:
-            weight = ramp(y, -35, -19)
-        else:
-            weight = contour(tile, profile[region], x, y, True)
-        # The old seam crossed the chin near x=34, letting a moving sliver
-        # through. Move it behind the outline as the cheek narrows.
-        jaw = ramp(y, 5, 28)
-        joined = blend(tile, profile[region], ramp(x, 34-24*jaw, 57-42*jaw)*weight)
-        if clip == 'in' and i < 4:
-            return joined
-        return apply_ink(joined, jaw_mask(2 <= m <= 5, 'nape')[region])
-    # Transition through the ordinary mask, not a tongue of fire at the chin.
-    if clip == 'in' and i < 2 or clip == 'out' and i in (2, 3):
+    elif (clip == 'in' and i < 2) or (clip == 'out' and i in (2, 3)):
         return blend(tile, mask[region], ramp(y, -47, -29))
-    if clip == 'out' and i >= 4:
+    elif clip == 'out' and i >= 4:
         return tile
-    if clip == 'in' and i == 2:
-        tile = blend(tile, ignite[region], ramp(y, -60, -43))
-    # The line between eyes and mouth is at y=-26 on the source grid.
-    gain = jaw_mask(2 <= m <= 5, 'front')[region]
-    if clip == 'in' and i < 4:
-        # Both eyes are still human. Keep the ignition rim just above the teeth.
-        jaw = apply_ink(cheeks[region], gain)
-        return blend(tile, jaw, ramp(y, -36, -26))
-    # Clip after joining the cels so a passing flame cannot put a spike
-    # back onto the edge. Keep the mouth and both cheeks on a single pose.
-    joined = np.where(contour(tile, front[region], x, y, False), front[region], tile)
-    # Leave the original moving eye highlights inside the upper seam.
-    side = ramp(np.abs(x-2), 76, 84)
-    held = blend(joined, cheeks[region], ramp(y, -58, -52) * np.maximum(side, ramp(y, -32, -26)))
-    return apply_ink(held, gain)
+    return stitch(tile, face, int(x.min()), bool(view))
 
 
 def update_mips(chain, old, new, x, y):
