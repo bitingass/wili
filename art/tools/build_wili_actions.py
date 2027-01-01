@@ -16,6 +16,7 @@ from pathlib import Path
 from zipfile import ZipFile
 
 import build_wili_run_perspective as run
+from build_wili_stride import StrideCheck
 import wili_guard
 import wili_hat_fit
 from wili_action_legs import check_ankles, fit_legs
@@ -119,6 +120,7 @@ def verify_actions(folder):
                for part in BONES}
     stances = set(run.BASE_RUN_CLIPS + run.BASE_IDLE_CLIPS + run.BASE_WALK_CLIPS)
     count = Counter()
+    stride = StrideCheck(folder / "wili.zip")
     for filename in (BODY, ATTACK):
         with ZipFile(folder / filename) as z:
             data = z.read("anim.bin")
@@ -133,15 +135,18 @@ def verify_actions(folder):
         rests = {}
         for name, facing, start, stop in spans:
             clip = run._decode_clip_record(data, start)
+            base, suffix = run._split_hat_variant(name)
+            head_on_run = facing in run.TARGET_FACINGS and base in run.BASE_RUN_CLIPS
             if filename == BODY:
+                if head_on_run and stride.frames:
+                    stride.resolve(clip, names)
+                    count["stride_records"] += 1
                 _seat_side_head(clip, names, verify=True)
             _guard_mantle(clip, names, verify=True)
             follow_sleeves(clip, names, verify=True)
             count["records"] += 1
             # Profile runs and walk cycles have separate shoe registration.
-            base, suffix = run._split_hat_variant(name)
             stance = filename == BODY and base in stances
-            head_on_run = facing in run.TARGET_FACINGS and base in run.BASE_RUN_CLIPS
             if stance and facing in run.TARGET_FACINGS and base.startswith(("wili_carry_", "wili_weapon_")):
                 check_grip(clip, names)
             if head_on_run:
@@ -176,6 +181,8 @@ def verify_actions(folder):
                     for family in ("carry", "weapon", "scimitar"):
                         check_swing(loop(family), empty, names, family == "scimitar")
                         count["run_loops"] += 1
+    if stride.frames.keys() != stride.used.keys():
+        raise ValueError("Unused run poses in character build")
     return dict(count)
 
 

@@ -54,11 +54,11 @@ if str(TOOLS_DIR) not in sys.path:
     sys.path.insert(0, str(TOOLS_DIR))
 
 import encode_ktex as ktex  # noqa: E402
+from wili_build_bin import parse_build_bin, serialize_build_bin  # noqa: E402
 
 WILI_ZIP = ROOT / "anim/wili.zip"
 WILI_DRAPE_ZIP = ROOT / "art/source/anim/wili/wili_drape.zip"
 MANIFEST_JSON = ROOT / "art/source/manifest.json"
-SYMBOL_NAMES_JSON = TOOLS_DIR / "symbol-names.json"
 
 PAGE1_ATLAS_NAME = "atlas-head-tips.tex"
 PAGE1_SIZE = (2048, 512)
@@ -659,58 +659,63 @@ def _render_front_boot(fid: int) -> Image.Image:
 
 
 def _render_rear_boot(fid: int) -> Image.Image:
-    """Show the heel counter at reach and the two sole pads as the foot rolls."""
+    """Turn one continuous leather heel into a single foreshortened outsole."""
     c = SpriteCanvas(SPRITE_SPECS["foot", fid], grain_seed=330)
-    planted, far = fid == 22, fid == 25
-    if planted or far:
-        edge = [(-2.15, 0.95), (2.0, -0.6), (1.6, 3.5), (3.25, 6.8)]
-        if planted:
-            edge += [(3.9, 11.3), (3.6, 13.6), (-4.4, 13.6), (-5.4, 12.1),
-                     (-5.4, 10.1), (-3.3, 8.3)]
-        else:
-            edge += [(3.7, 11.2), (2.9, 13.0), (-3.5, 13.35), (-4.6, 12.0),
-                     (-4.6, 10.3), (-3.2, 8.7)]
-        mask = c.poly_mask(edge + [(-3.5, 6.4), (-2.0, 3.0)])
-        c.fill_region(mask, CHAR_DARK, [
-            (c.poly_mask([(-3.9, 4.3), (0, 7.0), (-2.0, 12.2)]), (76, 73, 72), 0.4, 1.0),
-            (c.poly_mask([(0, 2.2), (5.0, 4), (4, 12.3), (1.4, 10.5)]), CHAR_DEEP, 0.5, 0.95),
-            (c.poly_mask([(-6.1, 8.6), (-2.7, 8.6), (-3.3, 12.6), (-5.8, 13.8)]), NAVY_DARK, 0.15, 0.9),
-        ])
-        c.draw_ink_curve([(-4.2, 5.0), (-0.3, 6.6), (3.9, 4.0)], 0.8, 1.45, 0.7,
-                         clip_mask=mask, smooth=False)
-        c.draw_ink_curve([(-0.3, 7.2), (0.2, 11.9)], 0.3, 0.95, 0.4, clip_mask=mask)
-        c.draw_ink_curve([(-5.2, 10.5), (-1.2, 11.8), (4, 11.0)], 0.9, 1.6, 1.0, clip_mask=mask)
+    planted, roll, kick, far = fid == 22, fid == 23, fid == 24, fid == 25
+    # Keep the shaft continuous into the heel. These coordinates precede the
+    # outline and the non-uniform scale around the contact plane in _world_spec.
+    collar = [(-2.26, 0.6), (2.05, -0.65), (1.86, 3.65)]
+    if planted:
+        lower = [(3.12, 6.9), (3.9, 11.7), (3.7, 13.6), (-4.5, 13.6),
+                 (-5.35, 12.15), (-5.25, 10.2), (-3.25, 7.2), (-2.55, 4.75)]
+    elif far:
+        lower = [(3.0, 7.0), (3.5, 11.5), (2.6, 13.15), (-3.4, 13.2),
+                 (-4.55, 11.9), (-4.5, 10.2), (-3.0, 7.4), (-2.4, 4.1)]
+    elif roll:
+        lower = [(2.6, 5.8), (3.25, 9.5), (2.8, 12.25), (1.6, 13.1),
+                 (-3.55, 13.2), (-4.8, 11.65), (-4.45, 8.3), (-2.85, 4.1)]
     else:
-        # At toe-off the lower part of the heel is visible. At peak kick
-        # the full sole faces the camera, with the arch cut into its inside.
-        kick = fid == 24
-        outside = -4.8 if kick else -4.3
-        mask = c.poly_mask([
-            (-2.85, 1.4), (-1.85, 0.0), (1.65, -0.3), (2.6, 1.25),
-            (2.3, 3.8), (1.25, 5.8), (3.55, 8.6), (3.05, 11.9),
-            (1.3, 13.0), (-3.65, 13.4), (outside - 0.85, 12.45),
-            (outside, 8.3), (-2.5, 5.4),
+        lower = [(1.85, 5.3), (3.2, 8.75), (3.0, 11.5), (1.45, 13.1),
+                 (-3.35, 13.2), (-4.95, 11.7), (-4.9, 8.5), (-3.1, 4.0)]
+    mask = c.poly_mask(collar + lower)
+
+    # The blue facing comes around the outside of the boot. Its diagonal
+    # meets a single vertical facet, leaving the centre of the heel clear.
+    c.fill_region(mask, CHAR_DARK, [
+        (c.poly_mask([(-3.0, -1.0), (0.2, 0.9), (-0.7, 8.2), (-4.7, 9.7)]),
+         (65, 63, 64), 0.35, 0.92),
+        (c.poly_mask([(0.3, 0.2), (4.0, 4.8), (4.2, 14.1), (-1.7, 13.1)]),
+         CHAR_DEEP, 0.2, 1.0),
+        (c.poly_mask([(-4.0, 3.4), (-0.2, 6.85), (-3.3, 12.7), (-6.5, 13.1)]),
+         NAVY_DARK, 0.1, 1.0),
+    ])
+    c.draw_ink_curve([(-2.8, 2.9), (-0.25, 6.8), (-3.85, 11.2)],
+                     0.45, 1.15, 0.2, clip_mask=mask, smooth=False)
+    c.draw_ink_curve([(-3.1, 5.9), (-1.6, 7.0), (-4.5, 10.0)],
+                     0.2, 1.2, 0.2, NAVY_LIGHT, clip_mask=mask, smooth=False)
+    if planted or far:
+        # Bevel the bottom corners; the planted silhouette keeps a flat edge.
+        c.draw_ink_curve([(0.3, 0.6), (1.6, 6.8), (1.2, 10.5)],
+                         0.15, 1.0, 0.35, clip_mask=mask, smooth=False)
+        c.draw_ink_curve([(-5.6, 11.6), (-2.0, 12.3), (4.2, 11.8)],
+                         0.55, 1.2, 0.65, clip_mask=mask, smooth=False)
+    else:
+        # On toe-off only the forefoot is visible. At full kick the same
+        # leather sole turns towards the camera. Keep the arch uninterrupted.
+        top = 1.55 if kick else 6.9
+        outside = -2.3 if kick else -3.7
+        sole = [(outside, top + 1.1), (0.35, top), (1.65, top + 0.65),
+                (1.2, 5.7 if kick else 7.7), (2.65, 9.6), (2.15, 11.8),
+                (0.95, 12.7), (-2.95, 12.8), (-4.35, 11.1), (-4.15, 8.8)]
+        c.fill_region(ImageChops.darker(mask, c.poly_mask(sole)), (58, 55, 54), [
+            (c.poly_mask([(outside, top + 1), (0.25, top), (-1.1, 7.5),
+                          (-4.6, 11.8), (-4.7, 7.9)]), (88, 82, 76), 0.18, 1.0),
+            (c.poly_mask([(1.9, 3.5), (3.7, 12.5), (-0.15, 13.6), (0.5, 9.7),
+                          (-1.0, 8.5)]), CHAR_DARK, 0.12, 1.0),
         ])
-        # The worn heel is a small trapezoid. The broad ball has a chipped
-        # outside corner and a pair of grooves that stop short of the arch.
-        sole = 6.4 if kick else 8.2
-        c.fill_region(mask, CHAR_DEEP, [
-            (c.poly_mask([(-3.5, 0), (2.7, -0.3), (2.3, 3.4), (-2.6, 4.8)]),
-             (65, 60, 57) if kick else CHAR_MID, 0.22, 1.0),
-            (c.poly_mask([(-5.7, sole + 0.9), (2.7, sole - 0.7), (3.5, 13.7), (-6.0, 13.9)]),
-             (79, 75, 72) if kick else (65, 61, 59), 0.3, 1.0),
-            (c.poly_mask([(-1, sole + 0.6), (3.7, sole - 0.7), (3.4, 13.8), (1, 14.1)]),
-             CHAR_DARK, 0.18, 0.8),
-        ])
-        c.draw_ink_curve([(-3.8, 4.8), (2.8, 3.7 if kick else 5.9)],
-                         0.7, 1.4, 1.1, clip_mask=mask)
-        c.draw_ink_curve([(-5.6, sole + 0.8), (-0.7, sole), (3.8, sole - 0.1)],
-                         0.85, 1.3, 0.9, clip_mask=mask, smooth=False)
-        c.draw_ink_curve([(-5.0, 11.9), (-3.4, 13.0), (0.6, 12.7), (3.2, 11.6)],
-                         0.3, 0.8, 0.25, (102, 95, 89), clip_mask=mask, smooth=False)
-        c.draw_ink_curve([(-5.7, 10.5), (-2.2, 10.2), (-0.6, 9.3)],
-                         1.6, 1.1, 0.1, clip_mask=mask, smooth=False)
-        c.draw_ink_curve([(3.8, 10.8), (0.0, 11.6)], 1.5, 1.0, 0.2, clip_mask=mask)
+        c.draw_ink_curve(sole, 0.65, 1.1, 0.65, clip_mask=mask, smooth=False, closed=True)
+        c.draw_ink_curve([(2.35, 10.7), (0.6, 9.6), (-0.65, 8.4)],
+                         1.1, 0.7, 0.1, clip_mask=mask, smooth=False)
     if far:
         c.img = ImageChops.multiply(c.img, Image.new("RGBA", c.img.size, (192, 192, 198, 255)))
     return _finish_boot(c, mask, planted)
@@ -860,100 +865,6 @@ def generate_all_sprites() -> dict[tuple[str, int], Image.Image]:
 # ---------------------------------------------------------------------------
 # Pure Python BILD v6 & KTEX Atlas Patching (Zero NumPy, Byte-Exact Preservation)
 # ---------------------------------------------------------------------------
-
-def parse_build_bin(data: bytes) -> dict:
-    off = 0
-
-    def rd(fmt: str):
-        nonlocal off
-        vals = struct.unpack_from("<" + fmt, data, off)
-        off += struct.calcsize("<" + fmt)
-        return vals[0] if len(vals) == 1 else vals
-
-    def rstr() -> str:
-        return rd(f"{rd('I')}s").decode("utf-8")
-
-    magic = rd("4s")
-    if magic != b"BILD":
-        raise ValueError(f"Expected BILD magic, got {magic!r}")
-    version, sym_cnt, frame_cnt = rd("III")
-    if version != 6:
-        raise ValueError(f"Expected BILD v6, got {version}")
-    name = rstr()
-    atlases = [rstr() for _ in range(rd("I"))]
-    symbols = []
-    for _ in range(sym_cnt):
-        sh, fcnt = rd("II")
-        frames = []
-        for _ in range(fcnt):
-            vals = rd("IIffffII")
-            frames.append(dict(zip(
-                ("frame", "duration", "x", "y", "w", "h", "vertex_start", "vertex_count"),
-                vals,
-            )))
-        symbols.append({"hash": sh, "frames": frames})
-    vertices = [rd("ffffff") for _ in range(rd("I"))]
-    stored_names = {}
-    if off < len(data):
-        for _ in range(rd("I")):
-            k = rd("I")
-            stored_names[k] = rstr()
-    if off != len(data):
-        raise ValueError(f"Trailing bytes in build.bin: {off} != {len(data)}")
-    known = {int(k): v for k, v in json.loads(SYMBOL_NAMES_JSON.read_text(encoding="utf-8")).items()}
-    names = {**known, **stored_names}
-    for sym in symbols:
-        sym["name"] = names.get(sym["hash"], f"hash_{sym['hash']}")
-    return {
-        "name": name,
-        "version": version,
-        "atlases": atlases,
-        "symbols": symbols,
-        "vertices": vertices,
-        "stored_names": stored_names,
-    }
-
-
-def serialize_build_bin(build: dict) -> bytes:
-    data = bytearray()
-
-    def wr(fmt: str, *values):
-        data.extend(struct.pack("<" + fmt, *values))
-
-    def wstr(val: str):
-        enc = val.encode("utf-8")
-        wr("I", len(enc))
-        data.extend(enc)
-
-    total_frames = sum(len(s["frames"]) for s in build["symbols"])
-    wr("4sIII", b"BILD", 6, len(build["symbols"]), total_frames)
-    wstr(build["name"])
-    wr("I", len(build["atlases"]))
-    for a in build["atlases"]:
-        wstr(a)
-    for sym in build["symbols"]:
-        wr("II", sym["hash"], len(sym["frames"]))
-        for fr in sym["frames"]:
-            wr(
-                "IIffffII",
-                fr["frame"],
-                fr["duration"],
-                fr["x"],
-                fr["y"],
-                fr["w"],
-                fr["h"],
-                fr["vertex_start"],
-                fr["vertex_count"],
-            )
-    wr("I", len(build["vertices"]))
-    for v in build["vertices"]:
-        wr("ffffff", *v)
-    wr("I", len(build["stored_names"]))
-    for k, v in build["stored_names"].items():
-        wr("I", k)
-        wstr(v)
-    return bytes(data)
-
 
 # Native Wilson actions and other mods can play on the Wili skin without
 # going through our pose builder. Keep their frame numbers, including the

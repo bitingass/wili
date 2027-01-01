@@ -5,8 +5,8 @@
     {
       "archive": "anim/wili.zip",
       "source": "anim/wili",
-      "frames": 253,
-      "runtime_sha256": "4f219531edca1c1f4be6271c8d12e0b92c7305edbea3a8e097edf30bcde1bf05",
+      "frames": 569,
+      "runtime_sha256": "9b4f0a6f90e9cc8140c56cf1d1a239a25515e503623a309163ae5140b244d4c0",
       "source_archive": "anim/wili/wili_drape.zip",
       "head_scale": 0.855,
       "hide_hairpigtails": true
@@ -199,7 +199,7 @@
   "blink_afterimage": {
     "archive": "anim/wili_blink_afterimage.zip",
     "builder": "art/tools/build_blink_afterimage.py",
-    "runtime_sha256": "9a9addf358a8c931d580774b44bdf16ebea795405121b4d16627736be4b88114"
+    "runtime_sha256": "009490478ccb7beecc43b85c521572eb644313ec0f992b39ef915ca3edf82bb9"
   },
   "eclipse_shiv": {
     "archive": "anim/wili_eclipse_shiv.zip",
@@ -210,7 +210,7 @@
     "archive": "anim/wili_body_fit.zip",
     "builder": "art/tools/build_wili_body_fit.py",
     "recipe": "anim/wili_body_fit/recipe.json",
-    "runtime_sha256": "d6a82c1f0a53c52d4641eae403be62a8d927160bd7dbc240dd3566e9f5654a64",
+    "runtime_sha256": "5ea49da45528fdeabb6ef884ca5d64e37b44407b50e0759168f98937879536f6",
     "body_scale": 1.1,
     "head_scale": 1.0,
     "weapon_scale": 1.0,
@@ -274,7 +274,8 @@
     "notes": "The character and eye builds retain the 0.855 head scale. Both weapon grips keep the empty swing on the free arm. The two action banks and native sprite fallbacks use the fitted boots. The rear stop and idle clips use hand frame 25. Seven hat variants adjust front and rear placement for selected items and skins.",
     "run_perspective_builder": "art/tools/build_wili_run_perspective.py",
     "action_builder": "art/tools/build_wili_actions.py",
-    "hat_back_local_x_offset": -7.0
+    "hat_back_local_x_offset": -7.0,
+    "stride_builder": "art/tools/build_wili_stride.py"
   },
   "release_date": "2026-12-29",
   "eye_anim": {
