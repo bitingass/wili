@@ -523,7 +523,12 @@ class SpriteCanvas:
 # Running legs and boots. The rig mirrors each sprite for the opposite leg.
 # In both views negative local X is the outer edge of the leg.
 
-def _render_leg(fid: int) -> Image.Image:
+# The two palettes allow a colour-only patch of the original compressed atlas.
+KNEE_CLOTH = (CHAR_DARK, CHAR_MID, CHAR_DEEP)
+LEGACY_KNEE = (NAVY_DARK, NAVY_BASE, INK)
+
+
+def _render_leg(fid: int, palette=KNEE_CLOTH) -> Image.Image:
     """Draw a bent cloth knee, a folded gaiter and a tapered boot shaft."""
     spec = SPRITE_SPECS["leg", fid]
     c = SpriteCanvas(spec, grain_seed=211)
@@ -583,10 +588,10 @@ def _render_leg(fid: int) -> Image.Image:
         panel([(-4, 22.7), (2.9, fold), (0.4, 24.8), (-2, 26)], CHAR_MID, trousers)
         stroke([(-4.4, fold - 1.9), (0.5, fold + 0.7), (4.1, fold - 1.3)], 1.8)
     else:
-        # The angled blue inset is confined to the outside of the knee.
-        panel([(-5.5, 18.7), (1.9, 15.1), (-0.9, 25.9), (-5.5, 24.5)], NAVY_DARK, trousers)
-        panel([(-4.6, 19.0), (-1.1, 17.8), (-3.0, 23.7)], NAVY_BASE, trousers)
-        stroke([(-5.2, 19.5), (1.9, 15.1), (-0.5, 24.4)], 1.45)
+        shade, highlight, crease = palette
+        panel([(-5.5, 18.7), (1.9, 15.1), (-0.9, 25.9), (-5.5, 24.5)], shade, trousers)
+        panel([(-4.6, 19.0), (-1.1, 17.8), (-3.0, 23.7)], highlight, trousers)
+        stroke([(-5.2, 19.5), (1.9, 15.1), (-0.5, 24.4)], 1.45, crease)
         stroke([(-3.9, 24), (0.2, 25.6), (3.8, 22.9)], 1.3)
 
     c.fill_region(gaiter, CHAR_DEEP, [
@@ -721,7 +726,7 @@ def _render_rear_boot(fid: int) -> Image.Image:
     return _finish_boot(c, mask, planted)
 
 
-def _render_side_leg(fid: int) -> Image.Image:
+def _render_side_leg(fid: int, palette=KNEE_CLOTH) -> Image.Image:
     """Fit the same knee patch and folded cuff to both side-view bends."""
     spec = SPRITE_SPECS["leg", fid]
     c = SpriteCanvas(spec, grain_seed=211)
@@ -778,9 +783,10 @@ def _render_side_leg(fid: int) -> Image.Image:
     def stroke(points, size, color=INK):
         c.draw_ink_curve(points, 0.35, size, 0.5, color, clip_mask=mask, smooth=False)
 
-    panel(patch, NAVY_DARK)
-    panel(glint, NAVY_BASE)
-    stroke(crease, 1.5)
+    shade, highlight, seam = palette
+    panel(patch, shade)
+    panel(glint, highlight)
+    stroke(crease, 1.5, seam)
     # Cross the grey cloth strips over the calf, clear of the ankle hinge.
     panel(shin([(0.16, 5), (0.27, 0.1), (0.16, -5), (0.48, -5),
                 (0.61, 4.6)]), (65, 61, 59))

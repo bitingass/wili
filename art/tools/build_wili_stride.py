@@ -15,9 +15,11 @@ from zipfile import ZipFile
 
 import build_wili_run_perspective as run
 from wili_build_bin import parse_build_bin, serialize_build_bin
+from wili_front_recovery import _float32, _recover_mesh, _RECOVERY
 from wili_mantle import BASE_FRAME
 from wili_rear_waist import fit_waist
 from wili_sheathe import add_sheathe
+from wili_short_hem import WAIST, shorten
 from wili_view_spacing import fit_front_toes, fit_guard_spacing, fit_rear_spacing
 from wili_run_front import LEG_CUSTOM_ANKLE_Y, _det2, _make_bone_matrix, _make_trs, _smoothstep
 from wili_stance import GROUND, _pair
@@ -180,10 +182,26 @@ class Poses:
             part["frame"] = lookup[key]
 
 
+def _panel_source(vertices, frame):
+    """Restore the two original corner pins used to generate the moving hem.
+
+    The short cut was applied *after* the stride bake. Its waist row still
+    encodes the untrimmed width and the frame bounds retain the old length.
+    Keep all the original mantle and seam vertices for the full pose check.
+    """
+    waist = [p for p in vertices if p[1] == WAIST]
+    edge = min(p[4] for p in vertices if p[1] > WAIST)
+    # Recover the original four-decimal pin before rounding to BILD float32.
+    y = round(frame["y"] + frame["h"] / 2, 4)
+    pins = {p[3]: p[0] for p in (min(waist), max(waist))}
+    return _float32((pins[p[3]], y, *p[2:]) if p[4] == edge and p[3] in pins else p
+                    for p in vertices)
+
+
 class StrideCheck:
     """Validate each compiled mesh against its source and actual stride phase.
 
-    Resolve the original drawing from the unchanged UV origin or the
+    Resolve the original drawing from the containing UV tile or the
     upper mantle. This keeps sleeve and ankle checks independent of the
     order in which the stride frames were added to the build.
     """
@@ -194,6 +212,7 @@ class StrideCheck:
         self.frames = {}
         self.used = {}
         self.source = {}
+        self.short_hem = False
         for symbol in self.build["symbols"]:
             name = symbol["name"]
             if name not in FIRST:
@@ -204,6 +223,13 @@ class StrideCheck:
                     self.frames[name, fid] = a
                 elif (BASE_FRAME.get(fid, fid) in (0, 6) if name == "torso" else 20 <= fid <= 25):
                     self.source[name, self._registration(name, a)] = a
+                    if name == "torso" and fid == 0:
+                        end = max(p[1] for p in _vertices(self.build, a))
+                        self.short_hem = end < a["y"] + a["h"]/2 - .01
+        # The rolling boot samples inside its tile instead of starting at
+        # the corner of the original UV quad. Older banks retain that corner.
+        self.recovery = any((name, self._registration(name, a)) not in self.source
+                            for (name, _), a in self.frames.items() if name == "foot")
 
     def _registration(self, name, frame):
         vs = _vertices(self.build, frame)
@@ -222,8 +248,21 @@ class StrideCheck:
                 continue
             if key not in self.used:
                 frame = self.frames[key]
-                src = self.source[name, self._registration(name, frame)]
-                expected = stride_mesh(name, src["frame"], _vertices(self.build, src), facing, phase, amount)
+                turning = self.recovery and facing == 8 and phase in _RECOVERY and name != "torso"
+                if turning and name == "foot":
+                    # The turn uses only the interior of foot:21. Recompute
+                    # the entire cropped UV mesh below before accepting it.
+                    src = next(a for (n, _), a in self.source.items() if n == name and a["frame"] == 21)
+                else:
+                    src = self.source[name, self._registration(name, frame)]
+                vertices = _vertices(self.build, src)
+                if self.short_hem and name == "torso":
+                    vertices = _panel_source(vertices, src)
+                expected = stride_mesh(name, src["frame"], vertices, facing, phase, amount)
+                if self.short_hem and name == "torso":
+                    expected = shorten(_float32(expected))
+                elif turning:
+                    expected = _recover_mesh(name, expected, phase, part["matrix"][3])
                 actual = _vertices(self.build, frame)
                 if len(expected) != len(actual) or any(
                         math.dist(p, q) > 1e-5 for p, q in zip(expected, actual)):
