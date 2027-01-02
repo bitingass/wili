@@ -227,8 +227,8 @@ end
 AddStategraphPostInit("wilson", UseScimitarAttack)
 AddStategraphPostInit("wilson_client", UseScimitarAttack)
 
--- Skip Wili's ordinary scratching/kicking fidget after the native selector.
--- Special-condition idles and the original timeout/royalty logic still run.
+-- Keep Wili's current stance through scratching, kicking and sanity fidgets.
+-- Wilson still selects hunger, temperature, grogginess and royalty reactions.
 AddStategraphPostInit("wilson", function(sg)
     local state = sg.states.funnyidle
     if state == nil then return end
@@ -238,7 +238,7 @@ AddStategraphPostInit("wilson", function(sg)
             and inst.AnimState:GetCurrentAnimationFrame() or nil
         old_onenter(inst, ...)
         if inst.prefab == "wili" and inst.sg.currentstate == state
-            and inst.AnimState:IsCurrentAnimation("idle_inaction") then
+            and (inst.sg.statemem.wili_skip_fidget or inst.AnimState:IsCurrentAnimation("idle_inaction")) then
             inst.sg:GoToState("idle")
             if frame ~= nil and BodyFit.is_idle_loop(inst.AnimState) then
                 inst.AnimState:SetFrame(frame)
@@ -474,6 +474,194 @@ end
 
 AddPrefabPostInit("flower", PreventWiliFlowerSanity)
 AddPrefabPostInit("flower_rose", PreventWiliFlowerSanity)
+
+-- Hide equipment by symbol. Wilson's body layers also contain hands,
+-- weapons and the head in some clips. Keep these hooks in the entry
+-- script so existing Workshop installs need no additional module.
+do
+    local function refresh_head(inst, data)
+        if data and data.eslot and data.eslot ~= GLOBAL.EQUIPSLOTS.HEAD then return end
+        local inv = inst.components.inventory
+        local hat = inv and inv:GetEquippedItem(GLOBAL.EQUIPSLOTS.HEAD)
+        local armored = hat and (hat.components.armor or hat:HasTag("armor"))
+        local fullhelm = hat and hat:HasTag("fullhelm_hat")
+        local anim = inst.AnimState
+
+        -- Equipping or removing a hat clears headbase_hat between flame
+        -- frames. A few bare-head clips also draw that symbol on HEAD.
+        -- Leave non-armour full-face cosmetics (e.g. pumpkinhat) alone.
+        if fullhelm and not armored then return end
+        if inst._wili_flame_active then
+            local build, source = anim:GetSymbolOverride("headbase")
+            if build and source then anim:OverrideSymbol("headbase_hat", build, source) end
+        elseif fullhelm then
+            anim:ClearOverrideSymbol("headbase_hat")
+        end
+        if not armored then return end
+
+        -- Use the game's bare-head layers without invoking the item's unequip
+        -- callback. This leaves its protection, durability and set bonus intact.
+        anim:Hide("HAT")
+        anim:Hide("HAIR_HAT")
+        anim:Show("HAIR_NOHAT")
+        anim:Show("HAIR")
+        anim:Show("HEAD")
+        anim:Hide("HEAD_HAT")
+        anim:Hide("HEAD_HAT_NOHELM")
+        anim:Hide("HEAD_HAT_HELM")
+        if fullhelm then
+            anim:UseHeadHatExchange(false)
+            anim:ShowSymbol("face")
+            anim:ShowSymbol("swap_face")
+            anim:ShowSymbol("beard")
+            anim:ShowSymbol("cheeks")
+        end
+    end
+
+    local function update_shell(inst)
+        -- During the hide action the shell replaces most of the character.
+        if inst._wili_tall_pack or (inst.sg and inst.sg:HasStateTag("shell")) then
+            inst.AnimState:ShowSymbol("swap_body_tall")
+        else
+            inst.AnimState:HideSymbol("swap_body_tall")
+        end
+    end
+
+    local function worn_pack(inv)
+        -- Slot extensions can move a backpack out of the body slot.
+        for _, item in pairs(inv.equipslots) do
+            if item:HasTag("backpack") then return item end
+        end
+    end
+
+    -- With extra slots, equipping or removing armour/amulets can overwrite
+    -- the pack's symbols. Repair only lost bindings, without re-equipping
+    -- the container or restarting skin effects.
+    local pack_builds = {
+        backpack = "swap_backpack", piggyback = "swap_piggyback",
+        krampus_sack = "swap_krampus_sack", icepack = "swap_icepack",
+        spicepack = "swap_chefpack", seedpouch = "seedpouch", candybag = "candybag",
+    }
+
+    local function matches(value, name)
+        return value == name or (type(value) == "number" and type(name) == "string" and value == GLOBAL.hash(name))
+    end
+
+    local function restore_symbol(anim, pack, symbol, build, skin, source)
+        source = source or symbol
+        local current, part = anim:GetSymbolOverride(symbol)
+        if matches(current, skin or build) and matches(part, source) then return end
+        if skin then
+            anim:OverrideItemSkinSymbol(symbol, skin, source, pack.GUID, build)
+        else
+            anim:OverrideSymbol(symbol, build, source)
+        end
+    end
+
+    local function refresh(inst, data)
+        local inv = inst.components.inventory
+        local heavy = inv and inv:IsHeavyLifting()
+        local pack = inv and not heavy and worn_pack(inv)
+        local build = pack and pack_builds[pack.prefab]
+        local show_body = heavy or build
+        local show_accessory = pack
+        inst._wili_tall_pack = nil
+        if build then
+            local skin = pack.prefab ~= "candybag" and pack:GetSkinBuild()
+            restore_symbol(inst.AnimState, pack, "swap_body", build, skin)
+            if pack.prefab == "backpack" or pack.prefab == "piggyback" then
+                -- These only bind swap_body. A separate vest can own backpack.
+                show_accessory = not inst.AnimState:GetSymbolOverride("backpack")
+            else
+                restore_symbol(inst.AnimState, pack, "backpack", build, skin)
+            end
+        elseif pack then
+            -- More Equip Slots binds a modded pack to the tall symbol, with
+            -- the armour, clothing or amulet on the ordinary body symbol.
+            local anim = inst.AnimState
+            if inv:GetEquippedItem(GLOBAL.EQUIPSLOTS.BODY) == pack and anim:GetSymbolOverride("swap_body_tall") then
+                inst._wili_tall_pack = true
+            else
+                -- Without that renderer only trust a binding recorded on
+                -- this pack's own equip event, before other slots can replace it.
+                if data and data.item == pack then
+                    local atlas, part = anim:GetSymbolOverride("swap_body")
+                    local changed = atlas ~= inst._wili_hidden_build or part ~= inst._wili_hidden_part
+                    inst._wili_pack_symbol = changed and atlas and part and { guid = pack.GUID, build = atlas, source = part }
+                end
+                local saved = inst._wili_pack_symbol
+                if saved and saved.guid == pack.GUID then
+                    restore_symbol(anim, pack, "swap_body", saved.build, nil, saved.source)
+                    show_body = true
+                end
+            end
+        elseif not heavy then
+            inst._wili_pack_symbol = nil
+            -- A pack with no body art of its own can leave the old armour binding intact.
+            inst._wili_hidden_build, inst._wili_hidden_part = inst.AnimState:GetSymbolOverride("swap_body")
+        end
+        if show_body then
+            inst.AnimState:ShowSymbol("swap_body")
+        else
+            inst.AnimState:HideSymbol("swap_body")
+        end
+        if show_accessory then
+            inst.AnimState:ShowSymbol("backpack")
+        else
+            inst.AnimState:HideSymbol("backpack")
+        end
+        update_shell(inst)
+        refresh_head(inst, data)
+    end
+
+    local function on_state(inst)
+        local sg = inst.sg
+        if sg and (sg:HasStateTag("shell") or (sg.lasttags and sg.lasttags.shell)) then
+            update_shell(inst)
+        end
+    end
+
+    AddPrefabPostInit("wili", function(inst)
+        -- Match both puffed cheeks to the mask, preserving the ink and alpha.
+        -- Tint the symbol only. Some eating clips also put eyes on its layer.
+        if inst.AnimState.SetSymbolMultColour then
+            inst.AnimState:SetSymbolMultColour("cheeks", 50 / 253, 52 / 241, 54 / 232, 1)
+        end
+
+        -- The authoritative AnimState replicates these flags to all observers.
+        if not GLOBAL.TheWorld.ismastersim then return end
+        inst:ListenForEvent("equip", refresh)
+        inst:ListenForEvent("unequip", refresh)
+        inst:ListenForEvent("refreshinventory", refresh)
+        inst:ListenForEvent("ms_respawnedfromghost", refresh)
+        inst:ListenForEvent("newstate", on_state)
+        refresh(inst)
+    end)
+
+    -- These armour prefabs create local follower sprites on each rendering
+    -- machine. Leave the network entity, colour sync and gameplay effects alone.
+    local function hide_armor_fx(inst)
+        if GLOBAL.TheNet:IsDedicated() then return end
+        local method = GLOBAL.TheWorld.ismastersim and "AttachToOwner" or "OnEntityReplicated"
+        local attach = inst[method]
+        if not attach then return end
+        inst[method] = function(self, ...)
+            attach(self, ...)
+            local owner = self.entity:GetParent()
+            if owner and owner.prefab == "wili" and self.fx then
+                for _, part in ipairs(self.fx) do
+                    part:Hide()
+                end
+            end
+        end
+    end
+
+    for _, name in ipairs({ "armor_voidcloth_fx", "armorwagpunk_fx",
+        "armor_lunarplant_glow_fx", "armor_lunarplant_husk_glow_fx",
+        "lunarplanthat_fx", "voidclothhat_fx", "wagpunkhat_fx" }) do
+        AddPrefabPostInit(name, hide_armor_fx)
+    end
+end
 
 local Solitary = require "wili_solitary"
 AddPrefabPostInit("wili", Solitary.install)

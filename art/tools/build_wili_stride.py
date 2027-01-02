@@ -16,23 +16,33 @@ from zipfile import ZipFile
 import build_wili_run_perspective as run
 from wili_build_bin import parse_build_bin, serialize_build_bin
 from wili_mantle import BASE_FRAME
+from wili_rear_waist import fit_waist
+from wili_sheathe import add_sheathe
+from wili_view_spacing import fit_front_toes, fit_guard_spacing, fit_rear_spacing
 from wili_run_front import LEG_CUSTOM_ANKLE_Y, _det2, _make_bone_matrix, _make_trs, _smoothstep
 from wili_stance import GROUND, _pair
-from wili_stride_mesh import STRIDE_STRENGTH, stride_mesh
+from wili_stride_mesh import stride_mesh
 
-# The two feet are ten frames apart. Hold the sole through contact (6..9)
-# while the hips pass over it. The swing foot travels mostly in depth.
-HEIGHT = (11.9, 13.1, 14.6, 15.6, 14.8, 10.7, 0., 0., 0., 0.,
-          8.1, 16.3, 21.75, 23.85, 23.35, 21.1, 17.4, 13.6, 11.5, 11.1)
-TRACK = (0., .05, .28, .6, .8, .64, .35, .35, .35, .35,
-         .65, 1., 1.2, 1.35, 1.25, 1.05, .78, .39, .12, 0.)
-HEEL = (.23, .18, .12, .06, .04, .02, 0., 0., 0., 0.,
-        .08, .22, .43, .61, .70, .69, .63, .52, .40, .30)
-BANK = (.45, .55, .62, .6, .42, .15, 0., 0., 0., 0.,
-        -.55, -1.28, -1.90, -2.15, -2.08, -1.62, -1.16, -.65, -.27, .15)
+# The two feet are ten frames apart. These heights are measured from
+# the sole, independent of the pitch or drawing of the boot. Keep the
+# contact frames 6..9 and pull the heel up immediately after toe-off.
+HEIGHT = (11.9, 13.7, 15.45, 16.25, 15.35, 10.65, 0., 0., 0., 0.,
+          11.75, 21.6, 27.1, 28.2, 25.85, 21.1, 15.35, 11.45, 9.8, 10.25)
+
+# The ankle drops as weight settles, then lifts off the fixed toe.
+# Flex in the direction of travel, with no lateral rotation or drift.
+BOOT_HEIGHT = {5: .975, 6: 1.025, 7: .855, 8: 1.062, 9: 1.235,
+               10: 1.15, 11: 1.04, 12: .965, 13: .93, 14: .96}
+HIP_DROP = {7: 2.25, 8: .85, 9: -.35}
+# Measure from the character centre, independent of how the front and
+# back artists registered the ankle within the boot. Keep the support
+# foot fixed, then draw it back under the body as the other leg loads.
+TRACK = (11.10, 11.22, 11.40, 11.65, 11.86, 12.02, 12.10, 12.10, 12.10, 12.10,
+         11.94, 11.69, 11.52, 11.40, 11.32, 11.20, 10.98, 10.80, 10.77, 10.93)
 TRANSFER = {8: (0., 0., 0., 0., -.68, -2.12, -1.48, 0., -.12, -.09),
             2: (0., 0., 0., 0., -.32, -1.38, -1.05, .32, 0., -.14)}
 WEIGHT = (0., 0., 0., 0., .08, .30, .6, .95, .8, .3)
+RUN_LEG_WIDTH = 1.15
 FIRST = {"leg": 32, "foot": 32, "torso": 164}
 
 
@@ -51,18 +61,20 @@ def _samples(clip):
     return [(0, w) for w in weights]
 
 
-def _bind(leg, foot):
+def _bind(leg, foot, amount=1.):
     lm, fm = leg["matrix"], foot["matrix"]
     length = LEG_CUSTOM_ANKLE_Y.get(leg["frame"], 39.5)
-    lm[:4] = _make_bone_matrix(lm[4:6], fm[4:6], math.hypot(*lm[:2]),
+    # Ease width with the stride. Only the transverse axis changes, so the
+    # hip, ankle and boot stay registered throughout the contact phase.
+    width = math.hypot(*lm[:2]) * (1. + (RUN_LEG_WIDTH - 1.) * amount)
+    lm[:4] = _make_bone_matrix(lm[4:6], fm[4:6], width,
                                length, _det2(lm), .50, 1.25)[:4]
 
 
 def _stride(loop, names):
     facing = loop["facing"]
     frames = loop["frames"]
-    # Capture planted x before replacing any matrices, including frame 6.
-    fixed = [_pair(frames[6+10*j], names, "foot")[j]["matrix"][4] for j in range(2)]
+    center = .77 if facing == 8 else -.84
     for i, frame in enumerate(frames):
         shift = TRANSFER[facing][i % 10]
         side = (-1 if i < 10 else 1) * WEIGHT[i % 10]
@@ -74,33 +86,46 @@ def _stride(loop, names):
                                             _pair(frame, names, "foot"), strict=True)):
             t, sign = (i + 10*j) % 20, 2*j - 1
             lm, fm = leg["matrix"], foot["matrix"]
-            lm[4] += side
+            x = center + sign * TRACK[t]
+            # Keep the knee over the instep instead of fanning the feet
+            # out from a narrow pelvis. The body still shifts above it.
+            lm[4] = x
             if facing != 2 or t != 6:
                 lm[5] += shift
-            lm[5] += {7: 1.05, 8: .42}.get(t, 0.)
-            x = fixed[j] if 6 <= t <= 9 else fm[4]
-            center = .98 if facing == 8 else .70
-            x += sign * (TRACK[t] + STRIDE_STRENGTH * (HEEL[t] + center))
-            sx = math.hypot(*fm[:2]) * {6: 1.015, 7: 1.04, 8: 1.015}.get(t, 1.)
-            sy = math.hypot(*fm[2:4]) * {7: .952, 8: .994, 9: 1.047}.get(t, 1.)
+            lm[5] += HIP_DROP.get(t, 0.)
+            sx = math.hypot(*fm[:2]) * {6: 1.005, 7: 1.04, 9: .985, 10: .99}.get(t, 1.)
+            sy = math.hypot(*fm[2:4]) * BOOT_HEIGHT.get(t, 1.)
             sole = 15.5 if foot["frame"] == 21 else 15.
             y = GROUND - HEIGHT[t] - sole * sy
-            fm[:6] = _make_trs(x, y, sx, sy, -sign * BANK[t] * STRIDE_STRENGTH, _det2(fm))
+            fm[:6] = _make_trs(x, y, sx, sy, 0., _det2(fm))
             _bind(leg, foot)
 
 
-def _transition(clip, names, old, new):
-    # Only phase-zero feet have a nonzero correction at this join. Ease its
-    # delta into each previously fitted pose, retaining the staggered guard.
-    for frame, (_, amount) in zip(clip["frames"], _samples(clip), strict=True):
-        if not amount:
-            continue
-        for leg, foot, start, end in zip(_pair(frame, names, "leg"), _pair(frame, names, "foot"),
-                                        old, new, strict=True):
-            m = foot["matrix"]
-            for k in range(6):
-                m[k] += (end[k] - start[k]) * amount
-            _bind(leg, foot)
+def _transition(clip, names, idle, old, new):
+    # Both views transition between their real stance and the same
+    # lateral path. Leave the guard's stagger and vertical timing intact.
+    hips = _pair(idle, names, "leg")
+    boots = _pair(idle, names, "foot")
+    end_hips = _pair(new, names, "leg")
+    end_boots = _pair(new, names, "foot")
+    # Keep the same spread on each transition frame even though the two
+    # perspective drawings change height at slightly different rates.
+    lateral = _samples(dict(clip, facing=8))
+    for frame, (_, amount), (_, t) in zip(clip["frames"], _samples(clip), lateral, strict=True):
+        for j, (leg, foot) in enumerate(zip(_pair(frame, names, "leg"),
+                                            _pair(frame, names, "foot"), strict=True)):
+            m, lm = foot["matrix"], leg["matrix"]
+            if not amount:
+                lm[:6] = hips[j]["matrix"][:6]
+                m[:6] = boots[j]["matrix"][:6]
+                continue
+            end = end_boots[j]["matrix"]
+            for k in (0, 1, 2, 3, 5):
+                m[k] += (end[k] - old[j][k]) * amount
+            m[2] += (1-amount) * boots[j]["matrix"][2]
+            m[4] = (1-t) * boots[j]["matrix"][4] + t * end[4]
+            lm[4] = (1-t) * hips[j]["matrix"][4] + t * end_hips[j]["matrix"][4]
+            _bind(leg, foot, amount)
 
 
 def _parts(clip, names):
@@ -207,6 +232,12 @@ class StrideCheck:
             if self.used[key][:3] != (facing, phase, amount):
                 raise ValueError(f"Wrong stride phase for {key} in {clip['name']}")
             part["frame"] = self.used[key][3]
+            if name == "foot" and amount == 1.:
+                m = part["matrix"]
+                sole = 15.5 if part["frame"] == 21 else 15.
+                clearance = GROUND - (m[5] + sole * m[3])
+                if abs(clearance - HEIGHT[phase]) > .001:
+                    raise ValueError(f"Incorrect sole height in {clip['name']} at phase {phase}")
 
 
 def build_archives(character, body, out):
@@ -215,10 +246,14 @@ def build_archives(character, body, out):
         build = parse_build_bin(z.read("build.bin"))
     poses = Poses(build)
     poses.clear_baked()
+    fit_waist(build)
     with ZipFile(body) as z:
         info = z.getinfo("anim.bin")
         bank = bytearray(z.read(info))
     _, lookup, _, names = run.index_clips(bank)
+    fit_rear_spacing(bank, lookup, names)
+    fit_guard_spacing(bank, lookup, names, True)
+    fit_front_toes(bank, lookup, names)
     for facing in run.TARGET_FACINGS:
         for family in ("carry", "weapon", "scimitar"):
             for suffix in ("", *run.HAT_SUFFIXES):
@@ -232,10 +267,11 @@ def build_archives(character, body, out):
                     raise ValueError("Use the original fitted body bank from v1.2.29")
                 old = [e["matrix"][:] for e in first]
                 _stride(loop, names)
-                new = [e["matrix"] for e in first]
+                idle_name = run._idle_clip_for_base(f"wili_{family}_run_loop") + suffix
+                idle = run._decode_clip_record(bank, lookup[idle_name, facing][0])["frames"][0]
                 for clip in (loop, load("pre"), load("pst")):
                     if clip is not loop:
-                        _transition(clip, names, old, new)
+                        _transition(clip, names, idle, old, loop["frames"][0])
                     poses.bake(clip, names)
                     start, stop = lookup[clip["name"], facing]
                     record = run._encode_clip_record(clip)
@@ -243,10 +279,19 @@ def build_archives(character, body, out):
                         raise ValueError("Run event, layer or duration changed")
                     bank[start:stop] = record
     out.mkdir(parents=True, exist_ok=True)
-    run._atomic_write_zip(out / "wili_body_fit.zip", info, bank)
+    run._atomic_write_zip(out / "wili_body_fit.zip", info, add_sheathe(bank))
     with ZipFile(out / "wili.zip", "w") as z:
         for entry, data in entries:
             z.writestr(entry, serialize_build_bin(build) if entry.filename == "build.bin" else data)
+    # The fallback scimitar bank uses a smaller rig and its own guard.
+    attack = character.with_name("wili_scimitar_attack.zip")
+    if attack.exists():
+        with ZipFile(attack) as z:
+            info = z.getinfo("anim.bin")
+            bank = bytearray(z.read(info))
+        _, lookup, _, names = run.index_clips(bank)
+        fit_guard_spacing(bank, lookup, names, False)
+        run._atomic_write_zip(out / attack.name, info, bank)
     print({name: len(ids) for name, ids in poses.ids.items()})
 
 

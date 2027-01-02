@@ -19,6 +19,7 @@ import build_wili_run_perspective as run
 from build_wili_stride import StrideCheck
 import wili_guard
 import wili_hat_fit
+import wili_sheathe
 from wili_action_legs import check_ankles, fit_legs
 from wili_action_upper import fit_upper
 from wili_free_arm import check_arm_joins, check_swing, sync_free_arm
@@ -26,6 +27,7 @@ from wili_grip import ATTACK_EDGES, check_grip, join_attack
 from wili_mantle import BASE_FRAME, FRONT_FRAMES, follow_sleeves
 from wili_run_front import _is_head_sym
 from wili_stance import refine_stance
+from wili_view_spacing import check_view_spacing
 from wili_stance_joins import check_front_idle, check_joins, join_actions, rest_changes
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -80,6 +82,34 @@ def _seat_side_head(clip, names, *, verify=False):
                 e["matrix"][5] += dy
 
 
+def _seat_eating_cheeks(clip, names, *, verify=False):
+    """Keep the puffed pair over the mask throughout head tilts."""
+    if clip["name"] not in {"eat", "float_eat", "feast_eat_pre", "feast_eat_loop", "feast_eat_pst"}:
+        return
+    for i, frame in enumerate(clip["frames"]):
+        parts = frame["elements"]
+        head = next((e for e in parts if names[e["symbol"]] == "headbase"), None)
+        if head is None or head["frame"] != 0:
+            continue
+        cheeks = [e["matrix"] for e in parts if names[e["symbol"]] == "cheeks"]
+        if len(cheeks) != 2:
+            continue
+        # The front mask spans pivot heights -16 to -7 in head space.
+        # Move the midpoint only, retaining the asymmetric chewing motion.
+        a, b, c, d, x, y = head["matrix"][:6]
+        dx = (cheeks[0][4] + cheeks[1][4]) * .5 - x
+        dy = (cheeks[0][5] + cheeks[1][5]) * .5 - y
+        height = (a * dy - b * dx) / (a * d - b * c)
+        shift = min(-7., max(-16., height)) - height
+        if abs(shift) < .001:
+            continue
+        if verify:
+            raise ValueError(f"Cheeks outside mask in {clip['name']} ({clip['facing']}) #{i}")
+        for matrix in cheeks:
+            matrix[4] += c * shift
+            matrix[5] += d * shift
+
+
 def _guard_mantle(clip, names, *, verify=False):
     """Keep the blade shoulder under the front mantle, including mid-spin."""
     if not clip["name"].startswith("wili_scimitar_"):
@@ -130,7 +160,11 @@ def verify_actions(folder):
 
         if filename == BODY and not wili_hat_fit.is_fitted(data, lookup, names):
             raise ValueError("Unfitted hat anchors in " + filename)
+        if filename == BODY:
+            wili_sheathe.check_sheathe(read, names)
         check_joins(read, names, filename == BODY)
+        if stride.frames:
+            check_view_spacing(read, names, filename == BODY)
         wili_guard.check_guard(read, names, filename == BODY, run.HAT_SUFFIXES)
         rests = {}
         for name, facing, start, stop in spans:
@@ -142,6 +176,7 @@ def verify_actions(folder):
                     stride.resolve(clip, names)
                     count["stride_records"] += 1
                 _seat_side_head(clip, names, verify=True)
+                _seat_eating_cheeks(clip, names, verify=True)
             _guard_mantle(clip, names, verify=True)
             follow_sleeves(clip, names, verify=True)
             count["records"] += 1
@@ -200,6 +235,7 @@ def patch_bank(data, body):
     def store(clip):
         if body:
             _seat_side_head(clip, names)
+            _seat_eating_cheeks(clip, names)
         _guard_mantle(clip, names)
         follow_sleeves(clip, names)
         key = clip["name"], clip["facing"]
@@ -257,7 +293,7 @@ def patch_bank(data, body):
     for (name, facing), clip in guards.items():
         wili_guard.fit_guard(clip, names, run._split_hat_variant(name)[0], targets[facing])
         store(clip)
-    return bytes(out), stats
+    return bytes(wili_sheathe.add_sheathe(out) if body else out), stats
 
 
 def patch_archive(src, dst):

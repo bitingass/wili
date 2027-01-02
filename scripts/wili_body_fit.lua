@@ -259,6 +259,13 @@ local function idle_loop(inst)
     return "idle_loop" .. suffix
 end
 
+-- Wilson starts a sanity pose with Play(pre) + Push(loop), or queues
+-- both clips behind a recovery. Keep just one equipment-aware idle.
+local MIND_IDLE = {
+    idle_sanity_pre = "pre", idle_sanity_loop = "loop",
+    idle_lunacy_pre = "pre", idle_lunacy_loop = "loop",
+}
+
 -- Server item_out starts AFTER the hand slot is filled. A ground pickup of
 -- a scimitar queues its recovery before the inventory accepts the item, while
 -- picking up other items while already holding a scimitar keeps the blade in
@@ -286,6 +293,77 @@ local function draw_inventory(inst)
     if inv and not inv:IsHeavyLifting() and not (rider and rider:IsRiding())
         and not (inst.IsChannelCasting and inst:IsChannelCasting()) then
         return inv
+    end
+end
+
+-- Wilson passes the removed item to item_in after clearing the hand slot.
+-- Its first five frames use a private blade slot so an interrupt can never
+-- clear a newly equipped item's swap_object.
+local SHEATHE = "wili_scimitar_item_in"
+local SHEATHE_BLADE = "wili_sheathe_blade"
+local function can_sheathe(inst, item)
+    if tracked[inst.AnimState] and is_guard_weapon(item) and item:IsValid() and item.GetWiliBladeBuild then
+        local inv = draw_inventory(inst)
+        return inv and not inv:GetEquippedItem(EQUIPSLOTS.HANDS)
+    end
+end
+
+local function set_blade(anim, item)
+    if item then
+        local build, symbol, light = item:GetWiliBladeBuild()
+        anim:OverrideSymbol(SHEATHE_BLADE, build, symbol)
+        anim:SetSymbolLightOverride(SHEATHE_BLADE, light)
+    else
+        anim:ClearOverrideSymbol(SHEATHE_BLADE)
+        anim:SetSymbolLightOverride(SHEATHE_BLADE, 0)
+    end
+end
+
+-- An instant right click clears the hand before the queued SG event.
+-- Bridge that interval only after a successful unequip from guard/draw.
+local function prime_sheathe(inst, data)
+    local act = data and data.action
+    if not (act and act.action == ACTIONS.UNEQUIP and act.AddSuccessAction and is_guard_weapon(act.invobject)) then return end
+    local anim, sg, item = inst.AnimState, inst.sg, act.invobject
+    if not (sg and sg:HasStateTag("idle") and (is_guard_loop(anim) or anim:IsCurrentAnimation(DRAW.item_out))) then
+        return
+    end
+    local mem = sg.statemem
+    act:AddSuccessAction(function()
+        if sg.statemem ~= mem or not can_sheathe(inst, item) then return end
+        local st = tracked[anim]
+        st.primed_blade = item
+        set_blade(anim, item)
+        anim:PlayAnimation(SHEATHE, false)
+        -- An interrupt can prevent the queued event reaching item_in.
+        inst:DoTaskInTime(FRAMES, function()
+            if st.primed_blade == item then
+                st.primed_blade = nil
+                set_blade(anim, nil)
+                if sg.statemem == mem and anim:IsCurrentAnimation(SHEATHE) then
+                    anim:PlayAnimation("idle_loop", true)
+                end
+            end
+        end)
+    end)
+end
+
+local function install_sheathe(state)
+    if not (state and state.onenter) then return end
+    local enter, leave = state.onenter, state.onexit
+    state.onenter = function(inst, item, ...)
+        if can_sheathe(inst, item) then
+            local anim = inst.AnimState
+            local st = tracked[anim]
+            inst.sg.statemem.wili_sheathe = true
+            if st.primed_blade ~= item then set_blade(anim, item) end
+            st.primed_blade = nil
+        end
+        return enter(inst, item, ...)
+    end
+    state.onexit = function(inst, ...)
+        if inst.sg.statemem.wili_sheathe then set_blade(inst.AnimState, nil) end
+        if leave then return leave(inst, ...) end
     end
 end
 
@@ -528,7 +606,21 @@ local function install_anim_hooks(anim)
         local st = tracked[self]
         if st ~= nil then
             local sg = st.owner.sg
+            if MIND_IDLE[clip] and sg and sg.currentstate and sg.currentstate.name == "idle" then
+                return self:PlayAnimation("idle_loop", true)
+            end
+            -- The same sanity fidget is used during Charlie's arena teleport.
+            -- Only skip the random idle, letting the SG restore the saved frame.
+            if (clip == "idle_inaction_sanity" or clip == "idle_inaction_lunacy")
+                and sg and sg.currentstate and sg.currentstate.name == "funnyidle" then
+                sg.statemem.wili_skip_fidget = true
+                return
+            end
             if sg and sg.statemem then sg.statemem.wili_queued_idle = nil end
+            if clip == "item_in" and sg and sg.statemem and sg.statemem.wili_sheathe then
+                if self:IsCurrentAnimation(SHEATHE) then return end
+                clip = SHEATHE
+            end
             clip = held_attack(st.owner, clip)
             if clip == "idle_loop" then clip = idle_loop(st.owner) or clip end
             sync_bank_for_clip(self, st, clip, true)
@@ -581,6 +673,11 @@ local function install_anim_hooks(anim)
         cls.PushAnimation = function(self, clip, ...)
             local st = tracked[self]
             if st ~= nil then
+                local sg = st.owner.sg
+                if MIND_IDLE[clip] and sg and sg.currentstate and sg.currentstate.name == "idle" then
+                    if MIND_IDLE[clip] == "pre" or sg.statemem.wili_idle_loop then return end
+                    return self:PushAnimation("idle_loop", true)
+                end
                 clip = held_attack(st.owner, clip)
                 if clip == "idle_loop" then
                     local chosen = idle_loop(st.owner)
@@ -674,6 +771,7 @@ local function common_init(inst)
 end
 
 local function master_init(inst)
+    inst:ListenForEvent("performaction", prime_sheathe)
     -- Revival and skin refresh both call this public player hook. Let native
     -- ghost, mount and other special skins keep any bank the game selected,
     -- and preserve an active custom-clip fallback until that clip finishes.
@@ -749,6 +847,7 @@ local function install(sg)
     restore_chair_animation(sg.states.sit_jumpoff, "sit_jump_off")
     restore_chair_animation(sg.states.stop_sitting_pst, "sit_off_pst")
     preserve_scimitar_run_footstep(sg.states.run)
+    install_sheathe(sg.states.item_in)
 end
 
 local function is_player_bank(bank)

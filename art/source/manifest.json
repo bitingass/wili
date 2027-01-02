@@ -6,7 +6,7 @@
       "archive": "anim/wili.zip",
       "source": "anim/wili",
       "frames": 569,
-      "runtime_sha256": "9b4f0a6f90e9cc8140c56cf1d1a239a25515e503623a309163ae5140b244d4c0",
+      "runtime_sha256": "cafdda05d76499958ba5a05b1b4be3716afd1376505273550190ae55646b47b2",
       "source_archive": "anim/wili/wili_drape.zip",
       "head_scale": 0.855,
       "hide_hairpigtails": true
@@ -181,7 +181,7 @@
     {
       "archive": "anim/wili_scimitar_attack.zip",
       "source": "anim/wili_scimitar_attack/anim.bin",
-      "runtime_sha256": "ab471a720007f3b4ce11e3c76b1de19f726f470c4736101e86293d5423bdbab6",
+      "runtime_sha256": "3442c814a28ecfc78205e7f2b526fb6735ea58fabda01f1d17e0d053cde8dcb1",
       "clips": [
         "wili_scimitar_atk",
         "wili_scimitar_atk_pre",
@@ -199,7 +199,7 @@
   "blink_afterimage": {
     "archive": "anim/wili_blink_afterimage.zip",
     "builder": "art/tools/build_blink_afterimage.py",
-    "runtime_sha256": "009490478ccb7beecc43b85c521572eb644313ec0f992b39ef915ca3edf82bb9"
+    "runtime_sha256": "b588c9b14b49a6016eb4730cf7889f35c5060835d399d9a398ff798939dda106"
   },
   "eclipse_shiv": {
     "archive": "anim/wili_eclipse_shiv.zip",
@@ -210,7 +210,7 @@
     "archive": "anim/wili_body_fit.zip",
     "builder": "art/tools/build_wili_body_fit.py",
     "recipe": "anim/wili_body_fit/recipe.json",
-    "runtime_sha256": "5ea49da45528fdeabb6ef884ca5d64e37b44407b50e0759168f98937879536f6",
+    "runtime_sha256": "c66740953388922c6376929b929196bde9782256ea32de2d74188b10f9ad43e6",
     "body_scale": 1.1,
     "head_scale": 1.0,
     "weapon_scale": 1.0,

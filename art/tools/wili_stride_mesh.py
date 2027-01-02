@@ -5,20 +5,22 @@ shoulder mesh and belt stay pinned as the hem follows the moving legs.
 """
 import math
 
+from wili_rear_waist import waist_offset
 from wili_mantle import BASE_FRAME, _strip
 
 STRIDE_STRENGTH = .90
 
 # Sample the twenty-frame cycle without retiming the arms or body. The knee
 # travels mostly in depth. Sideways travel stays small even on compression.
-_KNEE = (.05, .15, .24, .27, .17, .02, -.18, .12, .02, -.07,
-         -.12, -.08, .01, .06, .09, .07, .03, -.02, -.06, -.04)
-_COMPRESSION = (.25, .45, .62, .75, .55, .04, -.46, 1., .48, -.60,
-                -.45, -.12, .12, .30, .35, .36, .35, .32, .32, .26)
+_COMPRESSION = (.25, .45, .62, .75, .55, .04, -.62, 1., .32, -.70,
+                -.45, .12, .48, .60, .42, .24, .07, -.08, .06, .20)
 _DEPTH = (.64, .82, .97, 1., .98, .82, .55, .29, .03, -.23,
           -.54, -.79, -.95, -1., -.97, -.76, -.48, -.20, .04, .32)
 _PRESS = {6: .10, 7: 1., 8: .50}
-_RELEASE = {8: .22, 9: 1., 10: .70, 11: .28}
+_RELEASE = {8: .48, 9: 1., 10: .80, 11: .42, 12: .12}
+# Fold the cuff down on impact, then draw it up as the heel comes off.
+# Apply this along the leg axis, tapering to zero at both joints.
+_CUFF_TRAVEL = {6: -.55, 7: 1.05, 8: .35, 9: -1.1, 10: -.95, 11: -.35}
 
 
 def _leg(x, y, frame, facing, phase, strength, joints):
@@ -28,22 +30,35 @@ def _leg(x, y, frame, facing, phase, strength, joints):
         return x, y
     fold = min(y / knee, (ankle-y) / (ankle-knee))
     shin = min(1., (ankle-y) / (ankle-cuff), y / knee)
-    band = min(y / cuff, (ankle-y) / (ankle-cuff))
     depth = _DEPTH[phase] * (1 if facing == 8 else -1)
-    flex = _KNEE[phase] * (1.07 if facing == 2 else .85 if frame == 20 else 1.)
     load = _COMPRESSION[phase] * (.46 if frame == 20 else .84 if frame == 23 else 1.)
-    # Centre the pressure fold on the painted gaiter, just off the bone axis.
-    offset = flex * (.80*fold + .20*shin)
+    # The outside fold of the raised knee and the two loose gaiter
+    # corners sit left of the shin axis in the shared artwork. Register
+    # each row about its actual silhouette before expanding in depth.
+    bias = {12: .62, 17: .5, knee: 1.03 if frame == 20 else .5,
+            knee+2.5: .96, cuff: .54, cuff+3: 1.1, ankle-3: .3}.get(y, 0.)
     breadth = .095*depth + .090*load
-    nx = x - offset*strength + (x+.55)*shin*breadth*strength + .13*band*strength
-    slope = -flex * (.032 if frame == 20 else .041)
-    ny = y + strength * (load*2.75*(.55*shin + .45*fold) + max(-6., min(6., x))*slope*band)
+    nx = (x + bias*strength/STRIDE_STRENGTH) * (1 + shin*breadth*strength)
+    ny = y + strength * (load * 2.75 * (.55*shin + .45*fold)
+                         + _CUFF_TRAVEL.get(phase, 0.) * shin)
     return nx, ny
+
+
+# Centre offsets at the throat, vamp and toe of each drawing. The
+# front toe projects over two units outside its collar in the raw UVs.
+_BOOT_INSET = {
+    20: (.32, .76, 1.20, 1.72, 2.34, 2.26, 2.05),
+    21: (.32, .76, 1.20, 1.72, 2.49, 2.77, 3.14),
+    22: (.31, .35, .27, .86, 1.17, .91, .73),
+    23: (.67, .85, 1.0, .98, 1.43, 1.40, 1.53),
+    24: (.74, 1.35, 1.49, 1.35, 1.50, 1.63, 1.67),
+    25: (.3, .2, .05, .40, .84, .93, .84),
+}
 
 
 def _boot(x, y, frame, facing, phase, strength, bottom):
     """Spread the ball under load, roll onto the toe, then reveal the sole."""
-    if y <= 0:
+    if y < 0:
         return x, y
     front = facing == 8
     depth = _DEPTH[phase] * (1 if front else -1)
@@ -51,22 +66,25 @@ def _boot(x, y, frame, facing, phase, strength, bottom):
     roll = _RELEASE.get(phase, 0.)
     breadth = ((.119 if front else .152)*max(0., depth) + .066*min(0., depth)
                + .090*load + (.032 if front else -.028)*roll)
-    pitch = .72*load - roll
+    pitch = .85*load - (1.60 if front else 1.85)*roll
     if not front and 10 <= phase <= 16:
         pitch -= 1.48 * max(0., depth)
     elif front and phase <= 5:
         pitch += .58 * depth
 
-    # Each sole drawing has a different centre. Leave the collar pinned and
-    # taper pitch back to zero on the contact line.
-    if front:
-        centre, edge = 1.13 + .34*max(0., depth), 1.3
-    else:
-        centre, edge = {22: .55, 23: .86, 24: 1.27, 25: .10}[frame], 1.9
+    # Keep the flat of the sole and the boot opening on the same axis.
+    inset = dict(zip((0., 2.5, 5., 7., 11., 13.5, bottom), _BOOT_INSET[frame]))
     ball = min(1., y/7.)
     bow = min(ball, max(0., (bottom-y)/(bottom-7.)))
-    nx = x + strength*ball*((x-edge)*breadth + centre*min(1., y/bottom*1.22))
-    return nx, y + strength*pitch*bow
+    nx = (x + inset.get(y, 0.) * strength/STRIDE_STRENGTH) * (1 + ball*breadth*strength)
+    # Level the slanted front binding a little as well. Preserve the
+    # underside of a planted sole and the angle of the ankle joint.
+    slope = {2.5: -.08, 5.: -.15, 7.: -.14, 11.: -.07}.get(y, 0.) if front else 0.
+    # Only the middle of the toe carries weight on the last grounded
+    # frame. Curl the edges of the sole up evenly about the shin axis.
+    edge = min(1., (max(0., abs(nx)-3.)/6.)**2)
+    curl = roll * edge * min(1., y/bottom)**2
+    return nx, y + strength*(pitch*bow + slope*max(-6., min(6., nx)) - 1.25*curl)
 
 
 def _limb_mesh(symbol, frame, vertices, facing, phase, strength):
@@ -85,7 +103,12 @@ def _limb_mesh(symbol, frame, vertices, facing, phase, strength):
         bend, pins = _leg, joints
     else:
         sole = 15.5 if frame == 21 else 15.
-        xs = (left, 0, right)
+        xs = (left, -7, 0., 7, right) if facing == 8 else (left, 0., right)
+        if phase in _RELEASE:
+            # Extra columns around the centre of the painted toe carry
+            # the curved contact edge without distorting the boot upper.
+            toe = -_BOOT_INSET[frame][-1]
+            xs = (left, toe-8, toe-2.5, toe+2.5, toe+8, right)
         ys = (top, -4, 0, 2.5, 5., 7., 11., 13.5, sole, bottom)
         bend, pins = _boot, sole
 
@@ -137,15 +160,21 @@ def _torso_mesh(vertices, rear, phase, lift):
         else:
             raise ValueError("Torso triangle crosses the mantle seam")
     top = sorted(p for p in panel if p[1] == -14)
-    left, right = sorted(p for p in panel if p[1] > -14)
+    end = max(p[1] for p in panel)
+    bottom = sorted(p for p in panel if p[1] == end)
+    left, right = bottom[0], bottom[-1]
     seam = top[0]
     rows = [top]
-    for y in (1.5, 9, 18, 27, 36, left[1]):
+    heights = (1.5, 9, 18, 27, 36, end)
+    for y in ((-9,) + heights if rear else heights):
         row = []
         for x in (left[0], -32, -25, -20, -15, -10, -5, 0, 5, 10, 15, 20, 25, 32, right[0]):
             u = left[3] + (x-left[0])/(right[0]-left[0])*(right[3]-left[3])
             v = seam[4] + (y-seam[1])/(left[1]-seam[1])*(left[4]-seam[4])
-            row.append((*_hem(x, y, rear, phase, lift), 0., u, v, left[5]))
+            px, py = _hem(x, y, rear, phase, lift)
+            if rear:
+                px += waist_offset(x, y)
+            row.append((px, py, 0., u, v, left[5]))
         rows.append(row)
     for upper, lower in zip(rows, rows[1:]):
         for tri in _strip(upper, lower):

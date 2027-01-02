@@ -289,12 +289,18 @@ local function play_edge(fx, slot, phase, eye_pose, upgraded)
     apply_eye_to_fx(fx, phase, eye_pose or "center", upgraded)
 end
 
-local function show_weapon(owner, phase, upgraded)
+local function get_blade_build(inst)
+    local phase = inst._moon or "new"
+    return bank_for(inst._upgraded), "shiv_weapon_" .. phase, blade_light_for(phase, inst._upgraded)
+end
+
+local function show_weapon(owner, inst)
     -- The ring, wrapped grip, guard, blade and spine are one owner-drawn 2.0x lossless RGBA sprite.
     -- The two native FollowSymbol slots (matching official voidcloth_scythe / sword_lunarplant) carry
     -- lossless dorsal shadow flames, SetSymbolBloom moonlight edge, Shadow Atrium vein pulse, and living Phase Eye.
-    owner.AnimState:OverrideSymbol("swap_object", bank_for(upgraded), "shiv_weapon_" .. phase)
-    owner.AnimState:SetSymbolLightOverride("swap_object", blade_light_for(phase, upgraded))
+    local build, symbol, light = get_blade_build(inst)
+    owner.AnimState:OverrideSymbol("swap_object", build, symbol)
+    owner.AnimState:SetSymbolLightOverride("swap_object", light)
 end
 
 local function update_moon(inst)
@@ -311,7 +317,7 @@ local function update_moon(inst)
     apply_spine_flame_style(inst.AnimState, "shiv_ground_spine_flame", phase, inst._upgraded)
     inst.AnimState:PlayAnimation("ground_" .. phase, true)
     if inst._edge_owner ~= nil then
-        show_weapon(inst._edge_owner, phase, inst._upgraded)
+        show_weapon(inst._edge_owner, inst)
     end
     if inst._edges ~= nil then
         for i, fx in ipairs(inst._edges) do
@@ -360,7 +366,7 @@ local function attach_edges(inst, owner)
     -- This combat event follows the native hit-range test and precedes damage,
     -- destruction of the victim and Wili's existing weapon blink callback.
     inst:ListenForEvent("onattackother", inst._on_owner_hit, owner)
-    show_weapon(owner, inst._moon, inst._upgraded)
+    show_weapon(owner, inst)
     local edge_prefab = inst._upgraded and EDGE_FX_AWAKENED or EDGE_FX
     for i, slot in ipairs(held_frames) do
         local fx = SpawnPrefab(edge_prefab)
@@ -571,6 +577,7 @@ local function make_scimitar(upgraded)
     end
 
     inst._upgraded = upgraded == true
+    inst.GetWiliBladeBuild = get_blade_build
 
     inst:AddComponent("inspectable")
 

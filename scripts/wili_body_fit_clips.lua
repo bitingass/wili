@@ -955,6 +955,7 @@ return {
     ["wili_scimitar_idle_loop_fb"] = true,
     ["wili_scimitar_idle_loop_gf"] = true,
     ["wili_scimitar_idle_loop_sp"] = true,
+    ["wili_scimitar_item_in"] = true,
     ["wili_scimitar_item_out"] = true,
     ["wili_scimitar_pickup"] = true,
     ["wili_scimitar_pickup_lag"] = true,
