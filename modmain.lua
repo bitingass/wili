@@ -1036,3 +1036,66 @@ local skin_modes = {{
 
 -- Add mod character to mod character list. Also specify a gender. Possible genders are MALE, FEMALE, ROBOT, NEUTRAL, and PLURAL.
 AddModCharacter("wili", "FEMALE", skin_modes)
+
+-- CharacterButton uses Wilson's idle_loop_ui pivot, well below the face.
+-- Compensate for the larger scale so the head stays centred as it moves.
+if GLOBAL.CHARACTER_BUTTON_SCALE and GLOBAL.CHARACTER_BUTTON_OFFSET then
+    GLOBAL.CHARACTER_BUTTON_SCALE.wili = .33
+    GLOBAL.CHARACTER_BUTTON_OFFSET.wili = -57
+end
+
+-- LoadoutSelect prepends the shared default skin mode to every mod character.
+-- Select Wili's in-world poses before the puppet starts its first idle frame.
+if not GLOBAL.TheNet:IsDedicated() then
+    local preview_bank = "wili_body_fit"
+
+    local function fitted_emote(emote)
+        if type(emote) ~= "table" then
+            return emote ~= nil and BodyFit.has_fitted_clip(emote)
+        end
+        -- A queued sequence must be playable in a single bank.
+        for _, clip in ipairs(emote) do
+            if not BodyFit.has_fitted_clip(clip) then return false end
+        end
+        return #emote > 0
+    end
+
+    AddClassPostConstruct("widgets/skinspuppet", function(puppet)
+        local set_skins = puppet.SetSkins
+        puppet.SetSkins = function(self, prefab, base, clothes, skip, mode, ...)
+            if prefab == "wili" then
+                if mode == nil or mode == "normal_skin" or mode == "normalSkin" then
+                    mode = GLOBAL.GetSkinModes(prefab)[1]
+                end
+                if type(mode) == "table" and (mode.type or "normal_skin") == "normal_skin"
+                    and (mode.anim_bank or "wilson") == "wilson"
+                    and BodyFit.has_fitted_clip(mode.idle_anim or "idle_loop") then
+                    mode = GLOBAL.shallowcopy(mode)
+                    mode.anim_bank = preview_bank
+                end
+            end
+            return set_skins(self, prefab, base, clothes, skip, mode, ...)
+        end
+
+        -- SkinsPuppet:DoEmote hardcodes Wilson even when the idle bank is
+        -- custom. Keep its queue and loop rules for fitted wardrobe gestures.
+        local do_emote = puppet.DoEmote
+        puppet.DoEmote = function(self, emote, loop, force, push, ...)
+            if self.prefabname ~= "wili" or self.currentanimbank ~= preview_bank
+                or not fitted_emote(emote) then
+                return do_emote(self, emote, loop, force, push, ...)
+            end
+            local anim = self.animstate
+            if self.sitting or not (force or anim:IsCurrentAnimation("idle_loop")) then return end
+            anim:SetBank(preview_bank)
+            if type(emote) == "table" then
+                anim:PlayAnimation(emote[1])
+                for i = 2, #emote do anim:PushAnimation(emote[i], loop) end
+                self.looping = loop
+            else
+                if push then anim:PushAnimation(emote) else anim:PlayAnimation(emote) end
+                self.looping = false
+            end
+        end
+    end)
+end

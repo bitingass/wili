@@ -25,7 +25,7 @@ sys.path.insert(0, str(TOOLS))
 import encode_ktex  # noqa: E402
 
 SOURCE_UI = ROOT / "art/source/ui"
-FULLBODY = ROOT / "art/source/illustrations/ui/wili-fullbody-v1.png"
+FULLBODY = ROOT / "art/source/illustrations/ui/wili-revenge-portrait.png"
 OVAL_FRAME = SOURCE_UI / "bigportraits/oval-frame-base.png"
 
 # Exact Klei Extended Sample Character packing sizes & UVs
@@ -76,29 +76,26 @@ def build_framed_bigportrait():
         raise ValueError(f"Expected {PORTRAIT_CONTENT} oval frame, got {frame.size}")
 
     wili_src = Image.open(FULLBODY).convert("RGBA")
-    wili_tight = wili_src.crop(wili_src.getbbox())
 
-    # Fit cleanly inside the official Gothic oval frame: boots planted on the
-    # etched ground plane, head clear beneath the upper crest (matches Wanda/officials).
-    target_h = 432
-    scale = target_h / wili_tight.height
-    nw, nh = round(wili_tight.width * scale), round(wili_tight.height * scale)
+    # Ignore faint noise in the transparent padding. The dagger and the rear
+    # boot are the two limiting points at the narrow end of the oval.
+    bounds = wili_src.getchannel("A").point(lambda a: 255 if a >= 16 else 0).getbbox()
+    wili_tight = wili_src.crop(bounds)
+    nh = 387
+    nw = round(wili_tight.width * nh / wili_tight.height)
     wili_scaled = wili_tight.resize((nw, nh), Image.Resampling.LANCZOS)
 
-    wx = round((frame.width - nw) / 2) - 4
-    wy = 562 - nh  # boots stand firmly inside the pale ground area (~550-570)
+    wx = round((frame.width - nw) / 2) + 4
+    wy = 149
 
     composed = frame.copy()
 
-    # Soft ground contact shadow masked to the oval frame interior
-    shadow = Image.new("RGBA", frame.size, (0, 0, 0, 0))
-    sdr = ImageDraw.Draw(shadow)
-    sdr.ellipse((wx + round(nw * 0.08), 542, wx + round(nw * 0.88), 574), fill=(26, 26, 26, 95))
-    shadow = shadow.filter(ImageFilter.GaussianBlur(7))
-    sh_arr = np.asarray(shadow).copy()
-    fr_a = np.asarray(frame)[:, :, 3]
-    sh_arr[:, :, 3] = (sh_arr[:, :, 3].astype(np.float32) * (fr_a.astype(np.float32) / 255.0)).astype(np.uint8)
-    composed.alpha_composite(Image.fromarray(sh_arr, "RGBA"))
+    # The hand-cut white margin is part of the artwork. Cast its silhouette
+    # onto the backing paper at the final atlas scale, including the ember.
+    shadow = Image.new("L", frame.size, 0)
+    shadow.paste(wili_scaled.getchannel("A"), (wx + 3, wy + 5))
+    shadow = shadow.filter(ImageFilter.GaussianBlur(2.5)).point(lambda a: round(a * 0.48))
+    composed.paste((16, 14, 12, 255), mask=shadow)
 
     composed.alpha_composite(wili_scaled, (wx, wy))
 
